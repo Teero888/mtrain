@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::app;
-import mtrain::gfx, mtrain::gfx::png, mtrain::store::paths, mtrain::ui, mtrain::app::debug;
+import mtrain::gfx, mtrain::gfx::png, mtrain::store::paths, mtrain::ui, mtrain::app::debug, mtrain::midi;
 import glfw, std::io, std::math;
 
 <* Command-line options (PV10). *>
@@ -52,6 +52,7 @@ enum Screen : char (String name, String title)
 	RENDERER_TEST { "renderer", "Renderer" },
 	TEXT_TEST { "text", "Text & music font" },
 	UI_TEST { "ui", "UI widgets" },
+	MIDI_MONITOR { "midi", "MIDI monitor" },
 }
 
 struct App
@@ -74,6 +75,9 @@ struct App
 	bool show_imgui_demo;
 	float[240] frame_ms;
 	int frame_ms_pos;
+	// MIDI (step d)
+	Midi* midi;             // null if the sequencer could not be opened
+	MidiLog midi_log;
 	// UI test screen state
 	bool test_toggle;
 	float test_slider;
@@ -103,6 +107,14 @@ fn void? App.init(&self)
 	self.ui.init(&self.r, &self.fonts.regular, &self.fonts.semibold, &self.fonts.bold);
 	self.ui.clipboard_window = self.win.handle;
 	debug::init(self.win.handle);
+	self.midi = mem::new(Midi);
+	if (catch err = self.midi.init())
+	{
+		io::eprintfn("MIDI unavailable: %s", err);
+		free(self.midi);
+		self.midi = null;
+	}
+	self.midi_log.init();
 	// D30: vsync off, FPS capped at monitor refresh rate + 100 by default.
 	self.fps_cap = self.win.refresh_rate() + 100;
 	self.limiter.set_fps(self.fps_cap);
@@ -120,6 +132,12 @@ fn void? App.init(&self)
 
 fn void App.destroy(&self)
 {
+	if (self.midi)
+	{
+		self.midi.destroy();
+		free(self.midi);
+	}
+	self.midi_log.free();
 	self.test_text.free();
 	debug::shutdown();
 	self.ui.destroy();
@@ -142,6 +160,7 @@ fn void App.main_loop(&self)
 		self.frame_ms_pos = (self.frame_ms_pos + 1) % (int)self.frame_ms.len;
 
 		self.handle_global_keys();
+		self.update_midi();
 		self.ui.input_blocked = debug::wants_mouse() || debug::wants_keyboard();
 		float scale = self.scale();
 		self.ui.feed_events(self.win.events.array_view(), scale, (float)self.win.mouse_x, (float)self.win.mouse_y);
@@ -203,6 +222,7 @@ fn void App.draw_screen(&self)
 		case RENDERER_TEST: draw_renderer_test(&self.r);
 		case TEXT_TEST: draw_text_test(&self.r, &self.fonts);
 		case UI_TEST: self.draw_ui_test();
+		case MIDI_MONITOR: self.draw_midi_monitor();
 	}
 	if (self.screen != HUB)
 	{

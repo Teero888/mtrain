@@ -80,3 +80,19 @@ Format: **choice**, then alternatives considered and why this was picked.
 - **PV25 Headless renderer** (`gfx::headless = true`): no OpenGL calls, used by UI unit tests.
 - **PV26 ImGui glue in C++** (`csrc/imgui_glue.cpp`): frame setup and "wants mouse/keyboard" queries, so the C3
   side never mirrors ImGui's large IO struct; widgets are called through cimgui directly.
+
+## MIDI (milestone step d)
+
+- **PV27 One ALSA client** named "mtrain" with ports "mtrain in" and "mtrain out" (D03's MIDI out). A mutex
+  guards the sequencer handle between the reader thread and the main thread (short critical sections).
+- **PV28 Auto-connect:** every readable MIDI source is connected automatically, except mtrain itself, the
+  ALSA "System" client and the kernel's "Midi Through" port. The monitor screen can toggle each source; those
+  choices are not saved yet (settings arrive in step f).
+- **PV29 Timestamps:** subscriptions use a real-time ALSA queue, so the kernel stamps events on arrival; stamps
+  are converted to CLOCK_MONOTONIC with an anchor re-measured every second. Events sent straight to our port
+  without a subscription (e.g. `aseqsend`) fall back to the time the reader thread saw them.
+- **PV30 Event queues:** lock-free single-producer/single-consumer rings of 4096 events; one for the main
+  thread, plus an optional second one for the audio thread (live playing, step e). Overflow drops and counts.
+- **PV31 Ignored messages:** SysEx, MIDI clock, active sensing and other system messages are dropped for now.
+- **PV32 Test screen:** "MIDI monitor" lists sources with connect switches, shows the last 200 events with
+  their source, counters and the pickup latency, and can send a test note to "mtrain out".
