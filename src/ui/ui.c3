@@ -90,6 +90,21 @@ struct Ui
 	List{Layout} layouts;
 	List{ulong} ids;
 	GlfwWindow* clipboard_window;
+	// D57 UI sounds: called with a ui::Sound when a widget is clicked (null = silent).
+	SoundFn sound_fn;
+	void* sound_user;
+}
+
+enum Sound : char
+{
+	CLICK,
+}
+
+alias SoundFn = fn void(void* user, Sound s);
+
+fn void Ui.play(&self, Sound s)
+{
+	if (self.sound_fn) self.sound_fn(self.sound_user, s);
 }
 
 fn void Ui.init(&self, Renderer* r, Font* regular, Font* semibold, Font* bold)
@@ -303,6 +318,7 @@ fn bool Ui.clickable(&self, ulong id, gfx::Rect r)
 	if (self.active == id && self.in.released)
 	{
 		self.active = 0;
+		if (over) self.play(CLICK);
 		return over;
 	}
 	return false;

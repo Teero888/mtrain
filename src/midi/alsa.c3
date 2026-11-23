@@ -145,7 +145,8 @@ struct Midi
 	Atomic{bool} ports_changed; // set by the reader thread on hot-plug announcements
 	Atomic{ulong} received;
 	EventQueue to_main;      // all events, for the game/UI
-	EventQueue* to_audio;    // optional second consumer (live playing through the synth)
+	EventQueue* to_audio;    // optional second consumer (live playing through the synth); set once at startup
+	Atomic{bool} audio_enabled; // whether events are also forwarded to to_audio
 	List{MidiPort} sources;  // main thread only
 	bool auto_connect;
 	// Mapping from the queue's real time to CLOCK_MONOTONIC (reader thread only).
@@ -250,7 +251,7 @@ fn int reader_thread(void* arg) @private
 	return 0;
 }
 
-fn void Midi.handle_event(&self, SeqEvent* ev) @private
+fn void Midi.handle_event(&self, SeqEvent* ev)
 {
 	MidiEvent out;
 	if (ev.flags & TIME_STAMP_REAL)
@@ -313,7 +314,7 @@ fn void Midi.handle_event(&self, SeqEvent* ev) @private
 	out.channel &= 0x0F;
 	self.received.add(1);
 	self.to_main.push(out);
-	if (self.to_audio) self.to_audio.push(out);
+	if (self.to_audio && self.audio_enabled.load(RELAXED)) self.to_audio.push(out);
 }
 
 fn int le_int(char[] b) @private => (int)((uint)b[0] | (uint)b[1] << 8 | (uint)b[2] << 16 | (uint)b[3] << 24);
@@ -325,7 +326,7 @@ fn bool Midi.poll_event(&self, MidiEvent* out) => self.to_main.pop(out);
 // Ports
 
 <* True for ports we never auto-connect (our own, the system client, the kernel's "Midi Through"). *>
-fn bool Midi.is_internal(&self, int client, String client_name) @private
+fn bool Midi.is_internal(&self, int client, String client_name)
 {
 	return client == self.client_id || client == CLIENT_SYSTEM || client_name == "Midi Through";
 }
@@ -396,7 +397,7 @@ fn void Midi.rescan(&self)
  ALSA only removes a subscription when queue and timestamp flags match the ones it was made with, so both
  directions build the same subscription record.
 *>
-fn void? Midi.subscribe(&self, int client, int port, bool on) @private
+fn void? Midi.subscribe(&self, int client, int port, bool on)
 {
 	SndSeqPortSubscribe* sub;
 	snd_seq_port_subscribe_malloc(&sub);
@@ -435,7 +436,7 @@ fn MidiPort* Midi.port_of(&self, MidiEvent* ev)
 // ---------------------------------------------------------------------------------------------
 // Output ("mtrain out", D03)
 
-fn void Midi.send(&self, char type, char channel, char note_or_param, int value) @private
+fn void Midi.send(&self, char type, char channel, char note_or_param, int value)
 {
 	SeqEvent ev;
 	ev.type = type;

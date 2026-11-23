@@ -1,0 +1,265 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Teero888
+<*
+ The audio engine (D21): one miniaudio playback stream filled by mtrain's own mixer with FluidSynth (the
+ piano, D03), the synthesized metronome and UI sounds (D57). The callback runs on miniaudio's thread (D47),
+ publishes the audio clock (D46) and never allocates. Other threads talk to it through lock-free queues.
+*>
+module mtrain::audio;
+import mtrain::midi, mtrain::play;
+import std::io, std::atomic, std::math, std::time::clock;
+
+// csrc/audio_shim.c
+alias MtAudio = void;
+alias MtAudioCallback = fn void(void* user, float* out, uint frames, uint channels);
+extern fn MtAudio* mt_audio_open(uint sample_rate, uint period_frames, MtAudioCallback cb, void* user, CInt backend);
+extern fn CInt mt_audio_start(MtAudio* a);
+extern fn void mt_audio_stop(MtAudio* a);
+extern fn void mt_audio_close(MtAudio* a);
+extern fn uint mt_audio_sample_rate(MtAudio* a);
+extern fn uint mt_audio_period_frames(MtAudio* a);
+extern fn uint mt_audio_periods(MtAudio* a);
+extern fn ZString mt_audio_backend_name(MtAudio* a);
+extern fn ZString mt_audio_device_name(MtAudio* a);
+
+const uint DEFAULT_SAMPLE_RATE = 48000;
+const uint DEFAULT_PERIOD = 256; // ~5.3 ms at 48 kHz
+const uint MAX_BLOCK = 4096;     // frames processed per mixer step
+
+faultdef AUDIO_OPEN_FAILED, AUDIO_START_FAILED;
+
+enum Backend : char (String name)
+{
+	DEFAULT { "default" }, // miniaudio's own order (PulseAudio first on Linux)
+	NULL { "null" },       // silent device for tests
+	ALSA { "alsa" },
+	PULSE { "pulse" },
+	JACK { "jack" },
+}
+
+enum CommandKind : char
+{
+	NOTE_ON,
+	NOTE_OFF,
+	CONTROL,
+	ALL_NOTES_OFF,
+	METRONOME_START,
+	METRONOME_STOP,
+	UI_SOUND,
+	MASTER_VOLUME,
+}
+
+struct Command
+{
+	CommandKind kind;
+	char channel;
+	char a;      // note / controller / UiSound / beats per bar
+	char b;      // velocity / value
+	float value; // bpm / volume
+}
+
+const uint COMMAND_QUEUE_SIZE = 1024; // power of two
+
+<* Single-producer (main thread) / single-consumer (audio thread) command ring. *>
+struct CommandQueue
+{
+	Command[COMMAND_QUEUE_SIZE] buf;
+	Atomic{uint} head;
+	Atomic{uint} tail;
+}
+
+fn bool CommandQueue.push(&self, Command c)
+{
+	uint head = self.head.load(RELAXED);
+	if (head - self.tail.load(ACQUIRE) >= COMMAND_QUEUE_SIZE) return false;
+	self.buf[head & (COMMAND_QUEUE_SIZE - 1)] = c;
+	self.head.store(head + 1, RELEASE);
+	return true;
+}
+
+fn bool CommandQueue.pop(&self, Command* out)
+{
+	uint tail = self.tail.load(RELAXED);
+	if (tail == self.head.load(ACQUIRE)) return false;
+	*out = self.buf[tail & (COMMAND_QUEUE_SIZE - 1)];
+	self.tail.store(tail + 1, RELEASE);
+	return true;
+}
+
+struct Audio
+{
+	MtAudio* device;      // null in offline mode (tests)
+	uint sample_rate;
+	uint period;
+	uint periods;
+	Synth synth;
+	BlipBank blips;
+	Metronome metronome;
+	AudioClock clock;
+	CommandQueue commands;     // main thread -> audio
+	EventQueue live_midi;      // MIDI thread -> audio: live playing through the synth
+	ulong frames_done;         // audio thread only
+	float master_volume;       // audio thread only
+	float ui_volume;
+	float[MAX_BLOCK * 2] scratch;
+	// Stats (written by the audio thread)
+	Atomic{long} callback_ns_last;
+	Atomic{long} callback_ns_max;
+	Atomic{ulong} callbacks;
+}
+
+<* Opens the output device (null_backend: silent device) and starts the stream. *>
+fn void? Audio.init(&self, Backend backend = DEFAULT, uint sample_rate = DEFAULT_SAMPLE_RATE, uint period = DEFAULT_PERIOD)
+{
+	self.init_offline(sample_rate)!;
+	self.device = mt_audio_open(sample_rate, period, &audio_callback, self, backend.ordinal);
+	if (!self.device)
+	{
+		self.synth.destroy();
+		return AUDIO_OPEN_FAILED~;
+	}
+	// The device may have chosen a different rate or period than requested.
+	self.sample_rate = mt_audio_sample_rate(self.device);
+	self.period = mt_audio_period_frames(self.device);
+	self.periods = mt_audio_periods(self.device);
+	if (self.sample_rate != sample_rate)
+	{
+		// FluidSynth must render at the device rate.
+		self.synth.destroy();
+		self.synth.init((float)self.sample_rate)!;
+	}
+	self.blips.sample_rate = (float)self.sample_rate;
+	self.clock.init(self.sample_rate);
+	if (!mt_audio_start(self.device))
+	{
+		mt_audio_close(self.device);
+		self.device = null;
+		self.synth.destroy();
+		return AUDIO_START_FAILED~;
+	}
+}
+
+<* No device: the mixer is driven by calling render() directly (unit tests, offline rendering). *>
+fn void? Audio.init_offline(&self, uint sample_rate = DEFAULT_SAMPLE_RATE)
+{
+	*self = {};
+	self.sample_rate = sample_rate;
+	self.master_volume = 1;
+	self.ui_volume = 1;
+	self.synth.init((float)sample_rate)!;
+	self.blips.sample_rate = (float)sample_rate;
+	self.clock.init(sample_rate);
+}
+
+fn void Audio.destroy(&self)
+{
+	if (self.device)
+	{
+		mt_audio_stop(self.device);
+		mt_audio_close(self.device);
+		self.device = null;
+	}
+	self.synth.destroy();
+}
+
+fn String Audio.backend_name(&self) => self.device ? mt_audio_backend_name(self.device).str_view() : "offline";
+fn String Audio.device_name(&self) => self.device ? mt_audio_device_name(self.device).str_view() : "-";
+
+<* Estimated output latency of the device buffer in milliseconds (period * periods). *>
+fn double Audio.buffer_latency_ms(&self) => self.sample_rate ? (double)self.period * self.periods * 1000 / self.sample_rate : 0;
+
+// ---------------------------------------------------------------------------------------------
+// Main-thread API (all lock-free)
+
+fn void Audio.note_on(&self, char channel, char note, char velocity) => self.commands.push({ NOTE_ON, channel, note, velocity, 0 });
+fn void Audio.note_off(&self, char channel, char note) => self.commands.push({ NOTE_OFF, channel, note, 0, 0 });
+fn void Audio.control(&self, char channel, char controller, char value) => self.commands.push({ CONTROL, channel, controller, value, 0 });
+fn void Audio.all_notes_off(&self) => self.commands.push({ .kind = ALL_NOTES_OFF });
+fn void Audio.metronome_start(&self, float bpm, int beats_per_bar) => self.commands.push({ .kind = METRONOME_START, .a = (char)beats_per_bar, .value = bpm });
+fn void Audio.metronome_stop(&self) => self.commands.push({ .kind = METRONOME_STOP });
+fn void Audio.ui_sound(&self, UiSound s) => self.commands.push({ .kind = UI_SOUND, .a = s.ordinal });
+fn void Audio.set_master_volume(&self, float v) => self.commands.push({ .kind = MASTER_VOLUME, .value = v });
+
+// ---------------------------------------------------------------------------------------------
+// Audio thread
+
+fn void audio_callback(void* user, float* out, uint frames, uint channels) @private
+{
+	Audio* a = user;
+	long t0 = (long)clock::now();
+	a.clock.publish(a.frames_done, t0);
+	a.render(out, frames, channels);
+	long dt = (long)clock::now() - t0;
+	a.callback_ns_last.store(dt, RELAXED);
+	if (dt > a.callback_ns_max.load(RELAXED)) a.callback_ns_max.store(dt, RELAXED);
+	a.callbacks.add(1, RELAXED);
+}
+
+fn void Audio.apply_command(&self, Command* c)
+{
+	bool synth_ok = self.synth.ready();
+	switch (c.kind)
+	{
+		case NOTE_ON: if (synth_ok) fluid_synth_noteon(self.synth.synth, c.channel, c.a, c.b);
+		case NOTE_OFF: if (synth_ok) fluid_synth_noteoff(self.synth.synth, c.channel, c.a);
+		case CONTROL: if (synth_ok) fluid_synth_cc(self.synth.synth, c.channel, c.a, c.b);
+		case ALL_NOTES_OFF: if (synth_ok) fluid_synth_all_notes_off(self.synth.synth, -1);
+		case METRONOME_START: self.metronome.start((double)self.frames_done, c.value, c.a, 1.0f);
+		case METRONOME_STOP: self.metronome.enabled = false;
+		case UI_SOUND: self.blips.ui_sound((UiSound)c.a, self.ui_volume);
+		case MASTER_VOLUME: self.master_volume = math::clamp(c.value, 0.0f, 2.0f);
+	}
+}
+
+fn void Audio.apply_midi(&self, MidiEvent* ev)
+{
+	if (!self.synth.ready()) return;
+	FluidSynth* s = self.synth.synth;
+	switch (ev.kind)
+	{
+		case NOTE_ON:
+			if (ev.data2 > 0) { fluid_synth_noteon(s, ev.channel, ev.data1, ev.data2); } else { fluid_synth_noteoff(s, ev.channel, ev.data1); }
+		case NOTE_OFF: fluid_synth_noteoff(s, ev.channel, ev.data1);
+		case CONTROL: fluid_synth_cc(s, ev.channel, ev.data1, ev.data2);
+		case PITCH_BEND: fluid_synth_pitch_bend(s, ev.channel, ev.bend + 8192);
+		default: break;
+	}
+}
+
+<* Mixes the next `frames` frames into out (interleaved, `channels` channels). Audio thread / tests. *>
+fn void Audio.render(&self, float* out, uint frames, uint channels = 2)
+{
+	// Commands and live MIDI apply at the start of the block (lowest latency for live playing).
+	Command c;
+	while (self.commands.pop(&c)) self.apply_command(&c);
+	MidiEvent ev;
+	while (self.live_midi.pop(&ev)) self.apply_midi(&ev);
+
+	uint done = 0;
+	while (done < frames)
+	{
+		uint n = math::min(frames - done, MAX_BLOCK);
+		float* buf = &self.scratch;
+		if (self.synth.ready())
+		{
+			self.synth.render(buf, n);
+		}
+		else
+		{
+			buf[:n * 2] = 0;
+		}
+		self.metronome.schedule(&self.blips, self.frames_done, n, (float)self.sample_rate);
+		self.blips.mix(buf, n);
+		for (uint i = 0; i < n; i++)
+		{
+			float l = buf[i * 2] * self.master_volume;
+			float r = buf[i * 2 + 1] * self.master_volume;
+			float* o = &out[(done + i) * channels];
+			o[0] = l;
+			if (channels > 1) o[1] = r;
+			for (uint ch = 2; ch < channels; ch++) o[ch] = 0;
+		}
+		self.frames_done += n;
+		done += n;
+	}
+}

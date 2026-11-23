@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::app;
-import mtrain::gfx, mtrain::gfx::png, mtrain::store::paths, mtrain::ui, mtrain::app::debug, mtrain::midi;
+import mtrain::gfx, mtrain::gfx::png, mtrain::store::paths, mtrain::ui, mtrain::app::debug, mtrain::midi, mtrain::audio;
 import glfw, std::io, std::math;
 
 <* Command-line options (PV10). *>
@@ -12,6 +12,9 @@ struct Options
 	int frames;        // exit after this many frames (0 = run until closed)
 	int width, height;
 	bool overlay;      // open the debug overlay at startup (debug builds)
+	bool null_audio;   // use the silent audio device (default for --selftest, so tests make no sound)
+	bool real_audio;   // force the real device even with --selftest
+	String audio_backend; // --audio-backend default|alsa|pulse|jack
 }
 
 fn Options parse_args(String[] args)
@@ -27,6 +30,9 @@ fn Options parse_args(String[] args)
 			case "--screenshot": if (has_next) o.screenshot = args[++i];
 			case "--frames": if (has_next) o.frames = args[++i].to_int() ?? 0;
 			case "--overlay": o.overlay = true;
+			case "--null-audio": o.null_audio = true;
+			case "--real-audio": o.real_audio = true;
+			case "--audio-backend": if (has_next) o.audio_backend = args[++i];
 			case "--size":
 				if (has_next)
 				{
@@ -42,6 +48,7 @@ fn Options parse_args(String[] args)
 		}
 	}
 	if (o.selftest.len > 0 && o.frames == 0) o.frames = 3;
+	if (o.selftest.len > 0 && !o.real_audio) o.null_audio = true;
 	return o;
 }
 
@@ -53,6 +60,7 @@ enum Screen : char (String name, String title)
 	TEXT_TEST { "text", "Text & music font" },
 	UI_TEST { "ui", "UI widgets" },
 	MIDI_MONITOR { "midi", "MIDI monitor" },
+	AUDIO_TEST { "audio", "Audio & metronome" },
 }
 
 struct App
@@ -78,6 +86,9 @@ struct App
 	// MIDI (step d)
 	Midi* midi;             // null if the sequencer could not be opened
 	MidiLog midi_log;
+	// Audio (step e)
+	Audio* audio;           // null if no output device could be opened
+	AudioTestState audio_test;
 	// UI test screen state
 	bool test_toggle;
 	float test_slider;
@@ -115,6 +126,33 @@ fn void? App.init(&self)
 		self.midi = null;
 	}
 	self.midi_log.init();
+	self.audio = mem::new(Audio);
+	Backend backend = DEFAULT;
+	foreach (b : Backend::values)
+	{
+		if (b.name == self.opt.audio_backend) backend = b;
+	}
+	if (self.opt.null_audio) backend = NULL;
+	if (catch err = self.audio.init(backend))
+	{
+		io::eprintfn("audio unavailable: %s", err);
+		free(self.audio);
+		self.audio = null;
+	}
+	else
+	{
+		String sf = audio::default_soundfont();
+		if (sf.len > 0) self.audio.synth.load_async(sf);
+		if (self.midi)
+		{
+			// Live playing: the MIDI thread also feeds the synth directly (lowest latency).
+			self.midi.to_audio = &self.audio.live_midi;
+			self.midi.audio_enabled.store(true);
+		}
+		self.ui.sound_fn = &ui_sound_bridge;
+		self.ui.sound_user = self.audio;
+	}
+	self.audio_test.init();
 	// D30: vsync off, FPS capped at monitor refresh rate + 100 by default.
 	self.fps_cap = self.win.refresh_rate() + 100;
 	self.limiter.set_fps(self.fps_cap);
@@ -138,6 +176,12 @@ fn void App.destroy(&self)
 		free(self.midi);
 	}
 	self.midi_log.free();
+	if (self.midi) self.midi.audio_enabled.store(false);
+	if (self.audio)
+	{
+		self.audio.destroy();
+		free(self.audio);
+	}
 	self.test_text.free();
 	debug::shutdown();
 	self.ui.destroy();
@@ -223,6 +267,7 @@ fn void App.draw_screen(&self)
 		case TEXT_TEST: draw_text_test(&self.r, &self.fonts);
 		case UI_TEST: self.draw_ui_test();
 		case MIDI_MONITOR: self.draw_midi_monitor();
+		case AUDIO_TEST: self.draw_audio_test();
 	}
 	if (self.screen != HUB)
 	{

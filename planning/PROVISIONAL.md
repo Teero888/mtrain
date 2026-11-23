@@ -96,3 +96,26 @@ Format: **choice**, then alternatives considered and why this was picked.
 - **PV31 Ignored messages:** SysEx, MIDI clock, active sensing and other system messages are dropped for now.
 - **PV32 Test screen:** "MIDI monitor" lists sources with connect switches, shows the last 200 events with
   their source, counters and the pickup latency, and can send a test note to "mtrain out".
+
+## Audio (milestone step e)
+
+- **PV33 Stream format:** 48 kHz, stereo float, requested period 256 frames (~5.3 ms), miniaudio's
+  low-latency profile. On this PipeWire system the backends actually granted: PulseAudio 768×1 = 16 ms
+  (miniaudio's default choice), ALSA 256×3 = 16 ms with 5.3 ms callbacks, JACK 1024×1 = 21.3 ms. Default
+  stays miniaudio's order; `--audio-backend default|alsa|pulse|jack` overrides it (becomes a setting in step f).
+  Lower latency would need PipeWire tuning (e.g. a smaller quantum) — an owner decision.
+- **PV34 Live playing:** MIDI events go from the MIDI thread straight to the audio thread through a second
+  lock-free queue and are applied at the start of the next block (lowest latency; up to one block of jitter).
+  The audio test screen can turn this off.
+- **PV35 SoundFont loading:** in a background thread at startup (Salamander, 1.2 GB, loads in a few seconds);
+  the synth stays silent until it is ready. Changing the SoundFont at runtime is not supported yet.
+- **PV36 FluidSynth settings:** gain 0.4 (measured earlier: loud chord ≈ −6.7 dBFS), polyphony 256, chorus off,
+  reverb on, no FluidSynth audio drivers registered (mtrain renders it itself; this also silences its driver
+  probing spam).
+- **PV37 Synthesized sounds:** metronome = decaying sine clicks, 1760 Hz accented downbeat / 1175 Hz other
+  beats, 35–45 ms; UI sounds: CLICK (short 2.4 kHz blip, on every button/toggle/list click), CONFIRM (two
+  rising tones), COMBO_BREAK (falling 320→110 Hz). Up to 16 simultaneous blips.
+- **PV38 Command path:** main thread → audio thread through a lock-free command ring (notes, CCs, metronome,
+  UI sounds, master volume); the audio thread never allocates.
+- **PV39 Self-tests use the silent "null" audio device** unless `--real-audio` is given, so automated runs
+  never make sound.
