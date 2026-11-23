@@ -1,0 +1,64 @@
+# mtrain
+
+A game-like (osu!-style) piano trainer: import MIDI or MusicXML pieces, practise them as **sheet music** or
+**falling blocks**, drill segments, and track your progress. Every action can be bound to keyboard keys and MIDI
+controls. Written in [C3](https://c3-lang.org/), Linux first.
+
+Status: **milestone 1 (foundations)** — renderer, text, UI, MIDI, audio, storage, bindings and import, each
+with a test screen. No play modes yet. Design decisions live in [`planning/DECISIONS.md`](planning/DECISIONS.md).
+
+## Requirements (Arch Linux)
+
+- `c3c` (0.8.6), `glfw`, `fluidsynth`, `alsa-lib`
+- `clang` (for the Dear ImGui debug overlay of the debug build)
+- a SoundFont: Salamander Grand Piano, FluidR3 or freepats in `/usr/share/soundfonts/` (or set one in settings)
+- for the headless self-tests: `xorg-server-xvfb`; optional `xdotool`
+
+Third-party code (miniaudio, stb_truetype, Dear ImGui, cimgui, the C3 GLFW/OpenGL bindings) and the fonts
+(Nunito, Bravura) are committed in `lib/` and `resources/`.
+
+## Build and run
+
+```sh
+c3c build mtrain                         # release build -> build/mtrain
+./build/mtrain
+
+scripts/build_imgui.sh                   # once: builds build/imgui/libmtimgui.a
+c3c build mtrain-debug                   # debug build with the F12 developer overlay
+```
+
+Command-line options:
+
+| Option | Meaning |
+|---|---|
+| `--selftest <screen>` | start on a test screen: `hub renderer text ui midi audio settings bindings library` (uses the silent audio device) |
+| `--screenshot <file.png> --frames <n>` | render n frames, save the last one as PNG, exit |
+| `--size <w>x<h>` | window size |
+| `--overlay` | open the debug overlay at startup (debug build) |
+| `--null-audio` / `--real-audio` | force the silent / real audio device |
+| `--audio-backend default\|alsa\|pulse\|jack` | override the audio backend from the settings |
+| `--inspect <file>` | import a MIDI/MusicXML file and print a summary, no window |
+
+Default keys: Esc back, F11 borderless fullscreen, F12 debug overlay; everything is rebindable on the
+Bindings screen. Drop MIDI/MusicXML files onto the window to import them.
+
+## Tests
+
+```sh
+c3c test mtrain        # unit tests (uses the ALSA sequencer; the audio tests use freepats if installed)
+scripts/selftest.sh    # renders every test screen headless into build/shots/*.png
+```
+
+## Files
+
+| Path | Contents |
+|---|---|
+| `~/.config/mtrain/settings.ini`, `bindings.ini` | settings and bindings (plain text, editable) |
+| `~/.local/share/mtrain/songs/<hash>/` | imported pieces + `piece.ini` |
+| `~/.local/share/mtrain/runs.csv`, `practice.csv` | run history and practice time |
+| `~/.cache/mtrain/glyphs/` | glyph atlas cache |
+
+## Licence
+
+AGPL-3.0-only — see [`LICENSE`](LICENSE). Bundled third-party components keep their own licences
+(see the licence files next to them).

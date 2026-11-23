@@ -27,6 +27,8 @@ It was written for future AI agents (and humans) starting without any chat histo
 5. **Shell is zsh:** unquoted variables are not word-split, and unmatched globs are errors (quote patterns
    like `--include='*.rs'`).
 6. Pending items in section 4 are **not decided**. Ask before relying on them.
+7. **Current state:** milestone 1 is implemented — see `planning/M1_STATUS.md`. Choices made while the owner
+   was away are in `planning/PROVISIONAL.md`; they are **not** decisions until the owner confirms them.
 
 ---
 
