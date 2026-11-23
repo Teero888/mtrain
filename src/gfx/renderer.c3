@@ -90,6 +90,9 @@ void main()
 }
 `;
 
+<* When set (unit tests), no OpenGL calls are made; geometry is still generated and counted. *>
+bool headless = false;
+
 struct Renderer
 {
 	uint vao, vbo, ibo, program, white_tex;
@@ -152,10 +155,11 @@ fn void? Renderer.init(&self)
 {
 	*self = {};
 	self.scale = 1;
+	self.verts = mem::new_array(Vertex, MAX_VERTS);
+	if (headless) return;
 	self.program = link_program(VERTEX_SHADER, FRAGMENT_SHADER)!;
 	self.u_viewport = gl::getUniformLocation(self.program, "u_viewport");
 	self.u_tex = gl::getUniformLocation(self.program, "u_tex");
-	self.verts = mem::new_array(Vertex, MAX_VERTS);
 
 	gl::genVertexArrays(1, &self.vao);
 	gl::bindVertexArray(self.vao);
@@ -199,6 +203,11 @@ fn void? Renderer.init(&self)
 
 fn void Renderer.destroy(&self)
 {
+	if (headless)
+	{
+		free(self.verts);
+		return;
+	}
 	gl::deleteBuffers(1, &self.vbo);
 	gl::deleteBuffers(1, &self.ibo);
 	gl::deleteVertexArrays(1, &self.vao);
@@ -216,6 +225,7 @@ enum TextureFormat : char
 <* Creates a texture with linear filtering and edge clamping. pixels may be null. *>
 fn uint create_texture(int w, int h, TextureFormat format, void* pixels)
 {
+	if (headless) return 1;
 	uint tex;
 	gl::genTextures(1, &tex);
 	gl::bindTexture(GL_TEXTURE_2D, tex);
@@ -234,12 +244,16 @@ fn uint create_texture(int w, int h, TextureFormat format, void* pixels)
 
 fn void update_texture_r8(uint tex, int x, int y, int w, int h, void* pixels)
 {
+	if (headless) return;
 	gl::bindTexture(GL_TEXTURE_2D, tex);
 	gl::pixelStorei(GL_UNPACK_ALIGNMENT, 1);
 	gl::texSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, GL_RED, GL_UNSIGNED_BYTE, pixels);
 }
 
-fn void delete_texture(uint tex) => gl::deleteTextures(1, &tex);
+fn void delete_texture(uint tex)
+{
+	if (!headless) gl::deleteTextures(1, &tex);
+}
 
 <* Starts a frame: sets the viewport, clears it and resets per-frame stats. *>
 fn void Renderer.begin_frame(&self, int fb_w, int fb_h, float scale, Color clear)
@@ -254,6 +268,7 @@ fn void Renderer.begin_frame(&self, int fb_w, int fb_h, float scale, Color clear
 	self.draw_calls = 0;
 	self.quads = 0;
 	self.cur_tex = self.white_tex;
+	if (headless) return;
 	gl::viewport(0, 0, fb_w, fb_h);
 	gl::disable(GL_SCISSOR_TEST);
 	gl::clearColor(clear.r / 255.0f, clear.g / 255.0f, clear.b / 255.0f, clear.a / 255.0f);
@@ -267,6 +282,12 @@ fn void Renderer.end_frame(&self) => self.flush();
 fn void Renderer.flush(&self)
 {
 	if (self.vcount == 0) return;
+	if (headless)
+	{
+		self.draw_calls++;
+		self.vcount = 0;
+		return;
+	}
 	gl::useProgram(self.program);
 	gl::uniform2f(self.u_viewport, self.view_w, self.view_h);
 	gl::uniform1i(self.u_tex, 0);
@@ -405,6 +426,7 @@ fn Rect Renderer.current_clip(&self) => self.clip_depth > 0 ? self.clip_stack[se
 fn void Renderer.apply_clip(&self)
 {
 	self.flush();
+	if (headless) return;
 	if (self.clip_depth == 0)
 	{
 		gl::disable(GL_SCISSOR_TEST);
@@ -426,6 +448,11 @@ fn char[] Renderer.read_pixels(&self, Allocator allocator)
 	int w = self.fb_w;
 	int h = self.fb_h;
 	char[] raw = alloc::alloc_array(allocator, char, (sz)w * h * 4);
+	if (headless)
+	{
+		raw[..] = 0;
+		return raw;
+	}
 	gl::pixelStorei(GL_PACK_ALIGNMENT, 1);
 	gl::readPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, raw.ptr);
 	// OpenGL rows are bottom-up; flip in place.

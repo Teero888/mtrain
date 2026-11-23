@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::app;
-import mtrain::gfx, mtrain::gfx::png, mtrain::store::paths;
-import std::io, std::math;
+import mtrain::gfx, mtrain::gfx::png, mtrain::store::paths, mtrain::ui, mtrain::app::debug;
+import glfw, std::io, std::math;
 
-<* Command-line options. *>
+<* Command-line options (PV10). *>
 struct Options
 {
-	String selftest;   // name of a visual self-test scene, "" = normal run
-	String screenshot; // write a PNG of the final frame here
+	String selftest;   // start on this screen; "" = hub
+	String screenshot; // write a PNG of the last frame here
 	int frames;        // exit after this many frames (0 = run until closed)
 	int width, height;
+	bool overlay;      // open the debug overlay at startup (debug builds)
 }
 
 fn Options parse_args(String[] args)
@@ -25,6 +26,7 @@ fn Options parse_args(String[] args)
 			case "--selftest": if (has_next) o.selftest = args[++i];
 			case "--screenshot": if (has_next) o.screenshot = args[++i];
 			case "--frames": if (has_next) o.frames = args[++i].to_int() ?? 0;
+			case "--overlay": o.overlay = true;
 			case "--size":
 				if (has_next)
 				{
@@ -43,70 +45,259 @@ fn Options parse_args(String[] args)
 	return o;
 }
 
+<* The milestone-1 test screens (D60: every foundation works through a debug/test screen). *>
+enum Screen : char (String name, String title)
+{
+	HUB { "hub", "Hub" },
+	RENDERER_TEST { "renderer", "Renderer" },
+	TEXT_TEST { "text", "Text & music font" },
+	UI_TEST { "ui", "UI widgets" },
+}
+
+struct App
+{
+	Options opt;
+	Window* win;
+	Renderer r;
+	Fonts fonts;
+	Ui ui;
+	FrameLimiter limiter;
+	Screen screen;
+	int frame;
+	double last_time;
+	float dt;
+	// Display settings (will move into settings storage, step f).
+	int fps_cap;          // 0 = uncapped
+	float ui_scale_mult;  // D61 manual multiplier on top of the monitor content scale
+	// Debug overlay
+	bool overlay_open;
+	bool show_imgui_demo;
+	float[240] frame_ms;
+	int frame_ms_pos;
+	// UI test screen state
+	bool test_toggle;
+	float test_slider;
+	DString test_text;
+	int test_selected;
+}
+
 fn int run(String[] args)
 {
-	Options opt = parse_args(args);
-	Window* win = gfx::create("mtrain", opt.width, opt.height)!!;
-	defer win.destroy();
-	Renderer r;
-	if (catch err = r.init())
+	App app;
+	app.opt = parse_args(args);
+	if (catch err = app.init())
 	{
-		io::eprintfn("renderer init failed: %s", err);
+		io::eprintfn("mtrain failed to start: %s", err);
 		return 1;
 	}
-	defer r.destroy();
-
-	Fonts fonts;
-	if (catch err = fonts.load())
-	{
-		io::eprintfn("loading fonts failed: %s", err);
-		return 1;
-	}
-	defer fonts.destroy();
-
-	FrameLimiter limiter;
-	// D30: vsync off, cap at monitor refresh rate + 100 by default.
-	limiter.set_fps((double)(win.refresh_rate() + 100));
-
-	int frame = 0;
-	while (!win.should_close())
-	{
-		win.poll();
-		r.begin_frame(win.fb_w, win.fb_h, win.content_scale, gfx::rgba(18, 18, 28));
-		draw_scene(&r, &fonts, opt.selftest, frame);
-		frame++;
-		bool last = opt.frames > 0 && frame >= opt.frames;
-		if (last && opt.screenshot.len > 0)
-		{
-			char[] pixels = r.read_pixels(mem);
-			defer free(pixels);
-			if (catch err = png::write_rgba(opt.screenshot, win.fb_w, win.fb_h, pixels))
-			{
-				io::eprintfn("screenshot failed: %s", err);
-			}
-			else
-			{
-				io::printfn("screenshot written: %s (%dx%d)", opt.screenshot, win.fb_w, win.fb_h);
-			}
-		}
-		r.end_frame();
-		win.swap();
-		if (last) break;
-		limiter.wait();
-	}
+	app.main_loop();
+	app.destroy();
 	return 0;
 }
 
-fn void draw_scene(Renderer* r, Fonts* fonts, String name, int frame)
+fn void? App.init(&self)
 {
-	switch (name)
+	self.win = gfx::create("mtrain", self.opt.width, self.opt.height)!;
+	self.r.init()!;
+	self.fonts.load()!;
+	self.ui.init(&self.r, &self.fonts.regular, &self.fonts.semibold, &self.fonts.bold);
+	self.ui.clipboard_window = self.win.handle;
+	debug::init(self.win.handle);
+	// D30: vsync off, FPS capped at monitor refresh rate + 100 by default.
+	self.fps_cap = self.win.refresh_rate() + 100;
+	self.limiter.set_fps(self.fps_cap);
+	self.ui_scale_mult = 1;
+	self.overlay_open = self.opt.overlay && debug::AVAILABLE;
+	self.test_slider = 0.5f;
+	self.test_text.init(mem);
+	self.screen = HUB;
+	foreach (s : Screen::values)
 	{
-		case "text":
-			draw_text_test(r, fonts);
-		case "renderer":
-		default:
-			draw_renderer_test(r);
+		if (s.name == self.opt.selftest) self.screen = s;
 	}
+	self.last_time = gfx::time();
+}
+
+fn void App.destroy(&self)
+{
+	self.test_text.free();
+	debug::shutdown();
+	self.ui.destroy();
+	self.fonts.destroy();
+	self.r.destroy();
+	self.win.destroy();
+}
+
+fn float App.scale(&self) => self.win.content_scale * self.ui_scale_mult;
+
+fn void App.main_loop(&self)
+{
+	while (!self.win.should_close())
+	{
+		self.win.poll();
+		double now = gfx::time();
+		self.dt = (float)math::clamp(now - self.last_time, 0.0, 0.25);
+		self.last_time = now;
+		self.frame_ms[self.frame_ms_pos] = self.dt * 1000;
+		self.frame_ms_pos = (self.frame_ms_pos + 1) % (int)self.frame_ms.len;
+
+		self.handle_global_keys();
+		self.ui.input_blocked = debug::wants_mouse() || debug::wants_keyboard();
+		float scale = self.scale();
+		self.ui.feed_events(self.win.events.array_view(), scale, (float)self.win.mouse_x, (float)self.win.mouse_y);
+
+		bool last;
+		// Everything allocated with the temp allocator during a frame is released at its end.
+		@pool()
+		{
+			self.r.begin_frame(self.win.fb_w, self.win.fb_h, scale, self.ui.theme.bg_bottom);
+			self.ui.begin_frame(now, self.dt);
+			self.draw_screen();
+			self.ui.end_frame();
+			self.frame++;
+			last = self.opt.frames > 0 && self.frame >= self.opt.frames;
+			self.r.end_frame();
+			self.draw_overlay();
+			if (last && self.opt.screenshot.len > 0) self.write_screenshot();
+		};
+		self.win.swap();
+		if (last) break;
+		self.limiter.wait();
+	}
+}
+
+fn void App.handle_global_keys(&self)
+{
+	foreach (ev : self.win.events)
+	{
+		if (ev.kind != KEY || ev.action != (int)glfw::PRESS) continue;
+		switch (ev.key)
+		{
+			case glfw::KEY_F12: // D58: debug overlay (debug builds)
+				if (debug::AVAILABLE) self.overlay_open = !self.overlay_open;
+			case glfw::KEY_F11:
+				self.win.set_borderless(!self.win.borderless);
+			case glfw::KEY_ESCAPE:
+				if (self.screen != HUB && self.ui.focus == 0) self.screen = HUB;
+		}
+	}
+}
+
+fn void App.write_screenshot(&self)
+{
+	char[] pixels = self.r.read_pixels(mem);
+	defer free(pixels);
+	if (catch err = png::write_rgba(self.opt.screenshot, self.win.fb_w, self.win.fb_h, pixels))
+	{
+		io::eprintfn("screenshot failed: %s", err);
+		return;
+	}
+	io::printfn("screenshot written: %s (%dx%d)", self.opt.screenshot, self.win.fb_w, self.win.fb_h);
+}
+
+fn void App.draw_screen(&self)
+{
+	switch (self.screen)
+	{
+		case HUB: self.draw_hub();
+		case RENDERER_TEST: draw_renderer_test(&self.r);
+		case TEXT_TEST: draw_text_test(&self.r, &self.fonts);
+		case UI_TEST: self.draw_ui_test();
+	}
+	if (self.screen != HUB)
+	{
+		self.r.text(&self.fonts.regular, "Esc: back to hub", self.r.view_w - 170, self.r.view_h - 30, 15,
+		            self.ui.theme.text_dim);
+	}
+}
+
+fn void App.draw_hub(&self)
+{
+	Ui* u = &self.ui;
+	u.background();
+	float w = math::min(self.r.view_w - 80, 760.0f);
+	gfx::Rect area = { (self.r.view_w - w) / 2, 60, w, self.r.view_h - 120 };
+	u.push_layout(area);
+	u.heading("mtrain", 56);
+	u.label("Milestone 1: foundations. Every part has a test screen.", u.theme.text_dim);
+	u.space(16);
+	foreach (s : Screen::values)
+	{
+		if (s == HUB) continue;
+		if (u.button(s.title)) self.screen = s;
+	}
+	u.space(16);
+	u.label(debug::AVAILABLE ? "F12: debug overlay   F11: borderless fullscreen" : "F11: borderless fullscreen",
+	        u.theme.text_dim, 15);
+	u.pop_layout();
+}
+
+fn void App.draw_ui_test(&self)
+{
+	Ui* u = &self.ui;
+	u.background();
+	float w = math::min(self.r.view_w - 80, 1100.0f);
+	float x = (self.r.view_w - w) / 2;
+	float col_w = (w - 24) / 2;
+	float h = self.r.view_h - 100;
+
+	u.begin_panel({ x, 40, col_w, h }, "Widgets");
+	u.begin_row(u.theme.widget_h);
+	if (u.button("Primary", 0, true)) io::printn("primary clicked");
+	if (u.button("Secondary")) io::printn("secondary clicked");
+	u.end_row();
+	u.toggle("Metronome", &self.test_toggle);
+	u.slider("Tempo", &self.test_slider, 0.4f, 1.0f, "%.2f");
+	u.text_input("Search##test", &self.test_text, "Search pieces...");
+	@pool()
+	{
+		u.label(string::tformat("toggle=%s  slider=%.2f  text=\"%s\"", self.test_toggle, self.test_slider,
+		        self.test_text.str_view()), u.theme.text_dim, 15);
+	};
+	u.end_panel();
+
+	gfx::Rect list_panel = { x + col_w + 24, 40, col_w, h };
+	u.begin_panel(list_panel, "Scrolling list");
+	gfx::Rect list_rect = u.next_rect(0, h - 90);
+	u.begin_scroll("pieces", list_rect);
+	for (int i = 0; i < 40; i++)
+	{
+		@pool()
+		{
+			if (u.selectable(string::tformat("Piece %d##p%d", i + 1, i), self.test_selected == i)) self.test_selected = i;
+		};
+	}
+	u.end_scroll(list_rect);
+	u.end_panel();
+}
+
+fn void App.draw_overlay(&self)
+{
+	if (!debug::AVAILABLE || !self.overlay_open) return;
+	debug::begin_frame();
+	if (debug::begin("mtrain debug"))
+	{
+		@pool()
+		{
+			float avg = 0;
+			foreach (v : self.frame_ms) avg += v;
+			avg /= self.frame_ms.len;
+			debug::text(string::tformat("%.1f fps  (%.2f ms avg)", avg > 0 ? 1000 / avg : 0, avg));
+			debug::plot("##frametimes", &self.frame_ms, self.frame_ms_pos, 0, 20, 260, 60);
+			debug::text(string::tformat("draw calls %d   quads %d", self.r.draw_calls, self.r.quads));
+			debug::text(string::tformat("framebuffer %dx%d   scale %.2f", self.win.fb_w, self.win.fb_h, self.scale()));
+			debug::text(string::tformat("monitor refresh %d Hz", self.win.refresh_rate()));
+			debug::separator();
+			if (debug::slider_int("FPS cap (0 = off)", &self.fps_cap, 0, 1000)) self.limiter.set_fps(self.fps_cap);
+			debug::slider_float("UI scale", &self.ui_scale_mult, 0.5f, 2.0f);
+			bool borderless = self.win.borderless;
+			if (debug::checkbox("Borderless fullscreen", &borderless)) self.win.set_borderless(borderless);
+			debug::checkbox("ImGui demo window", &self.show_imgui_demo);
+		};
+	}
+	debug::end();
+	if (self.show_imgui_demo) debug::demo_window(&self.show_imgui_demo);
+	debug::end_frame();
 }
 
 <* Visual test for step (a): gradients, rounded rects, outlines, circles, lines, clipping. *>
@@ -125,15 +316,12 @@ fn void draw_renderer_test(Renderer* r)
 		float a = i * (float)math::PI / 12;
 		r.line(160, 340, 160 + math::cos(a) * 120, 340 + math::sin(a) * 120, 3, gfx::rgba(255, 255, 255, 200));
 	}
-	// Clipping: a big circle clipped to a box.
 	r.rect({ 400, 220, 300, 240 }, gfx::rgba(255, 255, 255, 30));
 	r.push_clip({ 400, 220, 300, 240 });
 	r.circle(550, 340, 180, gfx::rgba(80, 220, 140));
 	r.pop_clip();
-	// Translucent overlap.
 	r.rounded_rect({ 760, 240, 260, 160 }, 16, gfx::rgba(255, 102, 170, 160));
 	r.rounded_rect({ 840, 300, 260, 160 }, 16, gfx::rgba(120, 200, 255, 160));
-	// Small rounded "pills" like UI buttons.
 	for (int i = 0; i < 6; i++)
 	{
 		r.rounded_rect({ 40 + i * 190.0f, 560, 170, 44 }, 22, gfx::rgba(60, 60, 90).mix(gfx::rgba(255, 102, 170), i / 5.0f));

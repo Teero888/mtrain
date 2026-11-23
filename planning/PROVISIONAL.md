@@ -60,3 +60,23 @@ Format: **choice**, then alternatives considered and why this was picked.
   of the line box, `Renderer.glyph()` takes the pen position on the baseline (used for music symbols).
 - **PV18 Missing glyphs** show the font's "missing" box (e.g. ♪ in Nunito); no font fallback chain yet.
 - **PV19 Editor support:** a `compile_flags.txt` in the repo root gives clangd the C include paths.
+
+## UI (milestone step c)
+
+- **PV20 Default theme colours (D17):** background gradient #241e3c → #0e0d16, panels #221f32, accent pink
+  #ff66aa, second accent blue #66ccff, text #f5f5fa, dimmed text #a09eb4; corner radius 12, text 18 px,
+  widget height 40. Colours become user-configurable through settings in step f.
+- **PV21 Widget set:** label, heading, panel, button (pill with hover glow/lift), toggle switch, slider,
+  selectable list row, single-line text input (caret, UTF-8 aware backspace/delete, arrows, Home/End,
+  Ctrl+V paste), vertical scroll area with scrollbar. Ids are hashed from labels; "Label##suffix" shows
+  "Label" but gets its own id (like Dear ImGui).
+- **PV22 Test hub:** the app starts on a hub screen listing one test screen per milestone step; Esc returns to
+  the hub. **F11 toggles borderless fullscreen** (not in D58's default set; becomes a bindable action in step g).
+- **PV23 Debug overlay contents:** FPS + frame-time graph, draw calls/quads, framebuffer size and scale,
+  monitor refresh rate, FPS cap slider, UI scale multiplier (D61), borderless checkbox, ImGui demo window.
+  ImGui's `imgui.ini` writing is disabled. `--overlay` opens it at startup (for screenshots).
+- **PV24 Memory:** every frame runs inside a temp-allocator `@pool`, so per-frame temporary strings are freed
+  automatically at the end of each frame.
+- **PV25 Headless renderer** (`gfx::headless = true`): no OpenGL calls, used by UI unit tests.
+- **PV26 ImGui glue in C++** (`csrc/imgui_glue.cpp`): frame setup and "wants mouse/keyboard" queries, so the C3
+  side never mirrors ImGui's large IO struct; widgets are called through cimgui directly.
