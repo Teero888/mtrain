@@ -164,3 +164,35 @@ Format: **choice**, then alternatives considered and why this was picked.
 - **PV52 Capturing:** "+" captures the next key (any key, Esc included; a Cancel button aborts) or MIDI note-on,
   controller press (value ≥ 64) or program change. Clicking a trigger chip removes it; triggers shared by two
   actions are highlighted red.
+
+## Import and library (milestone step h)
+
+- **PV53 Module name:** the importer module is `mtrain::importer` (folder `src/import/` as in D59), because
+  `import` is a reserved word in C3.
+- **PV54 Score timing:** MIDI keeps the file's ticks per quarter; MusicXML uses the least common multiple of
+  all `<divisions>` values (so every duration is an exact integer). Notes are stored as written (tied notes
+  separate, with tie flags); `sounding_notes()` merges tie chains for playback/judging.
+- **PV55 MusicXML specifics:** the first `<part>` is imported; staff 1 = right hand, staff 2+ = left hand.
+  Dynamics → velocity: ppp 20, pp 33, p 49, mp 64, mf 80 (default), f 96, ff 112, fff 120, sf/sfz/fz 104;
+  `<sound dynamics>` = percentage of 90. Grace notes get duration 0 at the main note's onset. Pickup
+  (`implicit="yes"`) measures keep their short length; other short measures are padded to the time signature.
+  score-timewise files are rejected.
+- **PV56 MIDI specifics:** SMPTE-timed and format-2 files are rejected. Notes are spelled from the key signature
+  only (sharps for sharp keys and C major, flats for flat keys) — real spelling is D24's converter. Measures
+  come from time-signature events (default 4/4). Title: track name of a format-0 file, or the first (note-less)
+  track of a format-1 file.
+- **PV57 Hand split details (D23):** track names first (right/left, RH/LH, treble/bass, German rechts/links);
+  otherwise the track with the higher average pitch is the right hand; a single track using two channels is
+  split by channel the same way; otherwise notes starting within a 32nd of each other are split where they fit
+  each hand's moving position, with at most 14 semitones per hand and no crossing.
+- **PV58 Playing order (D39):** repeats are not taken again after a D.C./D.S. jump; volta numbers like "1, 2"
+  are supported; a safety limit stops malformed files from looping forever.
+- **PV59 Library layout (D15):** `~/.local/share/mtrain/songs/<sha256 of the file>/<original file name>` plus a
+  `piece.ini` (`[piece]` title, composer, format, original name/path, import time, note/hand/measure counts,
+  range, duration). A file is parsed before it is added (broken files never enter the library); importing the
+  same content twice is a no-op. Newest imports are listed first.
+- **PV60 Import routes:** path field + Import button, **drag & drop onto the window** (switches to the library
+  screen), and `mtrain --inspect <file>` which prints an import summary without opening a window.
+- **PV61 Bug in the official GLFW binding:** `setDropCallback`'s callback declares the paths as a C3 slice,
+  which doesn't match GLFW's C signature; mtrain declares the correct signature itself (worth reporting
+  upstream to c3lang/vendor).

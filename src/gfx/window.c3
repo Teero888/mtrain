@@ -5,6 +5,11 @@ import glfw, opengl, std::io, std::collections::list, std::math;
 
 faultdef GLFW_INIT_FAILED, WINDOW_CREATE_FAILED, GL_LOAD_FAILED;
 
+// The vendored binding declares the drop callback's paths as a C3 slice, which does not match GLFW's
+// C signature (const char**); declare it correctly here.
+alias DropFn = fn void(GlfwWindow* window, CInt count, ZString* paths);
+extern fn DropFn glfw_set_drop_callback(GlfwWindow* window, DropFn callback) @cname("glfwSetDropCallback");
+
 enum InputKind : char
 {
 	KEY,
@@ -37,6 +42,7 @@ struct Window
 	int saved_x, saved_y, saved_w, saved_h;
 	double mouse_x, mouse_y;
 	List{InputEvent} events;
+	List{String} dropped; // file paths dropped onto the window since the last take_dropped()
 }
 
 Window* g_window @private;
@@ -84,6 +90,20 @@ fn void on_scroll(GlfwWindow* w, double dx, double dy) @private
 	push_event({ .kind = SCROLL, .x = dx, .y = dy });
 }
 
+fn void on_drop(GlfwWindow* w, CInt count, ZString* paths) @private
+{
+	if (!g_window) return;
+	for (int i = 0; i < count; i++) g_window.dropped.push(paths[i].str_view().copy(mem));
+}
+
+<* Paths dropped onto the window; the caller owns (and frees) the strings. *>
+fn String[] Window.take_dropped(&self, Allocator allocator)
+{
+	String[] out = self.dropped.to_array(allocator);
+	self.dropped.clear();
+	return out;
+}
+
 <* Create the main window with an OpenGL 3.3 core context (D05), vsync off (D30). *>
 fn Window*? create(String title, int width, int height, bool visible = true)
 {
@@ -112,12 +132,14 @@ fn Window*? create(String title, int width, int height, bool visible = true)
 	Window* win = mem::new(Window);
 	win.handle = h;
 	win.events.init(mem);
+	win.dropped.init(mem);
 	g_window = win;
 	glfw::setKeyCallback(h, &on_key);
 	glfw::setCharCallback(h, &on_char);
 	glfw::setMouseButtonCallback(h, &on_mouse_button);
 	glfw::setCursorPosCallback(h, &on_cursor_pos);
 	glfw::setScrollCallback(h, &on_scroll);
+	glfw_set_drop_callback(h, &on_drop);
 	win.update_sizes();
 	return win;
 }
@@ -125,6 +147,8 @@ fn Window*? create(String title, int width, int height, bool visible = true)
 fn void Window.destroy(&self)
 {
 	self.events.free();
+	foreach (s : self.dropped) free(s);
+	self.dropped.free();
 	glfw::destroyWindow(self.handle);
 	glfw::terminate();
 	if (g_window == self) g_window = null;

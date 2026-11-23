@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
+<!-- Test fixture written by hand for mtrain's importer tests (SPDX-License-Identifier: AGPL-3.0-only). -->
+<score-partwise version="4.0">
+  <work><work-title>Importer Test</work-title></work>
+  <identification><creator type="composer">Test Composer</creator></identification>
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>2</divisions>
+        <key><fifths>-3</fifths><mode>minor</mode></key>
+        <time><beats>3</beats><beat-type>4</beat-type></time>
+        <staves>2</staves>
+      </attributes>
+      <barline location="left"><repeat direction="forward"/></barline>
+      <direction placement="below"><direction-type><dynamics><p/></dynamics></direction-type><staff>1</staff><sound tempo="90"/></direction>
+      <direction><direction-type><pedal type="start"/></direction-type></direction>
+      <note><pitch><step>E</step><alter>-1</alter><octave>5</octave></pitch><duration>2</duration><voice>1</voice><type>quarter</type><staff>1</staff>
+        <notations><technical><fingering>3</fingering></technical><articulations><staccato/></articulations></notations></note>
+      <note><chord/><pitch><step>G</step><octave>5</octave></pitch><duration>2</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+      <note><grace/><pitch><step>D</step><octave>5</octave></pitch><voice>1</voice><type>eighth</type><staff>1</staff></note>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>3</duration><voice>1</voice><type>quarter</type><dot/><staff>1</staff>
+        <notations><ornaments><trill-mark/></ornaments></notations></note>
+      <note><pitch><step>B</step><alter>-1</alter><octave>4</octave></pitch><duration>1</duration><voice>1</voice><type>eighth</type><staff>1</staff></note>
+      <backup><duration>6</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>6</duration><voice>5</voice><type>half</type><dot/><staff>2</staff>
+        <notations><tied type="start"/></notations><tie type="start"/></note>
+    </measure>
+    <measure number="2">
+      <attributes><divisions>3</divisions></attributes>
+      <direction><direction-type><dynamics><f/></dynamics></direction-type></direction>
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>eighth</type>
+        <time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification><staff>1</staff></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>eighth</type>
+        <time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification><staff>1</staff></note>
+      <note><pitch><step>E</step><alter>-1</alter><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>eighth</type>
+        <time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification><staff>1</staff></note>
+      <note><rest/><duration>6</duration><voice>1</voice><type>half</type><staff>1</staff></note>
+      <backup><duration>9</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>9</duration><voice>5</voice><type>half</type><dot/><staff>2</staff>
+        <notations><tied type="stop"/></notations><tie type="stop"/></note>
+      <direction><direction-type><pedal type="stop"/></direction-type></direction>
+    </measure>
+    <measure number="3">
+      <barline location="left"><ending number="1" type="start"/></barline>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>9</duration><voice>1</voice><type>half</type><dot/><staff>1</staff></note>
+      <barline location="right"><ending number="1" type="stop"/><repeat direction="backward"/></barline>
+    </measure>
+    <measure number="4">
+      <barline location="left"><ending number="2" type="start"/></barline>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>9</duration><voice>1</voice><type>half</type><dot/><staff>1</staff></note>
+      <barline location="right"><ending number="2" type="discontinue"/></barline>
+    </measure>
+  </part>
+</score-partwise>

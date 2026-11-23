@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::app;
-import mtrain::gfx, mtrain::gfx::png, mtrain::store, mtrain::store::paths, mtrain::ui, mtrain::app::debug, mtrain::midi, mtrain::audio, mtrain::i18n, mtrain::bind;
+import mtrain::gfx, mtrain::gfx::png, mtrain::store, mtrain::store::paths, mtrain::ui, mtrain::app::debug, mtrain::midi, mtrain::audio, mtrain::i18n, mtrain::bind, mtrain::library;
 import glfw, std::io, std::math;
 
 <* Command-line options (PV10). *>
@@ -15,6 +15,7 @@ struct Options
 	bool null_audio;   // use the silent audio device (default for --selftest, so tests make no sound)
 	bool real_audio;   // force the real device even with --selftest
 	String audio_backend; // --audio-backend default|alsa|pulse|jack
+	String inspect;       // --inspect <file>: print an import summary and exit
 }
 
 fn Options parse_args(String[] args)
@@ -33,6 +34,7 @@ fn Options parse_args(String[] args)
 			case "--null-audio": o.null_audio = true;
 			case "--real-audio": o.real_audio = true;
 			case "--audio-backend": if (has_next) o.audio_backend = args[++i];
+			case "--inspect": if (has_next) o.inspect = args[++i];
 			case "--size":
 				if (has_next)
 				{
@@ -63,6 +65,7 @@ enum Screen : char (String name, String title)
 	AUDIO_TEST { "audio", "Audio & metronome" },
 	SETTINGS { "settings", "Settings & storage" },
 	BINDINGS { "bindings", "Bindings" },
+	LIBRARY { "library", "Library & import" },
 }
 
 fn String Screen.label(self) => i18n::tr(string::tformat("screen.%s", self.name));
@@ -77,6 +80,8 @@ struct App
 	SettingsScreenState settings_screen;
 	Bindings bindings;      // step g, ~/.config/mtrain/bindings.ini
 	BindingsScreenState bindings_screen;
+	Library library;        // step h, ~/.local/share/mtrain/songs
+	LibraryScreenState library_screen;
 	Window* win;
 	Renderer r;
 	Fonts fonts;
@@ -111,6 +116,7 @@ fn int run(String[] args)
 {
 	App app;
 	app.opt = parse_args(args);
+	if (app.opt.inspect.len) return inspect_file(app.opt.inspect);
 	if (catch err = app.init())
 	{
 		io::eprintfn("mtrain failed to start: %s", err);
@@ -130,6 +136,8 @@ fn void? App.init(&self)
 	self.bindings.init();
 	self.bindings.load(self.config_dir);
 	self.bindings_screen.capturing = -1;
+	self.library.init(self.data_dir)!;
+	self.library_screen.init();
 	i18n::load(self.resource_dir, self.settings.language);
 	self.win = gfx::create("mtrain", self.opt.width, self.opt.height)!;
 	self.r.init()!;
@@ -199,6 +207,8 @@ fn void App.destroy(&self)
 	if (catch err = self.settings.save(self.config_dir)) io::eprintfn("saving settings failed: %s", err);
 	if (catch err = self.bindings.save(self.config_dir)) io::eprintfn("saving bindings failed: %s", err);
 	self.bindings.free();
+	self.library_screen.free();
+	self.library.free();
 	i18n::unload();
 	if (self.midi) self.midi.audio_enabled.store(false);
 	if (self.audio)
@@ -238,6 +248,7 @@ fn void App.main_loop(&self)
 		self.handle_global_keys();
 		self.update_midi();
 		self.run_actions();
+		self.handle_dropped_files();
 		self.ui.input_blocked = debug::wants_mouse() || debug::wants_keyboard();
 		float scale = self.scale();
 		self.ui.feed_events(self.win.events.array_view(), scale, (float)self.win.mouse_x, (float)self.win.mouse_y);
@@ -332,6 +343,7 @@ fn void App.draw_screen(&self)
 		case AUDIO_TEST: self.draw_audio_test();
 		case SETTINGS: self.draw_settings();
 		case BINDINGS: self.draw_bindings();
+		case LIBRARY: self.draw_library();
 	}
 	if (self.screen != HUB)
 	{
