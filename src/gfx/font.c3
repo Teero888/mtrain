@@ -1,0 +1,334 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Teero888
+<*
+ Signed-distance-field text (D06, D78): glyphs are rendered with stb_truetype on first use into a shared
+ single-channel atlas and cached on disk (~/.cache/mtrain/glyphs) so later startups skip the SDF work.
+*>
+module mtrain::gfx;
+import std::io, std::collections::map, std::hash::fnv64a, std::math, std::core::string::conv, libc;
+import mtrain::store::paths;
+
+// csrc/font_shim.c
+alias MtFont = void;
+extern fn MtFont* mt_font_load(char* data, int len);
+extern fn void mt_font_free(MtFont* f);
+extern fn float mt_font_scale_for_em(MtFont* f, float pixels);
+extern fn void mt_font_vmetrics(MtFont* f, int* ascent, int* descent, int* line_gap);
+extern fn int mt_font_glyph_index(MtFont* f, int codepoint);
+extern fn void mt_font_glyph_hmetrics(MtFont* f, int glyph, int* advance, int* lsb);
+extern fn int mt_font_kern(MtFont* f, int g1, int g2);
+extern fn char* mt_font_glyph_sdf(MtFont* f, float scale, int glyph, int padding, char onedge, float dist_scale,
+                                  int* w, int* h, int* xoff, int* yoff);
+extern fn void mt_font_free_bitmap(char* bitmap);
+
+const int SDF_BASE_PX = 64;   // D78: glyphs rasterised at 64 px per em
+const int SDF_PADDING = 8;    // D78: 8 px spread
+const char SDF_ONEDGE = 128;
+const float SDF_DIST_SCALE = 128.0f / SDF_PADDING;
+const int ATLAS_SIZE = 2048;
+const uint CACHE_MAGIC = 0x46445353; // "SSDF"
+const uint CACHE_VERSION = 2; // 2: own SDF generator (csrc/font_shim.c)
+
+faultdef FONT_LOAD_FAILED, ATLAS_FULL, BAD_CACHE;
+
+<* Shelf-packed single-channel texture shared by all fonts. *>
+struct GlyphAtlas
+{
+	uint tex;
+	int shelf_x, shelf_y, shelf_h;
+	char[] pixels; // CPU mirror (used to write the disk cache)
+}
+
+fn void GlyphAtlas.init(&self)
+{
+	*self = {};
+	self.pixels = mem::new_array(char, (sz)ATLAS_SIZE * ATLAS_SIZE);
+	self.tex = create_texture(ATLAS_SIZE, ATLAS_SIZE, R8, self.pixels.ptr);
+}
+
+fn void GlyphAtlas.destroy(&self)
+{
+	delete_texture(self.tex);
+	free(self.pixels);
+}
+
+<* Reserves a w*h slot (with 1 px gap) and uploads the bitmap. Returns the slot position. *>
+fn int[2]? GlyphAtlas.add(&self, int w, int h, char* bitmap)
+{
+	if (w + 1 > ATLAS_SIZE || h + 1 > ATLAS_SIZE) return ATLAS_FULL~;
+	if (self.shelf_x + w + 1 > ATLAS_SIZE)
+	{
+		self.shelf_y += self.shelf_h;
+		self.shelf_x = 0;
+		self.shelf_h = 0;
+	}
+	if (self.shelf_y + h + 1 > ATLAS_SIZE) return ATLAS_FULL~;
+	int x = self.shelf_x;
+	int y = self.shelf_y;
+	self.shelf_x += w + 1;
+	self.shelf_h = math::max(self.shelf_h, h + 1);
+	for (int row = 0; row < h; row++)
+	{
+		sz dst = (sz)(y + row) * ATLAS_SIZE + x;
+		self.pixels[dst : w] = bitmap[(sz)row * w : w];
+	}
+	update_texture_r8(self.tex, x, y, w, h, bitmap);
+	return { x, y };
+}
+
+struct Glyph
+{
+	int index;     // glyph index in the font (0 = missing)
+	float advance; // at SDF_BASE_PX
+	int xoff, yoff, w, h; // bitmap offset from the pen on the baseline and size, at SDF_BASE_PX (0 size = blank)
+	int ax, ay;    // atlas position
+}
+
+struct Font
+{
+	String name;
+	char[] data;
+	MtFont* handle;
+	float base_scale; // font units -> SDF_BASE_PX pixels
+	int ascent, descent, line_gap; // font units
+	ulong data_hash;
+	GlyphAtlas* atlas;
+	HashMap{uint, Glyph} glyphs;
+	bool cache_dirty;
+}
+
+fn void? Font.load(&self, String name, String file_path, GlyphAtlas* atlas)
+{
+	*self = {};
+	self.name = name.copy(mem);
+	self.data = file::load(mem, file_path)!;
+	self.handle = mt_font_load(self.data.ptr, (int)self.data.len);
+	if (!self.handle)
+	{
+		free(self.data);
+		return FONT_LOAD_FAILED~;
+	}
+	self.base_scale = mt_font_scale_for_em(self.handle, SDF_BASE_PX);
+	mt_font_vmetrics(self.handle, &self.ascent, &self.descent, &self.line_gap);
+	self.data_hash = fnv64a::hash(self.data);
+	self.atlas = atlas;
+	self.glyphs.init(mem);
+}
+
+fn void Font.destroy(&self)
+{
+	self.glyphs.free();
+	mt_font_free(self.handle);
+	free(self.data);
+	free(self.name);
+}
+
+<* Pixel scale factor relative to the atlas resolution for a font size (em) in logical units. *>
+fn float Font.factor(&self, float size) @inline => size / SDF_BASE_PX;
+fn float Font.ascender(&self, float size) => self.ascent * self.base_scale * self.factor(size);
+fn float Font.descender(&self, float size) => self.descent * self.base_scale * self.factor(size); // negative
+fn float Font.line_height(&self, float size) => (float)(self.ascent - self.descent + self.line_gap) * self.base_scale * self.factor(size);
+
+<* Finds or rasterises a glyph. *>
+fn Glyph* Font.glyph(&self, uint codepoint)
+{
+	if (try g = self.glyphs.get_ref(codepoint)) return g;
+	Glyph g;
+	g.index = mt_font_glyph_index(self.handle, (int)codepoint);
+	int adv, lsb;
+	mt_font_glyph_hmetrics(self.handle, g.index, &adv, &lsb);
+	g.advance = adv * self.base_scale;
+	int w, h, xoff, yoff;
+	char* bmp = mt_font_glyph_sdf(self.handle, self.base_scale, g.index, SDF_PADDING, SDF_ONEDGE, SDF_DIST_SCALE,
+	                              &w, &h, &xoff, &yoff);
+	if (bmp)
+	{
+		defer mt_font_free_bitmap(bmp);
+		if (try pos = self.atlas.add(w, h, bmp))
+		{
+			g.ax = pos[0];
+			g.ay = pos[1];
+			g.w = w;
+			g.h = h;
+			g.xoff = xoff;
+			g.yoff = yoff;
+		}
+		else
+		{
+			io::eprintfn("glyph atlas full, U+%04X of %s not drawn", codepoint, self.name);
+		}
+	}
+	self.glyphs[codepoint] = g;
+	self.cache_dirty = true;
+	return self.glyphs.get_ref(codepoint)!!;
+}
+
+<* Decodes one UTF-8 codepoint at s[*i] and advances i (invalid bytes become U+FFFD). *>
+fn uint next_codepoint(String s, sz* i)
+{
+	sz size = s.len - *i;
+	Char32? c = conv::utf8_to_char32(&s[*i], &size);
+	if (catch c)
+	{
+		*i += 1;
+		return 0xFFFD;
+	}
+	*i += size;
+	return (uint)c;
+}
+
+<* Width of a single line of text at the given size. *>
+fn float Font.measure(&self, String s, float size)
+{
+	float f = self.factor(size);
+	float x = 0;
+	int prev = -1;
+	for (sz i = 0; i < s.len;)
+	{
+		uint cp = next_codepoint(s, &i);
+		Glyph* g = self.glyph(cp);
+		if (prev >= 0) x += mt_font_kern(self.handle, prev, g.index) * self.base_scale * f;
+		x += g.advance * f;
+		prev = g.index;
+	}
+	return x;
+}
+
+<* Draws one glyph with its pen position on the baseline at (x, y). Returns the advance. *>
+fn float Renderer.glyph(&self, Font* font, uint codepoint, float x, float y, float size, Color c)
+{
+	Glyph* g = font.glyph(codepoint);
+	float f = font.factor(size);
+	if (g.w > 0)
+	{
+		Rect dst = { x + g.xoff * f, y + g.yoff * f, g.w * f, g.h * f };
+		float inv = 1.0f / ATLAS_SIZE;
+		Rect uv = { g.ax * inv, g.ay * inv, g.w * inv, g.h * inv };
+		self.textured_quad(font.atlas.tex, dst, uv, c, SDF_GLYPH);
+	}
+	return g.advance * f;
+}
+
+<* Draws a single line of text; (x, y) is the top-left of the line box. Returns the width. *>
+fn float Renderer.text(&self, Font* font, String s, float x, float y, float size, Color c)
+{
+	float f = font.factor(size);
+	float baseline = y + font.ascender(size);
+	float pen = x;
+	int prev = -1;
+	for (sz i = 0; i < s.len;)
+	{
+		uint cp = next_codepoint(s, &i);
+		Glyph* g = font.glyph(cp);
+		if (prev >= 0) pen += mt_font_kern(font.handle, prev, g.index) * font.base_scale * f;
+		pen += self.glyph(font, cp, pen, baseline, size, c);
+		prev = g.index;
+	}
+	return pen - x;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Disk cache. Layout (little endian): magic, version, base_px, padding, font hash (u64), count,
+// then per glyph: codepoint, index, advance (f32), xoff, yoff, w, h, w*h bytes.
+
+fn String Font.cache_path(&self, Allocator allocator, String cache_dir)
+{
+	return string::format(allocator, "%s/glyphs/%s-%016x.sdf", cache_dir, self.name, self.data_hash);
+}
+
+fn void put_u32(ByteWriter* w, uint v) @private
+{
+	char[4] b = { (char)v, (char)(v >> 8), (char)(v >> 16), (char)(v >> 24) };
+	(void)w.write(&b);
+}
+
+fn uint? get_u32(char[] data, sz* pos) @private
+{
+	if (*pos + 4 > data.len) return BAD_CACHE~;
+	uint v = (uint)data[*pos] | (uint)data[*pos + 1] << 8 | (uint)data[*pos + 2] << 16 | (uint)data[*pos + 3] << 24;
+	*pos += 4;
+	return v;
+}
+
+<* Writes all rasterised glyphs if new ones were added since loading. *>
+fn void? Font.save_cache(&self, String cache_dir)
+{
+	if (!self.cache_dirty) return;
+	@pool()
+	{
+		String dir = string::tformat("%s/glyphs", cache_dir);
+		paths::ensure_dir(dir)!;
+		ByteWriter w;
+		w.tinit();
+		put_u32(&w, CACHE_MAGIC);
+		put_u32(&w, CACHE_VERSION);
+		put_u32(&w, SDF_BASE_PX);
+		put_u32(&w, SDF_PADDING);
+		put_u32(&w, (uint)self.data_hash);
+		put_u32(&w, (uint)(self.data_hash >> 32));
+		put_u32(&w, (uint)self.glyphs.len());
+		self.glyphs.@each(; uint cp, Glyph g)
+		{
+			put_u32(&w, cp);
+			put_u32(&w, (uint)g.index);
+			put_u32(&w, bitcast(g.advance, uint));
+			put_u32(&w, (uint)g.xoff);
+			put_u32(&w, (uint)g.yoff);
+			put_u32(&w, (uint)g.w);
+			put_u32(&w, (uint)g.h);
+			for (int row = 0; row < g.h; row++)
+			{
+				sz src = (sz)(g.ay + row) * ATLAS_SIZE + g.ax;
+				(void)w.write(self.atlas.pixels[src : g.w]);
+			}
+		};
+		// Write to a temporary file and rename, so a crash never leaves a half-written cache.
+		String final_path = self.cache_path(tmem, cache_dir);
+		String tmp_path = string::tformat("%s.tmp", final_path);
+		File f = file::open(tmp_path, "wb")!;
+		f.write(w.array_view())!;
+		f.close()!;
+		if (libc::rename(tmp_path.zstr_tcopy(), final_path.zstr_tcopy()) != 0) return io::GENERAL_ERROR~;
+		self.cache_dirty = false;
+	};
+}
+
+<* Loads cached glyphs into the atlas; missing or stale caches are ignored. Returns the glyph count. *>
+fn int? Font.load_cache(&self, String cache_dir)
+{
+	@pool()
+	{
+		char[] data = file::load_temp(self.cache_path(tmem, cache_dir))!;
+		sz pos = 0;
+		if (get_u32(data, &pos)! != CACHE_MAGIC) return BAD_CACHE~;
+		if (get_u32(data, &pos)! != CACHE_VERSION) return BAD_CACHE~;
+		if (get_u32(data, &pos)! != SDF_BASE_PX) return BAD_CACHE~;
+		if (get_u32(data, &pos)! != SDF_PADDING) return BAD_CACHE~;
+		ulong hash = (ulong)get_u32(data, &pos)! | (ulong)get_u32(data, &pos)! << 32;
+		if (hash != self.data_hash) return BAD_CACHE~;
+		uint count = get_u32(data, &pos)!;
+		for (uint i = 0; i < count; i++)
+		{
+			uint cp = get_u32(data, &pos)!;
+			Glyph g;
+			g.index = (int)get_u32(data, &pos)!;
+			g.advance = bitcast(get_u32(data, &pos)!, float);
+			g.xoff = (int)get_u32(data, &pos)!;
+			g.yoff = (int)get_u32(data, &pos)!;
+			int w = (int)get_u32(data, &pos)!;
+			int h = (int)get_u32(data, &pos)!;
+			if (w < 0 || h < 0 || pos + (sz)w * h > data.len) return BAD_CACHE~;
+			if (w > 0 && h > 0)
+			{
+				int[2] slot = self.atlas.add(w, h, &data[pos])!;
+				g.ax = slot[0];
+				g.ay = slot[1];
+				g.w = w;
+				g.h = h;
+			}
+			pos += (sz)w * h;
+			self.glyphs[cp] = g;
+		}
+		return (int)count;
+	};
+}

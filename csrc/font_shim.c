@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Teero888
+// Thin wrapper around stb_truetype so the C3 side never has to mirror stbtt_fontinfo's layout.
+#include <math.h>
+#include <stdlib.h>
+#include "stb_truetype.h"
+
+typedef struct MtFont
+{
+	stbtt_fontinfo info;
+} MtFont;
+
+MtFont* mt_font_load(const unsigned char* data, int len)
+{
+	(void)len;
+	MtFont* f = (MtFont*)calloc(1, sizeof(MtFont));
+	if (!f) return 0;
+	int offset = stbtt_GetFontOffsetForIndex(data, 0);
+	if (offset < 0 || !stbtt_InitFont(&f->info, data, offset))
+	{
+		free(f);
+		return 0;
+	}
+	return f;
+}
+
+void mt_font_free(MtFont* f) { free(f); }
+
+float mt_font_scale_for_em(MtFont* f, float pixels) { return stbtt_ScaleForMappingEmToPixels(&f->info, pixels); }
+
+void mt_font_vmetrics(MtFont* f, int* ascent, int* descent, int* line_gap)
+{
+	stbtt_GetFontVMetrics(&f->info, ascent, descent, line_gap);
+}
+
+int mt_font_glyph_index(MtFont* f, int codepoint) { return stbtt_FindGlyphIndex(&f->info, codepoint); }
+
+void mt_font_glyph_hmetrics(MtFont* f, int glyph, int* advance, int* lsb)
+{
+	stbtt_GetGlyphHMetrics(&f->info, glyph, advance, lsb);
+}
+
+int mt_font_kern(MtFont* f, int g1, int g2) { return stbtt_GetGlyphKernAdvance(&f->info, g1, g2); }
+
+int mt_font_glyph_box(MtFont* f, int glyph, int* x0, int* y0, int* x1, int* y1)
+{
+	return stbtt_GetGlyphBox(&f->info, glyph, x0, y0, x1, y1);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Own SDF generator. stbtt_GetGlyphSDF ignores cubic curves, which breaks CFF/OpenType fonts such as
+// Bravura, so outlines (lines, quadratic and cubic curves) are flattened into line segments here and the
+// distance field is computed directly. Conventions match stbtt_GetGlyphSDF: the bitmap's top-left is at
+// (xoff, yoff) pixels from the pen on the baseline (y down), values are onedge + signed distance * dist_scale.
+
+typedef struct { float x0, y0, x1, y1; } MtSeg;
+
+typedef struct
+{
+	MtSeg* segs;
+	int count, cap;
+} MtSegList;
+
+static void seg_add(MtSegList* l, float x0, float y0, float x1, float y1)
+{
+	if (x0 == x1 && y0 == y1) return;
+	if (l->count == l->cap)
+	{
+		l->cap = l->cap ? l->cap * 2 : 256;
+		l->segs = (MtSeg*)realloc(l->segs, sizeof(MtSeg) * l->cap);
+	}
+	l->segs[l->count++] = (MtSeg){ x0, y0, x1, y1 };
+}
+
+static int curve_steps(float deviation)
+{
+	int n = 1 + (int)(sqrtf(deviation) * 2.0f);
+	return n > 64 ? 64 : n;
+}
+
+static void seg_quad(MtSegList* l, float x0, float y0, float cx, float cy, float x1, float y1)
+{
+	int n = curve_steps(fabsf(x0 - 2 * cx + x1) + fabsf(y0 - 2 * cy + y1));
+	float px = x0, py = y0;
+	for (int i = 1; i <= n; i++)
+	{
+		float t = (float)i / n, u = 1 - t;
+		float x = u * u * x0 + 2 * u * t * cx + t * t * x1;
+		float y = u * u * y0 + 2 * u * t * cy + t * t * y1;
+		seg_add(l, px, py, x, y);
+		px = x; py = y;
+	}
+}
+
+static void seg_cubic(MtSegList* l, float x0, float y0, float c1x, float c1y, float c2x, float c2y, float x1, float y1)
+{
+	float d1 = fabsf(x0 - 2 * c1x + c2x) + fabsf(y0 - 2 * c1y + c2y);
+	float d2 = fabsf(c1x - 2 * c2x + x1) + fabsf(c1y - 2 * c2y + y1);
+	int n = curve_steps((d1 > d2 ? d1 : d2) * 1.5f);
+	float px = x0, py = y0;
+	for (int i = 1; i <= n; i++)
+	{
+		float t = (float)i / n, u = 1 - t;
+		float x = u * u * u * x0 + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * x1;
+		float y = u * u * u * y0 + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * y1;
+		seg_add(l, px, py, x, y);
+		px = x; py = y;
+	}
+}
+
+// Returns a malloc'ed bitmap (free with mt_font_free_bitmap), or 0 for glyphs without an outline.
+unsigned char* mt_font_glyph_sdf(MtFont* f, float scale, int glyph, int padding, unsigned char onedge,
+                                 float dist_scale, int* w, int* h, int* xoff, int* yoff)
+{
+	*w = *h = *xoff = *yoff = 0;
+	int bx0, by0, bx1, by1;
+	if (!stbtt_GetGlyphBox(&f->info, glyph, &bx0, &by0, &bx1, &by1)) return 0;
+	stbtt_vertex* v = 0;
+	int nv = stbtt_GetGlyphShape(&f->info, glyph, &v);
+	if (nv <= 0) return 0;
+
+	MtSegList l = { 0, 0, 0 };
+	float px = 0, py = 0, sx = 0, sy = 0;
+	int open = 0;
+	for (int i = 0; i < nv; i++)
+	{
+		float x = v[i].x * scale, y = -v[i].y * scale;
+		switch (v[i].type)
+		{
+			case STBTT_vmove:
+				if (open) seg_add(&l, px, py, sx, sy); // close the previous contour
+				sx = x; sy = y; open = 1;
+				break;
+			case STBTT_vline:
+				seg_add(&l, px, py, x, y);
+				break;
+			case STBTT_vcurve:
+				seg_quad(&l, px, py, v[i].cx * scale, -v[i].cy * scale, x, y);
+				break;
+			case STBTT_vcubic:
+				seg_cubic(&l, px, py, v[i].cx * scale, -v[i].cy * scale, v[i].cx1 * scale, -v[i].cy1 * scale, x, y);
+				break;
+		}
+		px = x; py = y;
+	}
+	if (open) seg_add(&l, px, py, sx, sy);
+	stbtt_FreeShape(&f->info, v);
+	if (l.count == 0) { free(l.segs); return 0; }
+
+	int ix0 = (int)floorf(bx0 * scale) - padding;
+	int iy0 = (int)floorf(-by1 * scale) - padding;
+	int ix1 = (int)ceilf(bx1 * scale) + padding;
+	int iy1 = (int)ceilf(-by0 * scale) + padding;
+	int bw = ix1 - ix0, bh = iy1 - iy0;
+	unsigned char* out = (unsigned char*)malloc((size_t)bw * bh);
+	if (!out) { free(l.segs); return 0; }
+
+	for (int j = 0; j < bh; j++)
+	{
+		float qy = iy0 + j + 0.5f;
+		for (int i = 0; i < bw; i++)
+		{
+			float qx = ix0 + i + 0.5f;
+			float best = 1e30f;
+			int winding = 0;
+			for (int s = 0; s < l.count; s++)
+			{
+				MtSeg g = l.segs[s];
+				// Squared distance from the pixel centre to the segment.
+				float dx = g.x1 - g.x0, dy = g.y1 - g.y0;
+				float len2 = dx * dx + dy * dy;
+				float t = len2 > 0 ? ((qx - g.x0) * dx + (qy - g.y0) * dy) / len2 : 0;
+				t = t < 0 ? 0 : (t > 1 ? 1 : t);
+				float ex = g.x0 + t * dx - qx, ey = g.y0 + t * dy - qy;
+				float d2 = ex * ex + ey * ey;
+				if (d2 < best) best = d2;
+				// Non-zero winding: count crossings of a ray towards +x (half-open in y).
+				if ((g.y0 <= qy && g.y1 > qy) || (g.y1 <= qy && g.y0 > qy))
+				{
+					float xi = g.x0 + (qy - g.y0) / (g.y1 - g.y0) * dx;
+					if (xi > qx) winding += g.y1 > g.y0 ? 1 : -1;
+				}
+			}
+			float d = sqrtf(best);
+			float val = onedge + (winding != 0 ? d : -d) * dist_scale;
+			out[(size_t)j * bw + i] = (unsigned char)(val < 0 ? 0 : (val > 255 ? 255 : val));
+		}
+	}
+	free(l.segs);
+	*w = bw; *h = bh; *xoff = ix0; *yoff = iy0;
+	return out;
+}
+
+void mt_font_free_bitmap(unsigned char* bitmap) { free(bitmap); }

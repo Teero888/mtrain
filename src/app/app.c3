@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::app;
-import mtrain::gfx, mtrain::gfx::png;
+import mtrain::gfx, mtrain::gfx::png, mtrain::store::paths;
 import std::io, std::math;
 
 <* Command-line options. *>
@@ -56,6 +56,14 @@ fn int run(String[] args)
 	}
 	defer r.destroy();
 
+	Fonts fonts;
+	if (catch err = fonts.load())
+	{
+		io::eprintfn("loading fonts failed: %s", err);
+		return 1;
+	}
+	defer fonts.destroy();
+
 	FrameLimiter limiter;
 	// D30: vsync off, cap at monitor refresh rate + 100 by default.
 	limiter.set_fps((double)(win.refresh_rate() + 100));
@@ -65,7 +73,7 @@ fn int run(String[] args)
 	{
 		win.poll();
 		r.begin_frame(win.fb_w, win.fb_h, win.content_scale, gfx::rgba(18, 18, 28));
-		draw_scene(&r, opt.selftest, frame);
+		draw_scene(&r, &fonts, opt.selftest, frame);
 		frame++;
 		bool last = opt.frames > 0 && frame >= opt.frames;
 		if (last && opt.screenshot.len > 0)
@@ -89,10 +97,12 @@ fn int run(String[] args)
 	return 0;
 }
 
-fn void draw_scene(Renderer* r, String name, int frame)
+fn void draw_scene(Renderer* r, Fonts* fonts, String name, int frame)
 {
 	switch (name)
 	{
+		case "text":
+			draw_text_test(r, fonts);
 		case "renderer":
 		default:
 			draw_renderer_test(r);

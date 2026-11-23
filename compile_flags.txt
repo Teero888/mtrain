@@ -1,0 +1,5 @@
+-Ilib/stb
+-Ilib/miniaudio
+-Ilib/imgui
+-Ilib/cimgui
+-std=c11

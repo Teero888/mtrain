@@ -41,3 +41,22 @@ Format: **choice**, then alternatives considered and why this was picked.
 - **PV10 Command-line test flags:** `--selftest <scene> --screenshot <file.png> --frames N --size WxH`, used to
   render test scenes headless (Xvfb) and compare screenshots.
 - **PV11 Screenshots:** own minimal PNG writer (stdlib deflate + CRC32 + Adler-32), no extra dependency.
+
+## Text (milestone step b)
+
+- **PV12 Own SDF generator** (`csrc/font_shim.c`): stb_truetype's `stbtt_GetGlyphSDF` silently ignores cubic
+  curves, so Bravura (an OpenType/CFF font) rendered garbled. Outlines are now flattened to line segments and
+  the distance field is computed directly (same conventions as stb's). The font files stay unmodified;
+  converting Bravura to TrueType would have created a modified font, which its OFL Reserved Font Name
+  ("Bravura") forbids under that name.
+- **PV13 Glyph atlas:** one shared 2048×2048 single-channel texture with shelf packing. If it ever fills up,
+  new glyphs are skipped with a warning (no second atlas page yet).
+- **PV14 Glyph cache file:** `~/.cache/mtrain/glyphs/<font>-<fnv64 of font file>.sdf`, little-endian binary,
+  format version 2; written on shutdown through a temp file + rename. Stale or broken caches are ignored.
+- **PV15 Kerning:** only the legacy `kern` table that stb_truetype reads; fonts that kern only via `GPOS`
+  (Nunito, probably) render without kerning for now.
+- **PV16 Resource directory lookup:** `$MTRAIN_RESOURCES`, then `<executable dir>/../resources`, then `./resources`.
+- **PV17 Text API units:** font sizes are em sizes (like CSS `font-size`); `Renderer.text()` takes the top-left
+  of the line box, `Renderer.glyph()` takes the pen position on the baseline (used for music symbols).
+- **PV18 Missing glyphs** show the font's "missing" box (e.g. ♪ in Nunito); no font fallback chain yet.
+- **PV19 Editor support:** a `compile_flags.txt` in the repo root gives clangd the C include paths.
