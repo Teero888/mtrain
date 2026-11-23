@@ -1,0 +1,444 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Teero888
+module mtrain::gfx;
+import opengl, std::io, std::math;
+
+faultdef SHADER_COMPILE_FAILED, SHADER_LINK_FAILED;
+
+<* Shape kinds understood by the fragment shader. *>
+enum ShapeKind : char
+{
+	SOLID,        // flat colour (per-vertex colours interpolate -> gradients)
+	ROUNDED_RECT, // signed-distance rounded box, optional outline (shape.w = thickness)
+	SDF_GLYPH,    // single-channel distance field from the bound texture (red channel)
+	TEXTURE,      // RGBA texture modulated by the vertex colour
+}
+
+struct Vertex
+{
+	float x, y;   // position (logical units)
+	float u, v;   // texture coordinate, or local coordinate relative to the shape centre
+	uint color;   // packed RGBA8
+	float[4] shape; // ROUNDED_RECT: half width, half height, radius, outline thickness (0 = filled)
+	float kind;   // ShapeKind
+}
+
+const int MAX_QUADS = 16384;
+// Attribute offsets below are hard-coded (no offsetof in C3); keep them in sync with Vertex.
+$assert(Vertex::size == 40);
+const int MAX_VERTS = MAX_QUADS * 4;
+const int MAX_CLIP_DEPTH = 32;
+
+const String VERTEX_SHADER = `#version 330 core
+layout(location = 0) in vec2 a_pos;
+layout(location = 1) in vec2 a_uv;
+layout(location = 2) in vec4 a_color;
+layout(location = 3) in vec4 a_shape;
+layout(location = 4) in float a_kind;
+uniform vec2 u_viewport;
+out vec2 v_uv;
+out vec4 v_color;
+out vec4 v_shape;
+flat out int v_kind;
+void main()
+{
+	gl_Position = vec4(a_pos.x / u_viewport.x * 2.0 - 1.0, 1.0 - a_pos.y / u_viewport.y * 2.0, 0.0, 1.0);
+	v_uv = a_uv;
+	v_color = a_color;
+	v_shape = a_shape;
+	v_kind = int(a_kind + 0.5);
+}
+`;
+
+const String FRAGMENT_SHADER = `#version 330 core
+in vec2 v_uv;
+in vec4 v_color;
+in vec4 v_shape;
+flat in int v_kind;
+uniform sampler2D u_tex;
+out vec4 o_color;
+float sd_round_box(vec2 p, vec2 b, float r)
+{
+	vec2 q = abs(p) - b + vec2(r);
+	return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+void main()
+{
+	if (v_kind == 0)
+	{
+		o_color = v_color;
+	}
+	else if (v_kind == 1)
+	{
+		float d = sd_round_box(v_uv, v_shape.xy, v_shape.z);
+		float aa = max(fwidth(d), 1e-4) * 0.75;
+		float a = 1.0 - smoothstep(-aa, aa, d);
+		if (v_shape.w > 0.0) a *= smoothstep(-aa, aa, d + v_shape.w);
+		o_color = vec4(v_color.rgb, v_color.a * a);
+	}
+	else if (v_kind == 2)
+	{
+		float dist = texture(u_tex, v_uv).r;
+		float w = max(fwidth(dist), 1e-4) * 0.75;
+		float a = smoothstep(0.5 - w, 0.5 + w, dist);
+		o_color = vec4(v_color.rgb, v_color.a * a);
+	}
+	else
+	{
+		o_color = texture(u_tex, v_uv) * v_color;
+	}
+}
+`;
+
+struct Renderer
+{
+	uint vao, vbo, ibo, program, white_tex;
+	int u_viewport, u_tex;
+	Vertex* verts;
+	int vcount;
+	uint cur_tex;
+	float scale;          // framebuffer pixels per logical unit (D61)
+	int fb_w, fb_h;
+	float view_w, view_h; // viewport in logical units
+	Rect[MAX_CLIP_DEPTH] clip_stack;
+	int clip_depth;
+	long draw_calls;      // per frame
+	long quads;           // per frame
+}
+
+fn uint? compile_shader(uint type, String src) @private
+{
+	uint s = gl::createShader(type);
+	ZString zs = src.zstr_tcopy();
+	gl::shaderSource(s, 1, (char**)&zs, null);
+	gl::compileShader(s);
+	int ok;
+	gl::getShaderiv(s, GL_COMPILE_STATUS, &ok);
+	if (!ok)
+	{
+		char[1024] log;
+		int len;
+		gl::getShaderInfoLog(s, log.len, &len, &log);
+		io::eprintfn("shader compile error: %s", (String)log[:len]);
+		return SHADER_COMPILE_FAILED~;
+	}
+	return s;
+}
+
+fn uint? link_program(String vs_src, String fs_src)
+{
+	uint vs = compile_shader(GL_VERTEX_SHADER, vs_src)!;
+	uint fs = compile_shader(GL_FRAGMENT_SHADER, fs_src)!;
+	uint p = gl::createProgram();
+	gl::attachShader(p, vs);
+	gl::attachShader(p, fs);
+	gl::linkProgram(p);
+	gl::deleteShader(vs);
+	gl::deleteShader(fs);
+	int ok;
+	gl::getProgramiv(p, GL_LINK_STATUS, &ok);
+	if (!ok)
+	{
+		char[1024] log;
+		int len;
+		gl::getProgramInfoLog(p, log.len, &len, &log);
+		io::eprintfn("shader link error: %s", (String)log[:len]);
+		return SHADER_LINK_FAILED~;
+	}
+	return p;
+}
+
+fn void? Renderer.init(&self)
+{
+	*self = {};
+	self.scale = 1;
+	self.program = link_program(VERTEX_SHADER, FRAGMENT_SHADER)!;
+	self.u_viewport = gl::getUniformLocation(self.program, "u_viewport");
+	self.u_tex = gl::getUniformLocation(self.program, "u_tex");
+	self.verts = mem::new_array(Vertex, MAX_VERTS);
+
+	gl::genVertexArrays(1, &self.vao);
+	gl::bindVertexArray(self.vao);
+	gl::genBuffers(1, &self.vbo);
+	gl::bindBuffer(GL_ARRAY_BUFFER, self.vbo);
+	gl::bufferData(GL_ARRAY_BUFFER, Vertex::size * MAX_VERTS, null, GL_STREAM_DRAW);
+
+	// Static index buffer: every 4 vertices form a quad (0,1,2, 2,3,0).
+	uint[] idx = mem::new_array(uint, MAX_QUADS * 6);
+	defer free(idx);
+	for (uint q = 0; q < MAX_QUADS; q++)
+	{
+		uint b = q * 4;
+		idx[q * 6 + 0] = b;
+		idx[q * 6 + 1] = b + 1;
+		idx[q * 6 + 2] = b + 2;
+		idx[q * 6 + 3] = b + 2;
+		idx[q * 6 + 4] = b + 3;
+		idx[q * 6 + 5] = b;
+	}
+	gl::genBuffers(1, &self.ibo);
+	gl::bindBuffer(GL_ELEMENT_ARRAY_BUFFER, self.ibo);
+	gl::bufferData(GL_ELEMENT_ARRAY_BUFFER, uint::size * idx.len, idx.ptr, GL_STATIC_DRAW);
+
+	int stride = Vertex::size;
+	gl::enableVertexAttribArray(0);
+	gl::vertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, stride, (void*)(sz)0);
+	gl::enableVertexAttribArray(1);
+	gl::vertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, stride, (void*)(sz)8);
+	gl::enableVertexAttribArray(2);
+	gl::vertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride, (void*)(sz)16);
+	gl::enableVertexAttribArray(3);
+	gl::vertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, stride, (void*)(sz)20);
+	gl::enableVertexAttribArray(4);
+	gl::vertexAttribPointer(4, 1, GL_FLOAT, GL_FALSE, stride, (void*)(sz)36);
+	gl::bindVertexArray(0);
+
+	char[4] white = { 255, 255, 255, 255 };
+	self.white_tex = create_texture(1, 1, TextureFormat.RGBA, &white);
+}
+
+fn void Renderer.destroy(&self)
+{
+	gl::deleteBuffers(1, &self.vbo);
+	gl::deleteBuffers(1, &self.ibo);
+	gl::deleteVertexArrays(1, &self.vao);
+	gl::deleteProgram(self.program);
+	gl::deleteTextures(1, &self.white_tex);
+	free(self.verts);
+}
+
+enum TextureFormat : char
+{
+	RGBA,
+	R8,
+}
+
+<* Creates a texture with linear filtering and edge clamping. pixels may be null. *>
+fn uint create_texture(int w, int h, TextureFormat format, void* pixels)
+{
+	uint tex;
+	gl::genTextures(1, &tex);
+	gl::bindTexture(GL_TEXTURE_2D, tex);
+	gl::pixelStorei(GL_UNPACK_ALIGNMENT, 1);
+	switch (format)
+	{
+		case RGBA: gl::texImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+		case R8: gl::texImage2D(GL_TEXTURE_2D, 0, GL_R8, w, h, 0, GL_RED, GL_UNSIGNED_BYTE, pixels);
+	}
+	gl::texParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	gl::texParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	gl::texParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	gl::texParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	return tex;
+}
+
+fn void update_texture_r8(uint tex, int x, int y, int w, int h, void* pixels)
+{
+	gl::bindTexture(GL_TEXTURE_2D, tex);
+	gl::pixelStorei(GL_UNPACK_ALIGNMENT, 1);
+	gl::texSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, GL_RED, GL_UNSIGNED_BYTE, pixels);
+}
+
+fn void delete_texture(uint tex) => gl::deleteTextures(1, &tex);
+
+<* Starts a frame: sets the viewport, clears it and resets per-frame stats. *>
+fn void Renderer.begin_frame(&self, int fb_w, int fb_h, float scale, Color clear)
+{
+	self.fb_w = fb_w;
+	self.fb_h = fb_h;
+	self.scale = scale > 0 ? scale : 1;
+	self.view_w = fb_w / self.scale;
+	self.view_h = fb_h / self.scale;
+	self.vcount = 0;
+	self.clip_depth = 0;
+	self.draw_calls = 0;
+	self.quads = 0;
+	self.cur_tex = self.white_tex;
+	gl::viewport(0, 0, fb_w, fb_h);
+	gl::disable(GL_SCISSOR_TEST);
+	gl::clearColor(clear.r / 255.0f, clear.g / 255.0f, clear.b / 255.0f, clear.a / 255.0f);
+	gl::clear(GL_COLOR_BUFFER_BIT);
+	gl::enable(GL_BLEND);
+	gl::blendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+}
+
+fn void Renderer.end_frame(&self) => self.flush();
+
+fn void Renderer.flush(&self)
+{
+	if (self.vcount == 0) return;
+	gl::useProgram(self.program);
+	gl::uniform2f(self.u_viewport, self.view_w, self.view_h);
+	gl::uniform1i(self.u_tex, 0);
+	gl::activeTexture(GL_TEXTURE0);
+	gl::bindTexture(GL_TEXTURE_2D, self.cur_tex);
+	gl::bindVertexArray(self.vao);
+	gl::bindBuffer(GL_ARRAY_BUFFER, self.vbo);
+	gl::bufferSubData(GL_ARRAY_BUFFER, 0, Vertex::size * self.vcount, self.verts);
+	gl::drawElements(GL_TRIANGLES, self.vcount / 4 * 6, GL_UNSIGNED_INT, null);
+	gl::bindVertexArray(0);
+	self.draw_calls++;
+	self.vcount = 0;
+}
+
+fn void Renderer.use_texture(&self, uint tex)
+{
+	if (tex == self.cur_tex) return;
+	self.flush();
+	self.cur_tex = tex;
+}
+
+<* Appends one quad (4 vertices, clockwise from top-left). *>
+fn Vertex* Renderer.alloc_quad(&self)
+{
+	if (self.vcount + 4 > MAX_VERTS) self.flush();
+	Vertex* v = &self.verts[self.vcount];
+	self.vcount += 4;
+	self.quads++;
+	return v;
+}
+
+fn void Renderer.rect(&self, Rect r, Color c)
+{
+	self.rect_gradient(r, c, c);
+}
+
+<* Vertical gradient from top to bottom colour. *>
+fn void Renderer.rect_gradient(&self, Rect r, Color top, Color bottom)
+{
+	self.use_texture(self.white_tex);
+	Vertex* v = self.alloc_quad();
+	uint ct = top.pack();
+	uint cb = bottom.pack();
+	v[0] = { .x = r.x, .y = r.y, .color = ct, .kind = ShapeKind.SOLID.ordinal };
+	v[1] = { .x = r.x + r.w, .y = r.y, .color = ct, .kind = ShapeKind.SOLID.ordinal };
+	v[2] = { .x = r.x + r.w, .y = r.y + r.h, .color = cb, .kind = ShapeKind.SOLID.ordinal };
+	v[3] = { .x = r.x, .y = r.y + r.h, .color = cb, .kind = ShapeKind.SOLID.ordinal };
+}
+
+<* Anti-aliased rounded rectangle. thickness > 0 draws only an outline of that width. *>
+fn void Renderer.rounded_rect(&self, Rect r, float radius, Color c, float thickness = 0)
+{
+	self.use_texture(self.white_tex);
+	// Pad by one unit so the anti-aliased edge is not cut off by the quad.
+	float pad = 1.0f;
+	float hw = r.w * 0.5f;
+	float hh = r.h * 0.5f;
+	radius = math::min(radius, math::min(hw, hh));
+	float[4] shape = { hw, hh, radius, thickness };
+	float cx = r.x + hw;
+	float cy = r.y + hh;
+	uint col = c.pack();
+	float k = (float)ShapeKind.ROUNDED_RECT.ordinal;
+	Vertex* v = self.alloc_quad();
+	v[0] = { cx - hw - pad, cy - hh - pad, -hw - pad, -hh - pad, col, shape, k };
+	v[1] = { cx + hw + pad, cy - hh - pad, hw + pad, -hh - pad, col, shape, k };
+	v[2] = { cx + hw + pad, cy + hh + pad, hw + pad, hh + pad, col, shape, k };
+	v[3] = { cx - hw - pad, cy + hh + pad, -hw - pad, hh + pad, col, shape, k };
+}
+
+fn void Renderer.circle(&self, float cx, float cy, float radius, Color c, float thickness = 0)
+{
+	self.rounded_rect({ cx - radius, cy - radius, radius * 2, radius * 2 }, radius, c, thickness);
+}
+
+<* Anti-aliased line with round caps (a rotated capsule). *>
+fn void Renderer.line(&self, float x0, float y0, float x1, float y1, float width, Color c)
+{
+	self.use_texture(self.white_tex);
+	float dx = x1 - x0;
+	float dy = y1 - y0;
+	float len = math::sqrt(dx * dx + dy * dy);
+	if (len < 1e-4f) return;
+	float ux = dx / len;
+	float uy = dy / len;
+	float hw = width * 0.5f;
+	float half_len = len * 0.5f + hw; // includes the caps
+	float pad = 1.0f;
+	float ex = half_len + pad;
+	float ey = hw + pad;
+	float cx = (x0 + x1) * 0.5f;
+	float cy = (y0 + y1) * 0.5f;
+	float[4] shape = { half_len, hw, hw, 0 };
+	uint col = c.pack();
+	float k = (float)ShapeKind.ROUNDED_RECT.ordinal;
+	Vertex* v = self.alloc_quad();
+	// Corners in local (along, across) space, rotated into place.
+	float[2][4] local = { { -ex, -ey }, { ex, -ey }, { ex, ey }, { -ex, ey } };
+	for (int i = 0; i < 4; i++)
+	{
+		float lx = local[i][0];
+		float ly = local[i][1];
+		v[i] = { cx + lx * ux - ly * uy, cy + lx * uy + ly * ux, lx, ly, col, shape, k };
+	}
+}
+
+<* Textured quad. kind selects plain RGBA texturing or SDF glyph rendering. *>
+fn void Renderer.textured_quad(&self, uint tex, Rect dst, Rect uv, Color tint, ShapeKind kind = TEXTURE)
+{
+	self.use_texture(tex);
+	uint col = tint.pack();
+	float k = (float)kind.ordinal;
+	Vertex* v = self.alloc_quad();
+	v[0] = { .x = dst.x, .y = dst.y, .u = uv.x, .v = uv.y, .color = col, .kind = k };
+	v[1] = { .x = dst.x + dst.w, .y = dst.y, .u = uv.x + uv.w, .v = uv.y, .color = col, .kind = k };
+	v[2] = { .x = dst.x + dst.w, .y = dst.y + dst.h, .u = uv.x + uv.w, .v = uv.y + uv.h, .color = col, .kind = k };
+	v[3] = { .x = dst.x, .y = dst.y + dst.h, .u = uv.x, .v = uv.y + uv.h, .color = col, .kind = k };
+}
+
+<* Restrict drawing to r (intersected with the current clip). *>
+fn void Renderer.push_clip(&self, Rect r)
+{
+	if (self.clip_depth > 0) r = r.intersect(self.clip_stack[self.clip_depth - 1]);
+	if (self.clip_depth < MAX_CLIP_DEPTH) self.clip_stack[self.clip_depth++] = r;
+	self.apply_clip();
+}
+
+fn void Renderer.pop_clip(&self)
+{
+	if (self.clip_depth > 0) self.clip_depth--;
+	self.apply_clip();
+}
+
+fn Rect Renderer.current_clip(&self) => self.clip_depth > 0 ? self.clip_stack[self.clip_depth - 1] : { 0, 0, self.view_w, self.view_h };
+
+fn void Renderer.apply_clip(&self)
+{
+	self.flush();
+	if (self.clip_depth == 0)
+	{
+		gl::disable(GL_SCISSOR_TEST);
+		return;
+	}
+	Rect r = self.clip_stack[self.clip_depth - 1];
+	int x = (int)math::floor(r.x * self.scale);
+	int y = (int)math::floor(r.y * self.scale);
+	int w = (int)math::ceil(r.w * self.scale);
+	int h = (int)math::ceil(r.h * self.scale);
+	gl::enable(GL_SCISSOR_TEST);
+	gl::scissor(x, self.fb_h - (y + h), math::max(w, 0), math::max(h, 0));
+}
+
+<* Reads the current back buffer as top-down RGBA8 (after flushing). *>
+fn char[] Renderer.read_pixels(&self, Allocator allocator)
+{
+	self.flush();
+	int w = self.fb_w;
+	int h = self.fb_h;
+	char[] raw = alloc::alloc_array(allocator, char, (sz)w * h * 4);
+	gl::pixelStorei(GL_PACK_ALIGNMENT, 1);
+	gl::readPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, raw.ptr);
+	// OpenGL rows are bottom-up; flip in place.
+	sz row = (sz)w * 4;
+	char[] tmp = mem::new_array(char, row);
+	defer free(tmp);
+	for (int y = 0; y < h / 2; y++)
+	{
+		char[] a = raw[(sz)y * row : row];
+		char[] b = raw[(sz)(h - 1 - y) * row : row];
+		tmp[..] = a[..];
+		a[..] = b[..];
+		b[..] = tmp[..];
+	}
+	return raw;
+}

@@ -1,8 +1,9 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Teero888
 module mtrain;
-import std::io;
+import mtrain::app;
 
 fn int main(String[] args)
 {
-	io::printn("Hello, World!");
-	return 0;
+	return app::run(args);
 }
