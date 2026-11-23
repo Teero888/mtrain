@@ -197,10 +197,19 @@ fn void? App.init(&self)
 
 fn void App.destroy(&self)
 {
+	// Order matters: the MIDI thread feeds the audio engine, so stop it first, then the audio device.
 	if (self.midi)
 	{
+		self.midi.audio_enabled.store(false);
 		self.midi.destroy();
 		free(self.midi);
+		self.midi = null;
+	}
+	if (self.audio)
+	{
+		self.audio.destroy();
+		free(self.audio);
+		self.audio = null;
 	}
 	self.midi_log.free();
 	// Settings changed through hot keys or screens (F11, MIDI sources, ...) persist across runs.
@@ -210,12 +219,6 @@ fn void App.destroy(&self)
 	self.library_screen.free();
 	self.library.free();
 	i18n::unload();
-	if (self.midi) self.midi.audio_enabled.store(false);
-	if (self.audio)
-	{
-		self.audio.destroy();
-		free(self.audio);
-	}
 	self.test_text.free();
 	if (self.settings_screen.color_text_init)
 	{
