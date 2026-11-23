@@ -17,20 +17,20 @@ struct MidiReader @private
 	sz pos;
 }
 
-fn uint? MidiReader.u8(&self) @private
+fn uint? MidiReader.u8(&self)
 {
 	if (self.pos >= self.data.len) return TRUNCATED_MIDI~;
 	return self.data[self.pos++];
 }
 
-fn uint? MidiReader.be(&self, int bytes) @private
+fn uint? MidiReader.be(&self, int bytes)
 {
 	uint v = 0;
 	for (int i = 0; i < bytes; i++) v = v << 8 | self.u8()!;
 	return v;
 }
 
-fn uint? MidiReader.varlen(&self) @private
+fn uint? MidiReader.varlen(&self)
 {
 	uint v = 0;
 	for (int i = 0; i < 4; i++)
