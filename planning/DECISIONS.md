@@ -6,7 +6,7 @@ It was written for future AI agents (and humans) starting without any chat histo
 - Planning session: **2026-11-23**. Decisions were made by the project owner (GitHub: Teero888)
   through multiple-choice rounds. "(rec)" marks the option the assistant recommended.
   Rounds 1–12 produced D01–D48; the follow-up proposals P01–P12 were decided the same day in
-  rounds 13–16 (D49–D62).
+  rounds 13–16 (D49–D62); the "not yet discussed" items were decided in rounds 17–22 (D63–D86).
 - Status of the whole project at the time of writing: `c3c init` skeleton + hello world, one commit
   (`30d3208 Initial commit`, made by the owner). No application code yet.
 
@@ -22,6 +22,7 @@ It was written for future AI agents (and humans) starting without any chat histo
    it and ask.
 3. **Git:** commit or push only when the owner asks. Commits are authored by the owner alone: **no
    `Co-Authored-By` trailer, no "Generated with ..." or any AI attribution** in commits or PRs.
+   **Commit messages are a few words on one line, no body** (e.g. `Add planning doc and AGPL license`).
 4. **sudo needs the owner's password.** Hand them `sudo pacman ...` / `paru ...` commands to run themselves.
 5. **Shell is zsh:** unquoted variables are not word-split, and unmatched globs are errors (quote patterns
    like `--include='*.rs'`).
@@ -96,18 +97,42 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D48 | Language & project | **C3** (c3c 0.8.6), project `mtrain` at `~/software/mtrain`, git |
 | D49 | Licence variant | **AGPL-3.0-only** (SPDX text in `LICENSE`) |
 | D50 | Window modes | **Windowed + borderless fullscreen**; no exclusive fullscreen |
-| D51 | Accuracy % and grades | **Continuous timing error**, curve **plateau + linear**: 100 % within ±15 ms, falling linearly to 0 % at the Miss boundary (±180 ms at medium); the curve scales with the difficulty slider. Wrong notes score 0 %. Grades: **SS 100 %, S ≥ 95 %, A ≥ 90 %, B ≥ 80 %, C ≥ 70 %, D below** |
+| D51 | Accuracy % and grades | **Continuous timing error**, curve **plateau + linear**: 100 % within ±15 ms, falling linearly to 0 % at the Miss boundary (±180 ms at medium); the slope/Miss boundary scales with the difficulty slider, the ±15 ms plateau is fixed (D63). Wrong notes score 0 %. Grades: **SS 100 %, S ≥ 95 %, A ≥ 90 %, B ≥ 80 %, C ≥ 70 %, D below** |
 | D52 | Judgement labels | **Kept:** Perfect/Great/Good/Miss pop up per note (windows from D44) as feedback and decide combo; **Miss and wrong notes break combo**. Accuracy % comes only from the D51 curve |
 | D53 | Tempo ramp | **Adaptive both ways:** start 70 %, +2.5 % after 3 runs in a row with ≥ 95 % accuracy, −5 % after 2 runs in a row below 85 %. Lower and upper limits **configurable** (globally and per segment), defaults **40 %–100 %** |
 | D54 | Pedal judging | Pedal down/up windows **2× the note windows**; counts toward accuracy; **never breaks combo** |
 | D55 | Replay file format | **Plain-text CSV:** header (piece hash, segment, mode, tempo, offsets) + one line per input event (song-timeline µs, raw MIDI bytes); export to `.mid` on demand |
 | D56 | Auto-save PB replays | **On by default** (setting). A personal best is per piece/segment, mode and tempo |
 | D57 | Sounds | No SoundFont in the repo; a setting points to an `.sf2`, default Salamander if found, else FluidR3/freepats. Metronome click **synthesized in code**. Synthesized UI sounds (menu clicks, hit feedback, combo break) **on by default** |
-| D58 | Default keyboard bindings | Space play/pause · Esc pause menu/back · R restart run/segment · ← previous segment · → next segment · ↑ tempo +5 % · ↓ tempo −5 % · Tab switch view (sheet ↔ blocks) · 1/2/3 left/right/both hands · L loop on/off · M metronome on/off · F12 debug overlay (debug builds). **No MIDI bindings by default** |
+| D58 | Default keyboard bindings | Space play/pause · Esc pause menu/back · R restart run/segment · ← previous segment · → next segment · ↑ tempo +5 % · ↓ tempo −5 % · Tab switch view (sheet ↔ blocks) · H cycle hands left → right → both (originally 1/2/3; changed by D86) · L loop on/off · M metronome on/off · F12 debug overlay (debug builds). **No MIDI bindings by default** |
 | D59 | Source layout | **Feature folders** in `src/` (see round 15); `test/` mirrors `src/` |
 | D60 | Milestone 1 order | **Visual first:** (a) window + GL 3.3 renderer + frame limiter → (b) SDF text (Nunito, Bravura) → (c) own UI + ImGui debug overlay → (d) ALSA MIDI + event monitor screen → (e) miniaudio + FluidSynth + metronome → (f) storage (INI/CSV), XDG paths, string table → (g) bindings + binding editor screen → (h) MIDI/MusicXML import into the score model. **Done** = every part works through debug/test screens and has unit tests; no play modes |
 | D61 | HiDPI | **Monitor content scale × a manual UI-scale multiplier** (setting, e.g. 90 %–150 %) |
 | D62 | Wait-mode stats | **Not scored:** no score, no run-history entry, no replay; only practice time is recorded |
+| D63 | Accuracy plateau | The **±15 ms** full-score zone is **fixed**; only the slope/Miss boundary scales with difficulty |
+| D64 | Rhythm-only scoring | **One hit per onset** (single note or chord start needs one press, any key), judged with the D51 curve and D52 labels; extra presses ignored |
+| D65 | Personal bests | **Separate per difficulty setting** (per piece/segment, mode, tempo **and** difficulty) |
+| D66 | SPDX declaration | `// SPDX-License-Identifier: AGPL-3.0-only` (plus a copyright line) **at the top of every source file** |
+| D67 | Player level | **osu!-style performance points (pp)**; aggregation in D84, full pieces only (D85) |
+| D68 | Hands separately | Other hand **auto-played (audible) and shown greyed**; global default, overridable per segment |
+| D69 | Weak-spot heatmap | **Per note:** miss rate + average timing error over recent scored runs, older runs fading out (exponential decay) |
+| D70 | Segment actions | Bindable, in addition to previous/next segment: **jump to segment N (1–9), set segment start/end at playhead, previous/next bar, save current loop as segment** |
+| D71 | Ornament judging | **Lenient:** grace notes, turns, mordents must be played (right pitches, right order) within a wide window around their beat, exact timing not judged; trills judged on alternating the right two notes for roughly the written duration; arpeggios: notes in order within the window; ornaments **never break combo** |
+| D72 | Calibration wizard | **Two steps:** (1) tap any key along to a click for ~30 s, median error = audio/input offset; (2) tap along to a flashing marker without sound = visual offset. Both saved and editable in ms |
+| D73 | Difficulty rating | **Automatic only**, from the notes (note density, speed, chord sizes, hand stretches/jumps, polyrhythm between hands), shown as stars; no manual override |
+| D74 | Launchkey buttons | Capture what its buttons/pads send **during the bindings milestone** (the binding editor shows incoming messages) |
+| D75 | GLFW binding | **Official C3 binding** vendored into `lib/`; `c3lang/glfw` and `c3lang/glfw34` get inspected first and the one that links the system libglfw is chosen; **owner confirms the variant** |
+| D76 | OpenGL loading | **Official `c3lang/opengl` binding**, vendored |
+| D77 | Dear ImGui build | **`scripts/build_imgui.sh` with clang++**: imgui + cimgui + GLFW/OpenGL3 backends → static library in `build/` (debug builds only, D37) |
+| D78 | SDF atlas | **Lazy glyph atlas** (glyphs rendered to SDF on first use) with a **disk cache in `~/.cache/mtrain`**; 64 px glyphs, 8 px spread |
+| D79 | Results screen | **Score summary** (grade, accuracy, max combo, judgement counts incl. wrong notes, tempo %, difficulty, ± vs PB) · **Timing analysis** (hit-error histogram, average offset) · **Timeline graph** (accuracy/timing across the piece/segment) · **Weak spots** of the run (jump to practise them) + **save/watch replay** buttons |
+| D80 | Song select | **osu!-style carousel:** list on the right with search, sort (title, composer, difficulty, last played, mastery) and filters; details panel on the left (difficulty stars, best grades, segments, mastery) |
+| D81 | Stats dashboard | **Practice calendar + streaks** (calendar heatmap, current/longest streak, weekly totals) · **Player level & performance** (total pp, level, rank progress, top runs) · **Progress graphs** (accuracy and tempo over time per piece/segment). No mastery overview on the dashboard |
+| D82 | Notation edit mode | **Edit on the sheet:** select notes, fix via shortcuts / context menu: respell enharmonic, change duration, move to other voice or staff/hand, tie/untie, change clef/key/time at a bar; saved per piece as overrides |
+| D83 | Hand reassignment | **Paint in the falling-blocks edit mode:** click/drag blocks to toggle left/right hand, colours and sheet staves update live; saved per piece |
+| D84 | pp aggregation | **osu!-style weighted top runs:** run pp = piece difficulty × a steep accuracy factor (95 % worth much more than 90 %); only the best run per piece counts; total = best runs sorted, weighted 100 %, 95 %, 90 %, … (0.95^n) |
+| D85 | Segment pp | **Full pieces only:** segment runs earn no pp (still tracked in history and mastery) |
+| D86 | Default keys for D70 actions | **1–9** jump to segment 1–9 · **[** set segment start at playhead · **]** set segment end at playhead · **Shift+←** previous bar · **Shift+→** next bar · **S** save current loop as segment · **H** cycles hands left → right → both (replaces 1/2/3 from D58) |
 
 ---
 
@@ -312,30 +337,73 @@ Options are listed as offered; the chosen one is **bold**. Option descriptions a
   **Owner's own answer, verbatim:** "the low and high should be configurable". Follow-up question on the
   defaults: **40 % – 100 % (rec)** · 40 % – 120 % · 10 % – 100 %. Limits are configurable globally and per segment.
 
+### Round 17 (scoring rules, licence marking)
+- **D63 Plateau:** **Fixed ±15 ms (rec)** (it absorbs USB/MIDI jitter and chord spread, which don't change with
+  difficulty) · Scales with difficulty · Separate setting.
+- **D64 Rhythm-only:** **One hit per onset (rec)** · One press per note (a 3-note chord needs 3 presses) ·
+  Labels only (no accuracy/grade, nothing saved).
+- **D65 PBs vs difficulty:** **Separate PBs per difficulty (rec)** · One PB list with an osu!-style difficulty
+  score multiplier · One PB list, difficulty ignored.
+- **D66 SPDX:** **Header in every source file (rec)** · README + project.json only · Both.
+
+### Round 18 (progress and practice features)
+- **D67 Player XP:** Practice time + achievements (rec) · **osu!-style performance points** ("each best run
+  earns points from piece difficulty × accuracy; total = weighted sum of your top runs; needs a
+  piece-difficulty rating") · Total score.
+- **D68 Other hand:** **Auto-played + greyed (rec)** · Muted + greyed · Hidden. Global default, per-segment override.
+- **D69 Heatmap:** **Per note, recent runs (rec)** · Per bar accuracy · Per note, misses only.
+- **D70 Segment actions (multi-select):** **Jump to segment N** · **Set start/end at playhead** ·
+  **Previous/next bar** · **Save loop as segment** (all chosen).
+
+### Round 19 (judging, calibration, difficulty, hardware)
+- **D71 Ornaments:** **Lenient (rec)** · Strict (each ornament expanded to exact notes and judged) · Not judged.
+- **D72 Calibration:** **Audio + visual offsets (rec)** · Audio offset only · Estimate from PipeWire/ALSA
+  reported latency + short tap test.
+- **D73 Difficulty rating:** Automatic + manual override (rec) · **Automatic only** · Manual only.
+- **D74 Launchkey capture:** Now (rec) · **During the bindings milestone**.
+
+### Round 20 (build details)
+Checked before asking: official vendor libraries `c3lang/glfw` 1.0.0, `c3lang/glfw34` 1.0.0, `c3lang/opengl`
+1.0.0 exist (`c3c fetch-info c3lang/<name>`); system has clang++, g++, make, cmake.
+- **D75 GLFW binding:** **Official binding (rec)** (inspect both variants, pick the one linking the system
+  libglfw, owner confirms) · Own minimal binding.
+- **D76 GL loader:** Generated from Khronos gl.xml (rec) · **Official c3lang/opengl** · Hand-written minimal.
+- **D77 ImGui build:** **Shell script + clang++ (rec)** · Makefile · cimgui's own CMake.
+- **D78 SDF atlas:** **Lazy atlas + disk cache (rec)** · Fixed set at startup · Fixed set + disk cache.
+
+### Round 21 (screens)
+- **D79 Results screen (multi-select):** **Score summary** · **Timing analysis** · **Timeline graph** ·
+  **Weak spots + replay** (all chosen).
+- **D80 Song select:** **osu!-style carousel (rec)** · Card grid · Simple table.
+- **D81 Dashboard (multi-select):** **Practice calendar + streak** · **Player level & performance** ·
+  Mastery overview *(not chosen)* · **Progress graphs**.
+- **D82 Notation edit:** **Edit on the sheet (rec)** · Piano roll + sheet preview · Both views.
+
+### Round 22 (hands, pp, keys)
+- **D83 Hand fix:** **Paint in falling blocks (rec)** · Draw a split line · Both.
+- **D84 pp total:** **osu!-style weighted top runs (rec)** · Plain sum of bests · Top 50, equal weight.
+- **D85 Segment pp:** Yes, by segment difficulty, scaled by length (rec) · **Full pieces only**.
+- **D86 Default keys for the D70 actions:** Unbound by default · **Proposed keys (rec)** (offered with
+  F1–F9 for segments). Owner's note on choosing it: "why not just numbers 1 to 9 instead of F keys".
+  Answer: 1/2/3 were taken by hand switching (D58). Follow-up question: 1–9 segments, hands on
+  Shift+1/2/3 (rec) · **1–9 segments, H cycles hands** · Keep F1–F9 for segments. Final keys are in the D86 row.
+
 ---
 
 ## 4. Pending proposals
 
 None. All proposals from the planning session (P01–P12) were decided in rounds 13–16 (D49–D62).
 
-### Not yet discussed at all (raise these before building the affected part)
-- Player level / XP formula (D13 mentions osu!-like overall level).
-- Hands separately: default behaviour of the other hand (auto-played / muted / greyed) and whether it is per segment.
-- Weak-spot heatmap metric (miss rate? timing error? per note or per bar? decay over time?).
-- Segment actions to bind beyond next/previous (jump to segment N? set start/end from current position?).
-- Notation edit mode UX (MIDI→sheet corrections, hand reassignment).
-- Calibration wizard procedure; results screen and song-select design; stats dashboard layout.
-- Build details: GLFW binding (official C3 vendor `glfw`/`glfw34` vs own), OpenGL function loading
-  (vendor `opengl` vs own loader), C++ compiler and script for cimgui, SDF atlas parameters.
-- Grace-note / ornament judging rules (how trills and grace notes are timed and scored).
-- Launchkey button support: what its transport buttons/pads actually send has not been captured yet.
-- Rhythm-only mode scoring: whether it uses the D51 curve and D52 labels like realtime mode.
-- Personal bests across difficulty settings: is a run at a harder hit-window setting comparable with,
-  or ranked separately from, an easier one (windows are saved with each run, D44)?
-- How "AGPL-3.0-only" is declared: the licence text is identical for both variants, so the "-only" lives in
-  `SPDX-License-Identifier: AGPL-3.0-only` lines (in every source file? only README/project.json?).
-- Whether the D51 ±15 ms plateau also scales with the difficulty slider (the round-16 question said the
-  curve scales; confirm the plateau is part of that).
+### Not yet discussed (raise these before building the affected part)
+All items from the earlier list were decided in rounds 17–22. These remaining details are formulas and
+values to **propose to the owner when that part is implemented**:
+- The "steep accuracy factor" in pp (D84) and how total pp maps to player level / rank (D67, D81).
+- The automatic difficulty algorithm's exact features and weights, and the star scale (D73).
+- Exact "wide window" sizes for ornament judging (D71).
+- Which GLFW binding variant (`c3lang/glfw` vs `c3lang/glfw34`) to use, after inspection (D75).
+- Mastery display details: where mastery appears besides song select (D45, D80), now that the dashboard
+  has no mastery overview (D81).
+- Launchkey button/pad MIDI messages (to be captured in the bindings milestone, D74).
 
 ---
 
