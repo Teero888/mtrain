@@ -46,7 +46,22 @@ fn void App.update_midi(&self)
 	if (self.midi.ports_changed.load()) self.midi.rescan();
 	long now = (long)clock::now();
 	MidiEvent ev;
-	while (self.midi.poll_event(&ev)) self.midi_log.add(ev, now);
+	while (self.midi.poll_event(&ev))
+	{
+		self.midi_log.add(ev, now);
+		@pool()
+		{
+			MidiPort* src = self.midi.port_of(&ev);
+			String device = src ? src.full_name(tmem) : "";
+			if (self.bindings_screen.capturing >= 0)
+			{
+				self.capture_midi(&ev, device);
+				continue;
+			}
+			// Bound events fire actions and never count as playing (D16); the rest is game input (milestone 2).
+			self.bindings.handle_midi(&ev, device);
+		};
+	}
 }
 
 fn void App.draw_midi_monitor(&self)

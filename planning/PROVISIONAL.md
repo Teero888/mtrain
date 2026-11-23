@@ -143,3 +143,24 @@ Format: **choice**, then alternatives considered and why this was picked.
   ImGui overlay is not translated. Test-screen diagnostics lines are not translated yet.
 - **PV46 MIDI sources the user switches off** in the monitor are remembered by full "client:port" name in
   `[midi] disabled_sources` and stay disconnected after replugging/restarting.
+
+## Bindings (milestone step g)
+
+- **PV47 Action list:** the D58/D86 actions plus three global ones: Pause/back (Esc), Debug overlay (F12),
+  Borderless fullscreen (F11, see PV22). Play-mode actions already exist and can be bound; they do something
+  once play modes exist (milestone 2). **Menu navigation by keyboard/MIDI** (moving focus between buttons,
+  confirm) is not an action yet — the UI is mouse-driven; owner decision needed if menus must be MIDI-drivable.
+- **PV48 bindings.ini format:** `action = trigger, trigger, ...`; triggers `key:[Shift+][Ctrl+][Alt+][Super+]Name`
+  (names like Space, Left, LeftBracket, F12, A, 7) and `midi:"<client:port>"|*:chN|*:note|cc|program:<n>`.
+  Missing action = default; empty value = unbound. Saved by the editor's Save button and on exit.
+- **PV49 Matching:** modifiers must match exactly (Left ≠ Shift+Left; Caps/Num Lock ignored). Held keys
+  repeat only Tempo ±5 % and Previous/Next bar. MIDI notes fire on note-on; controllers fire when the value
+  crosses 64 upwards (MIDI buttons send 127 on press, 0 on release); program changes fire on every message.
+- **PV50 "A bound piano key never counts as a played note" (D16):** bound note-on/off events are consumed
+  before game input, and the MIDI thread keeps them from the live synth via a channel+note bitmap (device-
+  independent, so a note bound on one device is also silent on another device on the same channel). Bound
+  controllers are consumed for game input but still reach the synth (so a bound sustain pedal still sustains).
+- **PV51 Text fields win:** keyboard bindings don't fire while a text field has focus.
+- **PV52 Capturing:** "+" captures the next key (any key, Esc included; a Cancel button aborts) or MIDI note-on,
+  controller press (value ≥ 64) or program change. Clicking a trigger chip removes it; triggers shared by two
+  actions are highlighted red.

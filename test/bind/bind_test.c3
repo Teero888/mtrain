@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Teero888
+module mtrain::bind_test;
+import mtrain::bind, mtrain::midi, mtrain::store::paths, glfw;
+import std::io, std::io::path;
+
+fn void trigger_text_roundtrip() @test
+{
+	String[8] samples = {
+		"key:Space", "key:Shift+Left", "key:Ctrl+Alt+F12", "key:LeftBracket", "key:7",
+		"midi:\"Launchkey MK4 49:Launchkey MK4 49 DAW In\":ch16:cc:115",
+		"midi:*:*:note:21", "midi:\"Weird, name\":ch10:program:5",
+	};
+	foreach (s : samples)
+	{
+		Trigger t = bind::parse_trigger(s)!!;
+		defer t.free();
+		assert(t.to_string() == s, "%s -> %s", s, t.to_string());
+	}
+	Trigger lk = bind::parse_trigger("midi:\"Launchkey MK4 49:Launchkey MK4 49 DAW In\":ch16:cc:115")!!;
+	defer lk.free();
+	assert(lk.device == "Launchkey MK4 49:Launchkey MK4 49 DAW In" && lk.channel == 15 && lk.number == 115);
+	assert(bind::parse_trigger("key:a")!!.key == glfw::KEY_A, "case-insensitive letters");
+	String[6] bad = { "key:Nope", "key:Hyper+A", "midi:*:ch17:note:1", "midi:*:*:note:200", "midi:x:*:cc:1", "pedal:1" };
+	foreach (s : bad) assert(@catch(bind::parse_trigger(s)), "should reject %s", s);
+	String[] parts = bind::split_triggers("key:A, midi:\"a, b\":*:cc:1 ,, key:B");
+	assert(parts.len == 3 && parts[1] == "midi:\"a, b\":*:cc:1");
+}
+
+fn void defaults_follow_the_decisions() @test
+{
+	Bindings b;
+	b.init();
+	defer b.free();
+	assert(b.triggers[Action.PLAY_PAUSE.ordinal][0].key == glfw::KEY_SPACE);
+	assert(b.triggers[Action.CYCLE_HANDS.ordinal][0].key == glfw::KEY_H, "D86: H cycles hands");
+	assert(b.triggers[Action.JUMP_SEGMENT_1.ordinal][0].key == glfw::KEY_1, "D86: number keys jump to segments");
+	Trigger* prev_bar = &b.triggers[Action.PREV_BAR.ordinal][0];
+	assert(prev_bar.key == glfw::KEY_LEFT && prev_bar.mods == glfw::MOD_SHIFT);
+	assert(b.triggers[Action.SET_SEGMENT_START.ordinal][0].key == glfw::KEY_LEFT_BRACKET);
+	foreach (a : Action::values)
+	{
+		foreach (&t : b.triggers[a.ordinal]) assert(b.conflicts(a, t) == 0, "default %s conflicts", a.name);
+	}
+}
+
+fn void keys_match_modifiers_exactly() @test
+{
+	Bindings b;
+	b.init();
+	defer b.free();
+	b.handle_key(glfw::KEY_LEFT, (int)glfw::PRESS, 0);
+	b.handle_key(glfw::KEY_LEFT, (int)glfw::PRESS, glfw::MOD_SHIFT);
+	b.handle_key(glfw::KEY_LEFT, (int)glfw::PRESS, glfw::MOD_SHIFT | 0x10); // caps lock bit ignored
+	assert(b.fired.len() == 3);
+	assert(b.fired[0] == PREV_SEGMENT && b.fired[1] == PREV_BAR && b.fired[2] == PREV_BAR);
+	b.fired.clear();
+	b.handle_key(glfw::KEY_SPACE, (int)glfw::REPEAT, 0);
+	b.handle_key(glfw::KEY_UP, (int)glfw::REPEAT, 0);
+	b.handle_key(glfw::KEY_SPACE, (int)glfw::RELEASE, 0);
+	assert(b.fired.len() == 1 && b.fired[0] == TEMPO_UP, "only tempo/bar actions repeat");
+}
+
+fn void midi_notes_cc_and_program() @test
+{
+	Bindings b;
+	b.init();
+	defer b.free();
+	String dev = "Launchkey MK4 49:Launchkey MK4 49 MIDI In";
+	b.set_from_string(RESTART, "midi:*:ch10:note:36");
+	b.set_from_string(PLAY_PAUSE, "midi:\"Launchkey MK4 49:Launchkey MK4 49 DAW In\":ch16:cc:115");
+	b.set_from_string(METRONOME_TOGGLE, "midi:*:*:program:3");
+	MidiEvent pad = { .kind = NOTE_ON, .channel = 9, .data1 = 36, .data2 = 100 };
+	assert(b.handle_midi(&pad, dev), "bound pad consumed");
+	MidiEvent pad_off = { .kind = NOTE_OFF, .channel = 9, .data1 = 36 };
+	assert(b.handle_midi(&pad_off, dev), "its note-off is consumed too");
+	MidiEvent key = { .kind = NOTE_ON, .channel = 0, .data1 = 36, .data2 = 100 };
+	assert(!b.handle_midi(&key, dev), "same note on another channel still plays");
+	assert(b.fired.len() == 1 && b.fired[0] == RESTART);
+	b.fired.clear();
+	String daw = "Launchkey MK4 49:Launchkey MK4 49 DAW In";
+	MidiEvent press = { .kind = CONTROL, .channel = 15, .data1 = 115, .data2 = 127 };
+	MidiEvent release = { .kind = CONTROL, .channel = 15, .data1 = 115, .data2 = 0 };
+	assert(b.handle_midi(&press, daw));
+	assert(b.handle_midi(&press, daw), "held: consumed but no second press");
+	assert(b.handle_midi(&release, daw));
+	assert(b.handle_midi(&press, daw));
+	assert(!b.handle_midi(&press, dev), "other device does not match");
+	assert(b.fired.len() == 2 && b.fired[0] == PLAY_PAUSE && b.fired[1] == PLAY_PAUSE);
+	b.fired.clear();
+	MidiEvent prog = { .kind = PROGRAM, .channel = 4, .data1 = 3 };
+	assert(b.handle_midi(&prog, dev) && b.fired.len() == 1 && b.fired[0] == METRONOME_TOGGLE);
+	ulong[32] bits;
+	b.bound_notes(&bits);
+	int bit = 9 * 128 + 36;
+	assert((bits[bit / 64] >> (bit % 64)) & 1 == 1);
+	int other = 0 * 128 + 36;
+	assert((bits[other / 64] >> (other % 64)) & 1 == 0);
+}
+
+fn void capture_and_persist() @test
+{
+	String dir = "build/test-tmp/bindings";
+	if (file::is_dir(dir)) (void)path::rmtree(path::tnew(dir)!!);
+	paths::ensure_dir(dir)!!;
+	Bindings b;
+	b.init();
+	defer b.free();
+	MidiEvent ev = { .kind = CONTROL, .channel = 15, .data1 = 104, .data2 = 127 };
+	Trigger t = bind::trigger_from_midi(&ev, "Pad:Port")!!;
+	b.add(NEXT_SEGMENT, t);
+	b.add(NEXT_SEGMENT, bind::parse_trigger("midi:\"Pad:Port\":ch16:cc:104")!!); // duplicate ignored
+	MidiEvent low = { .kind = CONTROL, .data1 = 1, .data2 = 10 };
+	assert(@catch(bind::trigger_from_midi(&low, "")), "a released controller is not a press");
+	b.set_from_string(LOOP_TOGGLE, "");
+	b.save(dir)!!;
+	Bindings c;
+	c.init();
+	defer c.free();
+	c.load(dir);
+	assert(c.triggers[Action.NEXT_SEGMENT.ordinal].len() == 2);
+	assert(c.triggers[Action.NEXT_SEGMENT.ordinal][1].device == "Pad:Port");
+	assert(c.triggers[Action.LOOP_TOGGLE.ordinal].len() == 0, "empty value = unbound");
+	assert(c.triggers[Action.PLAY_PAUSE.ordinal][0].key == glfw::KEY_SPACE);
+	c.remove(NEXT_SEGMENT, 0);
+	assert(c.triggers[Action.NEXT_SEGMENT.ordinal].len() == 1);
+}

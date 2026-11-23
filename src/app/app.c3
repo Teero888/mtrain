@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::app;
-import mtrain::gfx, mtrain::gfx::png, mtrain::store, mtrain::store::paths, mtrain::ui, mtrain::app::debug, mtrain::midi, mtrain::audio, mtrain::i18n;
+import mtrain::gfx, mtrain::gfx::png, mtrain::store, mtrain::store::paths, mtrain::ui, mtrain::app::debug, mtrain::midi, mtrain::audio, mtrain::i18n, mtrain::bind;
 import glfw, std::io, std::math;
 
 <* Command-line options (PV10). *>
@@ -62,6 +62,7 @@ enum Screen : char (String name, String title)
 	MIDI_MONITOR { "midi", "MIDI monitor" },
 	AUDIO_TEST { "audio", "Audio & metronome" },
 	SETTINGS { "settings", "Settings & storage" },
+	BINDINGS { "bindings", "Bindings" },
 }
 
 fn String Screen.label(self) => i18n::tr(string::tformat("screen.%s", self.name));
@@ -74,6 +75,8 @@ struct App
 	String data_dir;
 	String resource_dir;
 	SettingsScreenState settings_screen;
+	Bindings bindings;      // step g, ~/.config/mtrain/bindings.ini
+	BindingsScreenState bindings_screen;
 	Window* win;
 	Renderer r;
 	Fonts fonts;
@@ -124,6 +127,9 @@ fn void? App.init(&self)
 	self.data_dir = paths::dir(mem, DATA)!;
 	self.resource_dir = paths::resource_dir(mem)!;
 	self.settings.load(self.config_dir);
+	self.bindings.init();
+	self.bindings.load(self.config_dir);
+	self.bindings_screen.capturing = -1;
 	i18n::load(self.resource_dir, self.settings.language);
 	self.win = gfx::create("mtrain", self.opt.width, self.opt.height)!;
 	self.r.init()!;
@@ -139,6 +145,7 @@ fn void? App.init(&self)
 		self.midi = null;
 	}
 	self.midi_log.init();
+	self.update_blocked_notes();
 	self.audio = mem::new(Audio);
 	Backend backend = DEFAULT;
 	String wanted = self.opt.audio_backend.len ? self.opt.audio_backend : self.settings.audio_backend;
@@ -190,6 +197,8 @@ fn void App.destroy(&self)
 	self.midi_log.free();
 	// Settings changed through hot keys or screens (F11, MIDI sources, ...) persist across runs.
 	if (catch err = self.settings.save(self.config_dir)) io::eprintfn("saving settings failed: %s", err);
+	if (catch err = self.bindings.save(self.config_dir)) io::eprintfn("saving bindings failed: %s", err);
+	self.bindings.free();
 	i18n::unload();
 	if (self.midi) self.midi.audio_enabled.store(false);
 	if (self.audio)
@@ -228,6 +237,7 @@ fn void App.main_loop(&self)
 
 		self.handle_global_keys();
 		self.update_midi();
+		self.run_actions();
 		self.ui.input_blocked = debug::wants_mouse() || debug::wants_keyboard();
 		float scale = self.scale();
 		self.ui.feed_events(self.win.events.array_view(), scale, (float)self.win.mouse_x, (float)self.win.mouse_y);
@@ -252,22 +262,50 @@ fn void App.main_loop(&self)
 	}
 }
 
+<* Keyboard -> bindings (D16). While a text field has focus, keys type instead of triggering actions. *>
 fn void App.handle_global_keys(&self)
 {
 	foreach (ev : self.win.events)
 	{
-		if (ev.kind != KEY || ev.action != (int)glfw::PRESS) continue;
-		switch (ev.key)
+		if (ev.kind != KEY) continue;
+		if (self.bindings_screen.capturing >= 0)
 		{
-			case glfw::KEY_F12: // D58: debug overlay (debug builds)
+			self.capture_key(&ev);
+			continue;
+		}
+		if (self.ui.focus != 0 || debug::wants_keyboard()) continue;
+		self.bindings.handle_key(ev.key, ev.action, ev.mods);
+	}
+}
+
+<* Handles the actions fired this frame (keyboard and MIDI), then clears the list. *>
+fn void App.run_actions(&self)
+{
+	foreach (a : self.bindings.fired)
+	{
+		self.bindings_screen.note_fired(a);
+		switch (a)
+		{
+			case TOGGLE_DEBUG_OVERLAY: // D58: debug overlay (debug builds)
 				if (debug::AVAILABLE) self.overlay_open = !self.overlay_open;
-			case glfw::KEY_F11:
+			case TOGGLE_FULLSCREEN:
 				self.win.set_borderless(!self.win.borderless);
 				self.settings.window_mode = self.win.borderless ? BORDERLESS : WINDOWED;
-			case glfw::KEY_ESCAPE:
+			case PAUSE_BACK:
 				if (self.screen != HUB && self.ui.focus == 0) self.screen = HUB;
+			default:
+				break; // play-mode actions arrive with the play modes (milestone 2)
 		}
 	}
+	self.bindings.fired.clear();
+}
+
+fn void App.update_blocked_notes(&self)
+{
+	if (!self.midi) return;
+	ulong[32] bits;
+	self.bindings.bound_notes(&bits);
+	self.midi.set_blocked_notes(&bits);
 }
 
 fn void App.write_screenshot(&self)
@@ -293,6 +331,7 @@ fn void App.draw_screen(&self)
 		case MIDI_MONITOR: self.draw_midi_monitor();
 		case AUDIO_TEST: self.draw_audio_test();
 		case SETTINGS: self.draw_settings();
+		case BINDINGS: self.draw_bindings();
 	}
 	if (self.screen != HUB)
 	{

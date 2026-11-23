@@ -149,6 +149,7 @@ struct Midi
 	EventQueue to_main;      // all events, for the game/UI
 	EventQueue* to_audio;    // optional second consumer (live playing through the synth); set once at startup
 	Atomic{bool} audio_enabled; // whether events are also forwarded to to_audio
+	Atomic{ulong}[32] blocked_notes; // bit ch*128+note: bound to an action, never sent to the synth (D16)
 	List{MidiPort} sources;  // main thread only
 	bool auto_connect;
 	SourceFilter filter;     // optional: return false to keep a new source disconnected
@@ -324,7 +325,20 @@ fn void Midi.handle_event(&self, SeqEvent* ev)
 	out.channel &= 0x0F;
 	self.received.add(1);
 	self.to_main.push(out);
-	if (self.to_audio && self.audio_enabled.load(RELAXED)) self.to_audio.push(out);
+	if (self.to_audio && self.audio_enabled.load(RELAXED) && !self.note_blocked(&out)) self.to_audio.push(out);
+}
+
+fn bool Midi.note_blocked(&self, MidiEvent* ev)
+{
+	if (ev.kind != NOTE_ON && ev.kind != NOTE_OFF) return false;
+	int bit = ev.channel * 128 + ev.data1;
+	return (self.blocked_notes[bit / 64].load(RELAXED) >> (bit % 64)) & 1 != 0;
+}
+
+<* Notes bound to actions (bit = channel * 128 + note); set from the main thread whenever bindings change. *>
+fn void Midi.set_blocked_notes(&self, ulong[32]* bits)
+{
+	for (int i = 0; i < 32; i++) self.blocked_notes[i].store((*bits)[i], RELAXED);
 }
 
 fn int le_int(char[] b) @private => (int)((uint)b[0] | (uint)b[1] << 8 | (uint)b[2] << 16 | (uint)b[3] << 24);
