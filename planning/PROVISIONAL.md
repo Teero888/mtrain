@@ -119,3 +119,27 @@ Format: **choice**, then alternatives considered and why this was picked.
   UI sounds, master volume); the audio thread never allocates.
 - **PV39 Self-tests use the silent "null" audio device** unless `--real-audio` is given, so automated runs
   never make sound.
+
+## Storage, settings, string table (milestone step f)
+
+- **PV40 Own INI reader/writer** (`src/store/ini.c3`): the stdlib INI parser is fine, but its writer goes
+  through a hash map (key order and comments lost), which is bad for hand-edited files. Ours keeps file order,
+  writes a comment above sections, and writes atomically (temp file + rename).
+- **PV41 Own CSV with quoting** (`src/store/csv.c3`): the stdlib CSV reader only splits on commas, but segment
+  names (D10) may contain commas/quotes. RFC 4180-style quoting; an unfinished last line (crash) is skipped.
+- **PV42 settings.ini layout and defaults:** `[display]` window_mode=windowed, fps_cap=auto (= refresh + 100;
+  0 = unlimited), vsync=false, ui_scale=1 · `[audio]` backend=default, soundfont=auto, master/ui/metronome
+  volume=1, ui_sounds=true · `[midi]` auto_connect=true, disabled_sources= · `[timing]` audio/visual
+  offset 0 ms · `[gameplay]` difficulty=5 on a **0–10 scale (5 = medium, D44)**, ramp_min=40, ramp_max=100 ·
+  `[replays]` auto_save_pb=true · `[interface]` language=en · `[theme]` 11 colours as #rrggbbaa.
+  Invalid values fall back to defaults; numbers are clamped to sane ranges.
+- **PV43 When settings are saved:** the Settings screen's Save button, **and always on exit** (so F11,
+  overlay sliders and MIDI source switches persist without an extra step).
+- **PV44 History files** in `~/.local/share/mtrain/`: `runs.csv` (time, piece hash, segment, mode, tempo %,
+  difficulty, accuracy, grade, max combo, perfect/great/good/miss/wrong counts, pedal accuracy, duration,
+  replay file) and `practice.csv` (start, duration, piece, mode). Header written once.
+- **PV45 String table:** `resources/i18n/<language>.ini`, section `[strings]`, dotted keys
+  (`screen.midi`, `settings.save`); missing keys fall back to English, then to the key. The developer-only
+  ImGui overlay is not translated. Test-screen diagnostics lines are not translated yet.
+- **PV46 MIDI sources the user switches off** in the monitor are remembered by full "client:port" name in
+  `[midi] disabled_sources` and stay disconnected after replugging/restarting.

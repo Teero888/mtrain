@@ -73,7 +73,12 @@ fn void App.draw_midi_monitor(&self)
 	foreach (i, &p : m.sources)
 	{
 		bool on = p.connected;
-		if (u.toggle(string::tformat("%s: %s##src%d", p.client_name, p.port_name, i), &on)) m.set_connected(p, on);
+		if (u.toggle(string::tformat("%s: %s##src%d", p.client_name, p.port_name, i), &on))
+		{
+			m.set_connected(p, on);
+			// Remembered in settings.ini so it stays off after replugging / restarting (step f).
+			self.settings.set_source_disabled(p.full_name(tmem), !on);
+		}
 	}
 	u.space(8);
 	u.begin_row(u.theme.widget_h);

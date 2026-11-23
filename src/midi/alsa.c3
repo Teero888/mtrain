@@ -130,6 +130,8 @@ const char EV_PORT_CHANGE = 65;
 
 faultdef SEQ_OPEN_FAILED, SEQ_PORT_FAILED, SEQ_CONNECT_FAILED, THREAD_FAILED;
 
+alias SourceFilter = fn bool(void* user, MidiPort* port);
+
 // ---------------------------------------------------------------------------------------------
 
 struct Midi
@@ -149,17 +151,25 @@ struct Midi
 	Atomic{bool} audio_enabled; // whether events are also forwarded to to_audio
 	List{MidiPort} sources;  // main thread only
 	bool auto_connect;
+	SourceFilter filter;     // optional: return false to keep a new source disconnected
+	void* filter_user;
 	// Mapping from the queue's real time to CLOCK_MONOTONIC (reader thread only).
 	long anchor_mono_ns;
 	long anchor_queue_ns;
 	long next_anchor_ns;
 }
 
-<* Opens the sequencer, creates the ports and starts the reader thread. *>
-fn void? Midi.init(&self, String client_name = "mtrain")
+<*
+ Opens the sequencer, creates the ports and starts the reader thread. New sources are connected
+ automatically when auto_connect is on and filter (if given) accepts them.
+*>
+fn void? Midi.init(&self, String client_name = "mtrain", SourceFilter filter = null, void* filter_user = null,
+                   bool auto_connect = true)
 {
 	*self = {};
-	self.auto_connect = true;
+	self.auto_connect = auto_connect;
+	self.filter = filter;
+	self.filter_user = filter_user;
 	self.sources.init(mem);
 	if (snd_seq_open(&self.seq, "default", SEQ_OPEN_DUPLEX, SEQ_NONBLOCK) < 0) return SEQ_OPEN_FAILED~;
 	snd_seq_set_client_name(self.seq, client_name.zstr_tcopy());
@@ -382,7 +392,8 @@ fn void Midi.rescan(&self)
 				was_known = true;
 			}
 		}
-		if (!was_known && self.auto_connect && !self.is_internal(p.client, p.client_name))
+		if (!was_known && self.auto_connect && !self.is_internal(p.client, p.client_name)
+		    && (!self.filter || self.filter(self.filter_user, p)))
 		{
 			if (try self.connect_port(p.client, p.port)) p.connected = true;
 		}

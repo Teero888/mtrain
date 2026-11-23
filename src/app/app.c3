@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::app;
-import mtrain::gfx, mtrain::gfx::png, mtrain::store::paths, mtrain::ui, mtrain::app::debug, mtrain::midi, mtrain::audio;
+import mtrain::gfx, mtrain::gfx::png, mtrain::store, mtrain::store::paths, mtrain::ui, mtrain::app::debug, mtrain::midi, mtrain::audio, mtrain::i18n;
 import glfw, std::io, std::math;
 
 <* Command-line options (PV10). *>
@@ -61,11 +61,19 @@ enum Screen : char (String name, String title)
 	UI_TEST { "ui", "UI widgets" },
 	MIDI_MONITOR { "midi", "MIDI monitor" },
 	AUDIO_TEST { "audio", "Audio & metronome" },
+	SETTINGS { "settings", "Settings & storage" },
 }
+
+fn String Screen.label(self) => i18n::tr(string::tformat("screen.%s", self.name));
 
 struct App
 {
 	Options opt;
+	Settings settings;      // step f, ~/.config/mtrain/settings.ini
+	String config_dir;
+	String data_dir;
+	String resource_dir;
+	SettingsScreenState settings_screen;
 	Window* win;
 	Renderer r;
 	Fonts fonts;
@@ -112,6 +120,11 @@ fn int run(String[] args)
 
 fn void? App.init(&self)
 {
+	self.config_dir = paths::dir(mem, CONFIG)!;
+	self.data_dir = paths::dir(mem, DATA)!;
+	self.resource_dir = paths::resource_dir(mem)!;
+	self.settings.load(self.config_dir);
+	i18n::load(self.resource_dir, self.settings.language);
 	self.win = gfx::create("mtrain", self.opt.width, self.opt.height)!;
 	self.r.init()!;
 	self.fonts.load()!;
@@ -119,7 +132,7 @@ fn void? App.init(&self)
 	self.ui.clipboard_window = self.win.handle;
 	debug::init(self.win.handle);
 	self.midi = mem::new(Midi);
-	if (catch err = self.midi.init())
+	if (catch err = self.midi.init("mtrain", &midi_source_filter, &self.settings, self.settings.auto_connect))
 	{
 		io::eprintfn("MIDI unavailable: %s", err);
 		free(self.midi);
@@ -128,9 +141,10 @@ fn void? App.init(&self)
 	self.midi_log.init();
 	self.audio = mem::new(Audio);
 	Backend backend = DEFAULT;
+	String wanted = self.opt.audio_backend.len ? self.opt.audio_backend : self.settings.audio_backend;
 	foreach (b : Backend::values)
 	{
-		if (b.name == self.opt.audio_backend) backend = b;
+		if (b.name == wanted) backend = b;
 	}
 	if (self.opt.null_audio) backend = NULL;
 	if (catch err = self.audio.init(backend))
@@ -141,22 +155,20 @@ fn void? App.init(&self)
 	}
 	else
 	{
-		String sf = audio::default_soundfont();
+		String sf = self.settings.soundfont == "auto" ? audio::default_soundfont() : self.settings.soundfont;
 		if (sf.len > 0) self.audio.synth.load_async(sf);
+		self.apply_audio_settings();
 		if (self.midi)
 		{
 			// Live playing: the MIDI thread also feeds the synth directly (lowest latency).
 			self.midi.to_audio = &self.audio.live_midi;
 			self.midi.audio_enabled.store(true);
 		}
-		self.ui.sound_fn = &ui_sound_bridge;
-		self.ui.sound_user = self.audio;
 	}
 	self.audio_test.init();
-	// D30: vsync off, FPS capped at monitor refresh rate + 100 by default.
-	self.fps_cap = self.win.refresh_rate() + 100;
-	self.limiter.set_fps(self.fps_cap);
-	self.ui_scale_mult = 1;
+	self.apply_display_settings();
+	self.apply_theme();
+	if (self.settings.window_mode == BORDERLESS) self.win.set_borderless(true);
 	self.overlay_open = self.opt.overlay && debug::AVAILABLE;
 	self.test_slider = 0.5f;
 	self.test_text.init(mem);
@@ -176,6 +188,9 @@ fn void App.destroy(&self)
 		free(self.midi);
 	}
 	self.midi_log.free();
+	// Settings changed through hot keys or screens (F11, MIDI sources, ...) persist across runs.
+	if (catch err = self.settings.save(self.config_dir)) io::eprintfn("saving settings failed: %s", err);
+	i18n::unload();
 	if (self.midi) self.midi.audio_enabled.store(false);
 	if (self.audio)
 	{
@@ -183,11 +198,19 @@ fn void App.destroy(&self)
 		free(self.audio);
 	}
 	self.test_text.free();
+	if (self.settings_screen.color_text_init)
+	{
+		foreach (&d : self.settings_screen.color_text) d.free();
+	}
 	debug::shutdown();
 	self.ui.destroy();
 	self.fonts.destroy();
 	self.r.destroy();
 	self.win.destroy();
+	self.settings.free_strings();
+	free(self.config_dir);
+	free(self.data_dir);
+	free(self.resource_dir);
 }
 
 fn float App.scale(&self) => self.win.content_scale * self.ui_scale_mult;
@@ -240,6 +263,7 @@ fn void App.handle_global_keys(&self)
 				if (debug::AVAILABLE) self.overlay_open = !self.overlay_open;
 			case glfw::KEY_F11:
 				self.win.set_borderless(!self.win.borderless);
+				self.settings.window_mode = self.win.borderless ? BORDERLESS : WINDOWED;
 			case glfw::KEY_ESCAPE:
 				if (self.screen != HUB && self.ui.focus == 0) self.screen = HUB;
 		}
@@ -268,10 +292,11 @@ fn void App.draw_screen(&self)
 		case UI_TEST: self.draw_ui_test();
 		case MIDI_MONITOR: self.draw_midi_monitor();
 		case AUDIO_TEST: self.draw_audio_test();
+		case SETTINGS: self.draw_settings();
 	}
 	if (self.screen != HUB)
 	{
-		self.r.text(&self.fonts.regular, "Esc: back to hub", self.r.view_w - 170, self.r.view_h - 30, 15,
+		self.r.text(&self.fonts.regular, i18n::tr("common.back_hint"), self.r.view_w - 170, self.r.view_h - 30, 15,
 		            self.ui.theme.text_dim);
 	}
 }
@@ -283,17 +308,16 @@ fn void App.draw_hub(&self)
 	float w = math::min(self.r.view_w - 80, 760.0f);
 	gfx::Rect area = { (self.r.view_w - w) / 2, 60, w, self.r.view_h - 120 };
 	u.push_layout(area);
-	u.heading("mtrain", 56);
-	u.label("Milestone 1: foundations. Every part has a test screen.", u.theme.text_dim);
+	u.heading(i18n::tr("hub.title"), 56);
+	u.label(i18n::tr("hub.subtitle"), u.theme.text_dim);
 	u.space(16);
 	foreach (s : Screen::values)
 	{
 		if (s == HUB) continue;
-		if (u.button(s.title)) self.screen = s;
+		if (u.button(s.label())) self.screen = s;
 	}
 	u.space(16);
-	u.label(debug::AVAILABLE ? "F12: debug overlay   F11: borderless fullscreen" : "F11: borderless fullscreen",
-	        u.theme.text_dim, 15);
+	u.label(i18n::tr(debug::AVAILABLE ? "hub.keys" : "hub.keys_release"), u.theme.text_dim, 15);
 	u.pop_layout();
 }
 
@@ -353,10 +377,18 @@ fn void App.draw_overlay(&self)
 			debug::text(string::tformat("framebuffer %dx%d   scale %.2f", self.win.fb_w, self.win.fb_h, self.scale()));
 			debug::text(string::tformat("monitor refresh %d Hz", self.win.refresh_rate()));
 			debug::separator();
-			if (debug::slider_int("FPS cap (0 = off)", &self.fps_cap, 0, 1000)) self.limiter.set_fps(self.fps_cap);
-			debug::slider_float("UI scale", &self.ui_scale_mult, 0.5f, 2.0f);
+			if (debug::slider_int("FPS cap (0 = off)", &self.fps_cap, 0, 1000))
+			{
+				self.settings.fps_cap = self.fps_cap;
+				self.apply_display_settings();
+			}
+			if (debug::slider_float("UI scale", &self.ui_scale_mult, 0.5f, 2.0f)) self.settings.ui_scale = self.ui_scale_mult;
 			bool borderless = self.win.borderless;
-			if (debug::checkbox("Borderless fullscreen", &borderless)) self.win.set_borderless(borderless);
+			if (debug::checkbox("Borderless fullscreen", &borderless))
+			{
+				self.win.set_borderless(borderless);
+				self.settings.window_mode = borderless ? BORDERLESS : WINDOWED;
+			}
 			debug::checkbox("ImGui demo window", &self.show_imgui_demo);
 		};
 	}

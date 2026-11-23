@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Teero888
+module mtrain::store_test;
+import mtrain::store, mtrain::store::paths, mtrain::stats, mtrain::i18n, mtrain::gfx;
+import std::io, std::os::env, std::io::path;
+
+<* A fresh empty directory under build/ for one test. *>
+fn String temp_dir(String name)
+{
+	String d = string::tformat("build/test-tmp/%s", name);
+	if (file::is_dir(d)) (void)path::rmtree(path::tnew(d)!!);
+	paths::ensure_dir(d)!!;
+	return d;
+}
+
+fn void ini_parse_and_write() @test
+{
+	IniDoc doc;
+	doc.parse("# comment\nglobal = 1\n[display]\nui_scale = 1.5\n  fps_cap=auto  \n; another\n[audio]\nname = \"spaced value \"\nbad line\nui_sounds = off\n");
+	defer doc.free();
+	assert(doc.get("", "global")!! == "1");
+	assert(doc.get("display", "ui_scale")!! == "1.5");
+	assert(doc.get("display", "fps_cap")!! == "auto");
+	assert(doc.get("audio", "name")!! == "spaced value ");
+	assert(!doc.get_bool("audio", "ui_sounds")!!);
+	assert(doc.get_float("display", "ui_scale")!! == 1.5);
+	assert(@catch(doc.get("display", "missing")));
+	assert(@catch(doc.get_int("display", "fps_cap")), "auto is not a number");
+	doc.set("display", "ui_scale", "2");
+	doc.set("new", "key", "v");
+	doc.set_comment("new", "hello");
+	String out = doc.to_string(tmem);
+	assert(out.contains("[display]\nui_scale = 2\nfps_cap = auto\n"), "order kept: %s", out);
+	assert(out.contains("# hello\n[new]\nkey = v\n"));
+	IniDoc again;
+	again.parse(out);
+	defer again.free();
+	assert(again.get("new", "key")!! == "v" && again.get("display", "ui_scale")!! == "2");
+}
+
+fn void settings_roundtrip_and_fallbacks() @test
+{
+	String dir = temp_dir("settings");
+	Settings s;
+	s.load(dir); // no file yet: defaults
+	defer s.free_strings();
+	assert(s.fps_cap == -1 && !s.vsync && s.ui_sounds && s.auto_save_pb, "D30/D57/D56 defaults");
+	assert(s.ramp_min == 40 && s.ramp_max == 100, "D53 defaults");
+	assert(s.difficulty == 5);
+	s.ui_scale = 1.25f;
+	s.fps_cap = 0;
+	s.window_mode = BORDERLESS;
+	s.colors.accent = gfx::rgba(1, 2, 3);
+	s.set_source_disabled("Launchkey MK4 49:Launchkey MK4 49 DAW In", true);
+	s.set_source_disabled("Racing Pedal:Sustain", true);
+	s.set_source_disabled("Launchkey MK4 49:Launchkey MK4 49 DAW In", false);
+	s.save(dir)!!;
+	Settings t;
+	t.load(dir);
+	defer t.free_strings();
+	assert(t.ui_scale == 1.25f && t.fps_cap == 0 && t.window_mode == BORDERLESS);
+	assert(t.colors.accent.r == 1 && t.colors.accent.g == 2 && t.colors.accent.b == 3);
+	assert(t.source_disabled("Racing Pedal:Sustain"));
+	assert(!t.source_disabled("Launchkey MK4 49:Launchkey MK4 49 DAW In"));
+	// Hand-edited garbage falls back to defaults instead of failing.
+	File f = file::open(store::settings_path(tmem, dir), "wb")!!;
+	f.write("[display]\nui_scale = banana\nfps_cap = 99999\nwindow_mode = huge\n[gameplay]\nramp_min = 90\nramp_max = 50\n[theme]\naccent = #zz\n")!!;
+	f.close()!!;
+	Settings u;
+	u.load(dir);
+	defer u.free_strings();
+	assert(u.ui_scale == 1 && u.window_mode == WINDOWED);
+	assert(u.fps_cap == 2000, "clamped");
+	assert(u.ramp_min == 90 && u.ramp_max == 90, "max never below min");
+	assert(u.colors.accent.r == 255, "bad colour keeps default");
+}
+
+fn void csv_quoting_and_partial_lines() @test
+{
+	String[4] fields = { "plain", "with, comma", "say \"hi\"", "multi\nline" };
+	String line = store::csv_line(tmem, &fields);
+	assert(line == "plain,\"with, comma\",\"say \"\"hi\"\"\",\"multi\nline\"\n", "got %s", line);
+	String text = string::tformat("a,b\n%sunterminated,record", line);
+	String[][] rows = store::csv_parse_temp(text);
+	assert(rows.len == 2, "the cut-off last record is dropped");
+	assert(rows[0][0] == "a" && rows[0][1] == "b");
+	assert(rows[1].len == 4);
+	foreach (i, f : fields) assert(rows[1][i] == f, "field %d: %s", i, rows[1][i]);
+	String[][] empty_fields = store::csv_parse_temp("x,,z\n,\n");
+	assert(empty_fields[0][1] == "" && empty_fields[1].len == 2);
+}
+
+fn void run_history_roundtrip() @test
+{
+	String dir = temp_dir("history");
+	RunRecord r = {
+		.time = 1764000000, .piece = "abc123", .segment = "Lassan, bars 9-24", .mode = "realtime",
+		.tempo_percent = 72.5f, .difficulty = 5, .accuracy = 96.125f, .grade = "S", .max_combo = 311,
+		.perfect = 280, .great = 25, .good = 6, .miss = 3, .wrong = 2, .pedal_accuracy = -1, .duration_s = 61.5f,
+	};
+	stats::append_run(dir, &r)!!;
+	r.grade = "A";
+	r.time++;
+	stats::append_run(dir, &r)!!;
+	RunRecord[] runs = stats::load_runs_temp(dir);
+	assert(runs.len == 2);
+	assert(runs[0].segment == "Lassan, bars 9-24" && runs[0].grade == "S" && runs[1].grade == "A");
+	assert(runs[0].accuracy == 96.125f && runs[0].perfect == 280 && runs[0].wrong == 2 && runs[0].pedal_accuracy == -1);
+	// Exactly one header line.
+	String text = (String)file::load_temp(paths::join(tmem, dir, "runs.csv"))!!;
+	assert(text.starts_with("time,piece,") && text.count("time,piece,") == 1);
+	PracticeSession p = { 1764000000, 300, "abc123", "wait" };
+	stats::append_practice(dir, &p)!!;
+	PracticeSession[] ps = stats::load_practice_temp(dir);
+	assert(ps.len == 1 && ps[0].duration_s == 300 && ps[0].mode == "wait");
+}
+
+fn void xdg_dirs_follow_environment() @test
+{
+	String base = temp_dir("xdg");
+	String abs = string::tformat("%s/%s", path::tcwd()!!, base);
+	env::set_var("XDG_CONFIG_HOME", abs);
+	String cfg = paths::dir(tmem, CONFIG)!!;
+	assert(cfg == string::tformat("%s/mtrain", abs), "got %s", cfg);
+	assert(file::is_dir(cfg), "created");
+	env::set_var("XDG_CONFIG_HOME", "relative/ignored");
+	String home = env::tget_var("HOME")!!;
+	assert(paths::dir(tmem, CONFIG)!! == string::tformat("%s/.config/mtrain", home), "relative XDG values are ignored");
+	env::clear_var("XDG_CONFIG_HOME");
+}
+
+fn void string_table_lookup_and_fallback() @test
+{
+	i18n::load("resources", "de"); // no de.ini yet: English fallback
+	defer i18n::unload();
+	assert(i18n::tr("screen.midi") == "MIDI monitor");
+	assert(i18n::tr("no.such.key") == "no.such.key");
+}

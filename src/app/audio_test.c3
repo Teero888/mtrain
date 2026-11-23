@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::app;
-import mtrain::gfx, mtrain::ui, mtrain::audio, mtrain::midi;
+import mtrain::gfx, mtrain::ui, mtrain::audio, mtrain::midi, mtrain::store;
 import std::io, std::math;
 
 <* Settings on the audio test screen (step e). *>
@@ -27,6 +27,28 @@ fn void ui_sound_bridge(void* user, ui::Sound s)
 	{
 		case CLICK: a.ui_sound(CLICK);
 	}
+}
+
+<* MIDI auto-connect filter: skip sources the user switched off (settings, step f). *>
+fn bool midi_source_filter(void* user, MidiPort* p)
+{
+	Settings* s = user;
+	@pool()
+	{
+		return !s.source_disabled(p.full_name(tmem));
+	};
+}
+
+<* Volumes, UI sounds (D57) and metronome level from the settings. *>
+fn void App.apply_audio_settings(&self)
+{
+	if (!self.audio) return;
+	self.audio.set_master_volume(self.settings.master_volume);
+	self.audio.set_ui_volume(self.settings.ui_volume);
+	self.audio.set_metronome_volume(self.settings.metronome_volume);
+	self.ui.sound_fn = self.settings.ui_sounds ? &ui_sound_bridge : null;
+	self.ui.sound_user = self.audio;
+	self.audio_test.volume = self.settings.master_volume;
 }
 
 fn void App.draw_audio_test(&self)
@@ -97,7 +119,11 @@ fn void App.draw_audio_test(&self)
 			a.metronome_stop();
 		}
 	}
-	if (u.slider("Master volume", &st.volume, 0, 1.5f, "%.2f")) a.set_master_volume(st.volume);
+	if (u.slider("Master volume", &st.volume, 0, 1.5f, "%.2f"))
+	{
+		a.set_master_volume(st.volume);
+		self.settings.master_volume = st.volume;
+	}
 	u.space(8);
 	u.label("UI sounds", u.theme.text_dim, 15);
 	u.begin_row(u.theme.widget_h);

@@ -47,6 +47,8 @@ enum CommandKind : char
 	METRONOME_STOP,
 	UI_SOUND,
 	MASTER_VOLUME,
+	UI_VOLUME,
+	METRONOME_VOLUME,
 }
 
 struct Command
@@ -100,7 +102,8 @@ struct Audio
 	EventQueue live_midi;      // MIDI thread -> audio: live playing through the synth
 	ulong frames_done;         // audio thread only
 	float master_volume;       // audio thread only
-	float ui_volume;
+	float ui_volume;           // audio thread only
+	float metronome_volume;    // audio thread only
 	float[MAX_BLOCK * 2] scratch;
 	// Stats (written by the audio thread)
 	Atomic{long} callback_ns_last;
@@ -146,6 +149,7 @@ fn void? Audio.init_offline(&self, uint sample_rate = DEFAULT_SAMPLE_RATE)
 	self.sample_rate = sample_rate;
 	self.master_volume = 1;
 	self.ui_volume = 1;
+	self.metronome_volume = 1;
 	self.synth.init((float)sample_rate)!;
 	self.blips.sample_rate = (float)sample_rate;
 	self.clock.init(sample_rate);
@@ -179,6 +183,8 @@ fn void Audio.metronome_start(&self, float bpm, int beats_per_bar) => self.comma
 fn void Audio.metronome_stop(&self) => self.commands.push({ .kind = METRONOME_STOP });
 fn void Audio.ui_sound(&self, UiSound s) => self.commands.push({ .kind = UI_SOUND, .a = s.ordinal });
 fn void Audio.set_master_volume(&self, float v) => self.commands.push({ .kind = MASTER_VOLUME, .value = v });
+fn void Audio.set_ui_volume(&self, float v) => self.commands.push({ .kind = UI_VOLUME, .value = v });
+fn void Audio.set_metronome_volume(&self, float v) => self.commands.push({ .kind = METRONOME_VOLUME, .value = v });
 
 // ---------------------------------------------------------------------------------------------
 // Audio thread
@@ -204,10 +210,14 @@ fn void Audio.apply_command(&self, Command* c)
 		case NOTE_OFF: if (synth_ok) fluid_synth_noteoff(self.synth.synth, c.channel, c.a);
 		case CONTROL: if (synth_ok) fluid_synth_cc(self.synth.synth, c.channel, c.a, c.b);
 		case ALL_NOTES_OFF: if (synth_ok) fluid_synth_all_notes_off(self.synth.synth, -1);
-		case METRONOME_START: self.metronome.start((double)self.frames_done, c.value, c.a, 1.0f);
+		case METRONOME_START: self.metronome.start((double)self.frames_done, c.value, c.a, self.metronome_volume);
 		case METRONOME_STOP: self.metronome.enabled = false;
 		case UI_SOUND: self.blips.ui_sound((UiSound)c.a, self.ui_volume);
 		case MASTER_VOLUME: self.master_volume = math::clamp(c.value, 0.0f, 2.0f);
+		case UI_VOLUME: self.ui_volume = math::clamp(c.value, 0.0f, 2.0f);
+		case METRONOME_VOLUME:
+			self.metronome_volume = math::clamp(c.value, 0.0f, 2.0f);
+			self.metronome.volume = self.metronome_volume;
 	}
 }
 

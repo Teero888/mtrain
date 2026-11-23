@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Teero888
+module mtrain::app;
+import mtrain::gfx, mtrain::ui, mtrain::store, mtrain::i18n, glfw;
+import std::io, std::math;
+
+<* Settings test screen (step f): folders, live-editable settings, Save / Reload / Defaults. *>
+struct SettingsScreenState
+{
+	String status;
+	double status_time;
+	DString[11] color_text; // theme colour hex fields
+	bool color_text_init;
+	bool fps_auto;
+	float fps_value;
+}
+
+<* FPS cap and vsync from the settings (D30). *>
+fn void App.apply_display_settings(&self)
+{
+	int cap = self.settings.fps_cap;
+	if (cap < 0) cap = self.win.refresh_rate() + 100;
+	self.fps_cap = cap;
+	self.limiter.set_fps(cap);
+	glfw::swapInterval(self.settings.vsync ? 1 : 0);
+	self.ui_scale_mult = self.settings.ui_scale;
+}
+
+<* Copies the theme colours (D17) from the settings into the UI theme. *>
+fn void App.apply_theme(&self)
+{
+	ThemeColors* c = &self.settings.colors;
+	ui::Theme* t = &self.ui.theme;
+	t.bg_top = c.bg_top;
+	t.bg_bottom = c.bg_bottom;
+	t.panel = c.panel;
+	t.panel_hover = c.panel_hover;
+	t.accent = c.accent;
+	t.accent2 = c.accent2;
+	t.text = c.text;
+	t.text_dim = c.text_dim;
+	t.border = c.border;
+	t.good = c.good;
+	t.bad = c.bad;
+}
+
+fn void App.settings_changed(&self)
+{
+	self.apply_display_settings();
+	self.apply_theme();
+	self.apply_audio_settings();
+}
+
+fn void App.set_status(&self, String s)
+{
+	self.settings_screen.status = s;
+	self.settings_screen.status_time = gfx::time();
+}
+
+fn void App.reset_color_fields(&self)
+{
+	SettingsScreenState* st = &self.settings_screen;
+	for (int i = 0; i < 11; i++)
+	{
+		if (!st.color_text_init) st.color_text[i].init(mem);
+		st.color_text[i].clear();
+		st.color_text[i].append(self.settings.colors.at(i).to_hex(tmem));
+	}
+	st.color_text_init = true;
+	st.fps_auto = self.settings.fps_cap < 0;
+	st.fps_value = st.fps_auto ? (float)self.fps_cap : (float)self.settings.fps_cap;
+}
+
+fn void App.draw_settings(&self)
+{
+	Ui* u = &self.ui;
+	SettingsScreenState* st = &self.settings_screen;
+	if (!st.color_text_init) self.reset_color_fields();
+	u.background();
+	float w = math::min(self.r.view_w - 80, 1200.0f);
+	float x = (self.r.view_w - w) / 2;
+	float col_w = (w - 24) / 2;
+	float h = self.r.view_h - 100;
+	Settings* s = &self.settings;
+	bool changed = false;
+
+	u.begin_panel({ x, 40, col_w, h }, i18n::tr("settings.title"));
+	gfx::Rect scroll = u.next_rect(0, h - 140);
+	u.begin_scroll("settings-left", scroll);
+	u.label(i18n::tr("settings.paths"), u.theme.text_dim, 15);
+	u.label(string::tformat("config  %s", self.config_dir), u.theme.text, 14);
+	u.label(string::tformat("data    %s", self.data_dir), u.theme.text, 14);
+	u.label(string::tformat("cache   %s", self.fonts.cache_dir), u.theme.text, 14);
+	u.label(string::tformat("res     %s", self.resource_dir), u.theme.text, 14);
+	u.space(8);
+	u.label(i18n::tr("settings.display"), u.theme.text_dim, 15);
+	if (u.slider(i18n::tr("settings.ui_scale"), &s.ui_scale, 0.5f, 2.0f, "%.2f")) changed = true;
+	if (u.toggle(i18n::tr("settings.fps_auto"), &st.fps_auto))
+	{
+		s.fps_cap = st.fps_auto ? -1 : (int)st.fps_value;
+		changed = true;
+	}
+	if (!st.fps_auto && u.slider(i18n::tr("settings.fps_cap"), &st.fps_value, 0, 1000, "%.0f"))
+	{
+		s.fps_cap = (int)st.fps_value;
+		changed = true;
+	}
+	if (u.toggle(i18n::tr("settings.vsync"), &s.vsync)) changed = true;
+	bool borderless = self.win.borderless;
+	if (u.toggle(i18n::tr("settings.borderless"), &borderless))
+	{
+		self.win.set_borderless(borderless);
+		s.window_mode = borderless ? BORDERLESS : WINDOWED;
+	}
+	u.space(8);
+	u.label(i18n::tr("settings.audio"), u.theme.text_dim, 15);
+	if (u.slider(i18n::tr("settings.master_volume"), &s.master_volume, 0, 1.5f, "%.2f")) changed = true;
+	if (u.toggle(i18n::tr("settings.ui_sounds"), &s.ui_sounds)) changed = true;
+	if (u.slider(i18n::tr("settings.ui_volume"), &s.ui_volume, 0, 1.5f, "%.2f")) changed = true;
+	if (u.slider(i18n::tr("settings.metronome_volume"), &s.metronome_volume, 0, 1.5f, "%.2f")) changed = true;
+	u.label(string::tformat("backend: %s   soundfont: %s", s.audio_backend, s.soundfont), u.theme.text_dim, 14);
+	u.label(i18n::tr("settings.restart_note"), u.theme.text_dim, 14);
+	u.space(8);
+	u.label(i18n::tr("settings.timing"), u.theme.text_dim, 15);
+	u.slider(i18n::tr("settings.audio_offset"), &s.audio_offset_ms, -200, 200, "%.0f");
+	u.slider(i18n::tr("settings.visual_offset"), &s.visual_offset_ms, -200, 200, "%.0f");
+	u.end_scroll(scroll);
+	u.begin_row(u.theme.widget_h);
+	if (u.button(i18n::tr("settings.save"), 0, true))
+	{
+		if (catch err = s.save(self.config_dir))
+		{
+			self.set_status(string::tformat("save failed: %s", err).copy(mem));
+		}
+		else
+		{
+			self.set_status(i18n::tr("settings.saved"));
+		}
+	}
+	if (u.button(i18n::tr("settings.reload")))
+	{
+		s.load(self.config_dir);
+		self.reset_color_fields();
+		changed = true;
+	}
+	if (u.button(i18n::tr("settings.defaults")))
+	{
+		s.set_defaults();
+		self.reset_color_fields();
+		changed = true;
+	}
+	u.end_row();
+	if (st.status.len && gfx::time() - st.status_time < 3) u.label(st.status, u.theme.good, 15);
+	u.end_panel();
+
+	u.begin_panel({ x + col_w + 24, 40, col_w, h }, i18n::tr("settings.theme"));
+	gfx::Rect cscroll = u.next_rect(0, h - 80);
+	u.begin_scroll("settings-colors", cscroll);
+	foreach (i, key : store::THEME_KEYS)
+	{
+		u.begin_row(u.theme.widget_h);
+		gfx::Rect sw = u.next_rect(u.theme.widget_h, u.theme.widget_h);
+		self.r.rounded_rect(sw.shrink(4), 8, *s.colors.at(i));
+		self.r.rounded_rect(sw.shrink(4), 8, u.theme.border, 1);
+		gfx::Rect name = u.next_rect(130, u.theme.widget_h);
+		u.text_in(&self.fonts.regular, key, name, 16, u.theme.text);
+		if (u.text_input(string::tformat("##color%d", i), &st.color_text[i]))
+		{
+			if (try c = gfx::parse_hex(st.color_text[i].str_view()))
+			{
+				*s.colors.at(i) = c;
+				changed = true;
+			}
+		}
+		u.end_row();
+	}
+	u.end_scroll(cscroll);
+	u.end_panel();
+
+	if (changed) self.settings_changed();
+}
