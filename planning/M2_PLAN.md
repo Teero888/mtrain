@@ -50,6 +50,15 @@ Each step ends usable and tested (unit tests + layout snapshot tests, D36; self-
    (MIDI monitor, audio test) and debug-only test screens (D124); osu!-style carousel with search, sort and
    filters (D80; stars, grades and mastery appear once those exist).
 
+## Status
+
+- **Step 1 built (2026-11-24):** score model + MusicXML import of rests, clefs, beams, stems, printed
+  accidentals, tuplet marks and barline styles; `src/engrave/` (engraver, generated glyph table); the scroll view
+  (`src/app/sheet_view.c3`, test screen "Sheet music"); unit + layout snapshot tests (`test/engrave/`,
+  `test/data/engrave/*.txt`, rewrite with `MTRAIN_UPDATE_SNAPSHOTS=1`). The whole Liszt Rhapsody No. 2 as
+  converted by MuseScore (462 measures, ~26 000 symbols) engraves in about 0.1 s. Details and known gaps:
+  PV74–PV78.
+
 ## To propose to the owner when the step is built
 
 - Spacing details (minimum distances, duration-to-space curve), staff size default, playhead position.
@@ -58,3 +67,15 @@ Each step ends usable and tested (unit tests + layout snapshot tests, D36; self-
 - Quantization tolerance, voice-separation and key-detection details for the converter.
 - Carousel card contents and the sort/filter set available before stats exist.
 - Whether converted MIDI scores are cached per piece.
+
+## Notes for step 1 (found 2026-11-24, before coding started)
+
+- The MusicXML importer drops rests and has no clefs, beams, stem directions, printed accidentals, barline
+  styles or tuplet start/stop; the score model already has note types, dots, tuplet ratios, voices, staff,
+  fingering, ornaments and articulations.
+- Bravura.json provides engravingDefaults (staff line 0.13, stem 0.12, beam 0.5 / spacing 0.25, leger line 0.16
+  + extension 0.4, barlines 0.16 / 0.5, tie mid 0.22), glyph bounding boxes and anchors (e.g. noteheadBlack
+  stemUpSE 1.18,0.168 / stemDownNW 0,-0.168). Plan: a committed script generates a small C3 table of the glyphs
+  mtrain uses instead of parsing the 1.2 MB JSON at runtime.
+- `mscore` (MuseScore 4.7.7) is installed and can export MusicXML (e.g. from the Liszt MIDI) as realistic test
+  material besides hand-written fixtures.

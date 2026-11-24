@@ -326,3 +326,33 @@ New provisional choices continue at PV70.
   monitor shows the first 16 bytes and the length.
 - **PV73 Bindings follow-ups (D114/D115):** Esc with any modifiers cancels a capture. The silenced notes are
   recomputed whenever the binding context switches (`App.set_binding_context`, for the play modes).
+
+## Milestone 2 step 1: engraver core and scroll view (2026-11-24)
+
+- **PV74 Glyph data:** `scripts/gen_bravura_meta.py` generates `src/engrave/glyphs.c3` (codepoints, bounding
+  boxes, stem anchors of the ~70 glyphs used, Bravura's engraving defaults) from `Bravura.json`, instead of
+  parsing the 1.2 MB JSON at every start. Line thicknesses follow Bravura's defaults (staff line 0.13, stem 0.12,
+  beam 0.5 with 0.25 gaps, leger line 0.16 extending 0.4, barlines 0.16 / 0.5, ties 0.1–0.22 staff spaces).
+- **PV75 Layout values (staff spaces):** staves 11 apart (top line to top line, fixed); ideal space after a note
+  3.6 × √(length in quarters), at least 1.4, and never closer than what sticks out (accidentals, shifted
+  noteheads, dots, flags) plus 0.3; 1.0 after a barline. Stems 3.5 (reaching the middle line for notes far
+  outside the staff; longer for 32nds and shorter values). Beams rise at most 1 over a group, keep stems at least
+  2.6 (+0.75 per extra beam), hooks 1.1. Accidentals at least a seventh (3) apart share a column. Dots 0.35 after
+  the notehead, moved into the space for notes on a line. Ties bend away from the stem (in chords: upper half up,
+  lower half down). Tuplet numbers/brackets on the stem side; brackets only when the group isn't beamed (or the
+  file says so).
+- **PV76 Rules when a file has no hints** (later: MIDI): stem direction by distance from the middle line (with
+  several voices the lowest voice number goes up); beams join beamable notes of a voice within one beat (dotted
+  beats in compound meters), broken by rests; accidentals carry through the measure per staff and octave, tied-on
+  notes don't repeat them.
+- **PV77 Display:** every bar number small above the top staff; volta brackets above the bar numbers; D.C. / D.S.
+  / Fine / To Coda as text at the end of the bar, segno/coda signs at its start; clef changes drawn small (at a
+  bar start only for the staves that change); signatures are printed again when a repeat jumps back into a
+  different key, time or clef. Notation is drawn in the theme's text colour on the dark background. Grace notes
+  are not drawn yet (step 3). Test screen "Sheet music" on the hub shows the piece selected on the Library screen,
+  or `--sheet <file>` (`--sheet-measure N` to start at a bar); Settings has "Sheet music size" (`[display]
+  sheet_zoom`), bindable as Ctrl+= / Ctrl+- (global actions), plus Ctrl+wheel.
+- **PV78 Known gaps after step 1:** a rest of one voice can collide with another voice's notes or beam; notes of
+  two voices at the same position aren't shifted apart; beams can't cross barlines or staves (cross-staff is step
+  3); the staff distance doesn't grow for passages with many ledger lines between the staves; nothing keeps the
+  clef and key visible at the left edge after scrolling.
