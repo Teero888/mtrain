@@ -402,3 +402,52 @@ Values were measured from MuseScore 4.7.7's own SVG and MusicXML output of the L
 - **Still open after this:** notes of two voices at the same position aren't shifted apart (rare in the test
   pieces so far); articulations (staccato etc.) come with step 3.
 
+## Milestone 2 step 4: MIDI→sheet converter (D24, D133–D135, D151–D154; 2026-11-24)
+
+`src/convert/` runs at the end of every MIDI import (`convert::to_sheet`). Checked against MuseScore's conversion
+of the Liszt Rhapsody No. 2 and four Für Elise files from `~/midi`.
+- **PV88 When:** converted at every import, not cached (the whole Liszt takes about 0.1 s); this answers the
+  M2 plan's "cache converted scores?" provisionally.
+- **PV89 Ticks:** MIDI ticks are scaled so a quarter is a multiple of 3360 (480 → 3360), so every grid down to
+  128ths, 64th-note sextuplets, quintuplets and septuplets falls on whole ticks.
+- **PV90 Rhythm (D133, D153):** per staff and beat. Onsets within 1/24 quarter are struck together. Grids in this
+  order: whole beat, 2, 3, 4, 6, 8, 12, 16, 24, 32 per beat (compound beats: 1, 3, 6, 12, 24); the first whose
+  points are all within the tolerance (1/16 beat, at least a 64th note, and at most a fifth of the grid step)
+  without two onsets on one point. Only if none fits: quintuplet and septuplet grids (5, 10, 20, 7, 14, 28);
+  then the coarsest grid that keeps the notes apart and moves none more than a quarter step. A note played just
+  before a beat snaps forward onto it.
+- **PV91 Tuplets:** only the smallest half (quarter, ...) of a beat that holds all off-grid points (else the whole
+  beat); shown as 3 or 6 (finer triplets as 6), 5, 7, in the time of the next lower power of two.
+- **PV92 Voices (D134):** a note still sounding half a beat or more after the next onset on its staff is held;
+  where held notes overlap others, held and moving notes are two voices, the higher of them voice 1. Only held
+  notes overlapping each other (a broken chord held down) stay one voice.
+- **PV93 Lengths (D154):** a silence of up to a quarter beat before the next note in the voice is filled; else the
+  note ends with the beat it was released in (released up to 1/16 beat late still counts as on the beat) or at
+  the next note. Staccato when played for at most half the written value. A chord takes its longest note's
+  value; staccato only if every note was short.
+- **PV94 Values and rests:** split at barlines; values shorter than a beat stay in their beat and start on a
+  multiple of their own length; notes of whole beats may start on any beat; other longer values and all longer
+  rests start on a multiple of their undotted length. No dotted rests in simple meters. Empty bars get a
+  whole-bar rest in voice 1; voice 2 only has rests in bars where it plays.
+- **PV95 Spelling (D135):** line of fifths; the centre mixes the key (middle of its scale, minor keys one step
+  sharper for the raised 7th; weight 2) with the notes just before (fading over two quarters); double
+  accidentals cost 3; a note a semitone from the next note avoids that note's letter (C C# D, D Db C, A Ab G).
+  Without key signatures: one key for the whole piece from duration-weighted Krumhansl–Kessler profiles.
+- **PV96 Clefs (D152):** per bar and staff, treble or bass by the ledger lines beyond the first (squared), plus 8
+  per change (starting away from home counts as one) and 2 per bar away from the home clef; changes only at bar
+  starts. Liszt: 36 changes (MuseScore's import: 238).
+- **PV97 MIDI files:** hand names also as words (`RH`/`LH`: "Piano RH") and in French, German, Italian
+  (droite/gauche, rechte/linke, destra/sinistra); every named track is used, so files that double each hand on
+  a second track work. A key struck again within 1/24 quarter on the same staff is one note (doubled tracks).
+- **PV98 Elsewhere:** notes carry `perf_tick`/`perf_duration` (D151; MusicXML: as written); the library and
+  browser piano roll show played timing; note counts are played notes (tied continuations not counted);
+  `--inspect` lists clef changes; the engraver keeps the voice's stem direction for beam groups when a staff has
+  two voices (computed beams used to point up in both voices).
+- **PV99 Known limits:** free performances (recordings without a tempo map that follows the beats, e.g.
+  `fur-elise.mid`) can't be turned into readable notation: that needs beat tracking (later, D155). They are
+  recognised when 40 % or more of the beats with notes need grids finer than 16th / sextuplet steps or fit none
+  (owner's files: recordings 63–69 %, sequenced files 3–17 %); the sheet screen then shows "Recorded
+  performance without a beat grid: the notation is only approximate." (`--inspect` prints the share). Upbeats the file doesn't
+  encode stay full bars (Beethoven_Fur_Elise.mid). No grace-note detection (D153 chose finer grids). Staccato
+  marks are stored but drawn with step 3. No mid-bar clef changes; no duplets in compound meters.
+

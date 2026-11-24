@@ -62,8 +62,10 @@ Each step ends usable and tested (unit tests + layout snapshot tests, D36; self-
   MuseScore's output; autoplaced staff distance; MuseScore-style rest placement with several voices; clef changes
   before the barline; paper colour option; Edwin for tuplet/bar numbers and text (D150); staff distance fits the
   widest passage (D149). Whole piece now ~0.19 s (two passes for the staff distance). PV79–PV87.
-- **Next (D147):** the MIDI→sheet converter (step 4) moves ahead of the play screen (step 2), because the owner's
-  pieces are MIDI files and they only read well once quantized into note values, rests, voices and spelling.
+- **Step 4 built (2026-11-24, moved ahead by D147):** the MIDI→sheet converter (`src/convert/`, D151–D154):
+  rhythm, tuplets, two voices, lengths with staccato, spelling, key detection, clefs; tests in `test/convert/`
+  and the `converted` layout snapshot. PV88–PV99; open: free performances need beat tracking (PV99).
+- **Next:** step 2, the play screen with Wait + Listen.
 
 ## To propose to the owner when the step is built
 

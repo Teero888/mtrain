@@ -202,6 +202,11 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D148 | Music font | **Leland** (MuseScore's SMuFL font, OFL) replaces Bravura (D34) for notation, for the MuseScore look (D143) |
 | D149 | Staff distance | **Fit every bar:** one distance for the whole piece, as large as its widest passage needs (autoplace, PV80); nothing overlaps between the staves |
 | D150 | Text in the notation | **Edwin** (MuseScore's text font, OFL) bundled: italic tuplet and bar numbers, roman for text such as D.C./Fine, bold for later tempo/expression text |
+| D151 | Converter timing | **Keep both:** sheet positions and Wait-mode chords use the converted (snapped) notes; Listen mode plays the file's own timing; every converted note keeps its original time |
+| D152 | Converter clefs | **Automatic clef changes** when a passage stays well outside a staff, with hysteresis (like MuseScore's MIDI import) |
+| D153 | Converter fast runs | **Finer grids when needed:** 64ths and finer tuplets only in beats where the D133 grids would merge separate notes |
+| D154 | Converter note lengths | **Simplify + staccato:** a note lasts until the next note in its voice when the gap is small; clearly shortened notes keep their value and get a staccato dot |
+| D155 | MIDI recordings without a beat grid | **Notice now, beat tracking later:** files whose notes don't fit the bar grid get a notice that the notation is approximate; beat tracking is a later item |
 
 ---
 
@@ -575,6 +580,14 @@ lengths; quantization, rests and staccato come with the converter).
 - **D149 Staff distance** (Liszt: half the bars fit 10.5, 90 % fit 12, 95 % fit 13.2, bar 38 needs 17):
   **Fit every bar (rec)** · Fit 95 % of the bars · MuseScore default, fixed · Follow the music.
 - **D150 Text font:** **Bundle Edwin (rec)** · Edwin for tuplets only · Keep as is.
+
+### Round 34 (2026-11-24): MIDI→sheet converter (M2 step 4, D147)
+- **D151 Timing:** **Keep both (rec)** · Snapped only.
+- **D152 Clefs:** **Automatic clef changes (rec)** · Fixed treble/bass · Clef changes + 8va lines.
+- **D153 Fast runs:** **Finer grids when needed (rec)** · Grace notes.
+- **D154 Note lengths:** **Simplify + staccato (rec)** · As played.
+- **D155 Recordings without a beat grid** (e.g. fur-elise.mid): **Notice now, tracking later (rec)** · Beat
+  tracking now · Nothing for now.
 
 ---
 
