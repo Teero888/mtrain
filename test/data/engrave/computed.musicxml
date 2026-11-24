@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Engraver fixture without beam, stem or accidental hints: everything is computed (as for MIDI files). -->
+<score-partwise version="4.0">
+  <work><work-title>Computed notation</work-title></work>
+  <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+  <part id="P1">
+    <measure number="1">
+      <attributes>
+        <divisions>12</divisions>
+        <key><fifths>2</fifths></key>
+        <time><beats>4</beats><beat-type>4</beat-type></time>
+        <staves>2</staves>
+        <clef number="1"><sign>G</sign><line>2</line></clef>
+        <clef number="2"><sign>F</sign><line>4</line></clef>
+      </attributes>
+      <!-- a cluster: seconds shift noteheads; D natural against the key needs no sign, F natural does -->
+      <note><pitch><step>C</step><alter>1</alter><octave>5</octave></pitch><duration>12</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+      <note><chord/><pitch><step>D</step><octave>5</octave></pitch><duration>12</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+      <note><chord/><pitch><step>E</step><octave>5</octave></pitch><duration>12</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+      <!-- two eighths in one beat: one beam -->
+      <note><pitch><step>F</step><octave>4</octave></pitch><duration>6</duration><voice>1</voice><type>eighth</type><staff>1</staff></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>6</duration><voice>1</voice><type>eighth</type><staff>1</staff></note>
+      <!-- dotted eighth + sixteenth: a beam with a hook -->
+      <note><pitch><step>A</step><octave>4</octave></pitch><duration>9</duration><voice>1</voice><type>eighth</type><dot/><staff>1</staff></note>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>3</duration><voice>1</voice><type>16th</type><staff>1</staff></note>
+      <!-- above the staff: ledger lines, stem down -->
+      <note><pitch><step>C</step><octave>6</octave></pitch><duration>12</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+      <backup><duration>48</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>48</duration><voice>2</voice><type>whole</type><staff>2</staff></note>
+    </measure>
+    <measure number="2">
+      <!-- an eighth-note triplet -->
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><voice>1</voice><type>eighth</type><time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification><staff>1</staff><notations><tuplet type="start"/></notations></note>
+      <note><pitch><step>D</step><octave>5</octave></pitch><duration>4</duration><voice>1</voice><type>eighth</type><time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification><staff>1</staff></note>
+      <note><pitch><step>E</step><octave>5</octave></pitch><duration>4</duration><voice>1</voice><type>eighth</type><time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification><staff>1</staff><notations><tuplet type="stop"/></notations></note>
+      <note><rest/><duration>12</duration><voice>1</voice><type>quarter</type><staff>1</staff></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>half</type><staff>1</staff><notations><tied type="start"/></notations><tie type="start"/></note>
+      <backup><duration>48</duration></backup>
+      <!-- two voices in the bass staff -->
+      <note><pitch><step>E</step><octave>3</octave></pitch><duration>24</duration><voice>2</voice><type>half</type><staff>2</staff></note>
+      <note><pitch><step>F</step><alter>1</alter><octave>3</octave></pitch><duration>24</duration><voice>2</voice><type>half</type><staff>2</staff></note>
+      <backup><duration>48</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>12</duration><voice>3</voice><type>quarter</type><staff>2</staff></note>
+      <note><rest/><duration>12</duration><voice>3</voice><type>quarter</type><staff>2</staff></note>
+      <note><pitch><step>A</step><octave>2</octave></pitch><duration>24</duration><voice>3</voice><type>half</type><staff>2</staff></note>
+    </measure>
+    <measure number="3">
+      <attributes>
+        <key><fifths>-3</fifths></key>
+      </attributes>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>24</duration><voice>1</voice><type>half</type><staff>1</staff><notations><tied type="stop"/></notations><tie type="stop"/></note>
+      <note><pitch><step>E</step><alter>-1</alter><octave>5</octave></pitch><duration>24</duration><voice>1</voice><type>half</type><staff>1</staff></note>
+      <backup><duration>48</duration></backup>
+      <note><pitch><step>C</step><octave>3</octave></pitch><duration>24</duration><voice>2</voice><type>half</type><staff>2</staff></note>
+      <!-- the bass staff switches to the treble clef in the middle of the bar -->
+      <attributes><clef number="2"><sign>G</sign><line>2</line></clef></attributes>
+      <note><pitch><step>C</step><octave>4</octave></pitch><duration>24</duration><voice>2</voice><type>half</type><staff>2</staff></note>
+    </measure>
+    <measure number="4">
+      <!-- sixteenths and an eighth in one beat: two beam levels and an eighth in the middle -->
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>3</duration><voice>1</voice><type>16th</type><staff>1</staff></note>
+      <note><pitch><step>B</step><octave>4</octave></pitch><duration>3</duration><voice>1</voice><type>16th</type><staff>1</staff></note>
+      <note><pitch><step>A</step><alter>-1</alter><octave>4</octave></pitch><duration>6</duration><voice>1</voice><type>eighth</type><staff>1</staff></note>
+      <note><pitch><step>G</step><octave>4</octave></pitch><duration>36</duration><voice>1</voice><type>half</type><dot/><staff>1</staff></note>
+      <backup><duration>48</duration></backup>
+      <note><rest measure="yes"/><duration>48</duration><voice>2</voice><staff>2</staff></note>
+      <barline location="right"><bar-style>light-heavy</bar-style></barline>
+    </measure>
+  </part>
+</score-partwise>
