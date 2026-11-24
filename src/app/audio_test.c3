@@ -106,8 +106,8 @@ fn void App.draw_audio_test(&self)
 
 	u.begin_panel({ x + col_w + 24, 40, col_w, h }, "Metronome & sounds");
 	bool changed = u.toggle("Metronome", &st.metronome);
-	if (u.slider("BPM", &st.bpm, 30, 240, "%.0f")) changed = true;
-	if (u.slider("Beats per bar", &st.beats_per_bar, 1, 12, "%.0f")) changed = true;
+	if (u.slider("BPM", &st.bpm, 30, 240, "%.0f", 1)) changed = true;
+	if (u.slider("Beats per bar", &st.beats_per_bar, 1, 12, "%.0f", 1)) changed = true;
 	if (changed)
 	{
 		if (st.metronome)

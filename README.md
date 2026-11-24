@@ -41,7 +41,9 @@ Command-line options:
 | `--browse <dir>` | open the file browser in `<dir>` at startup |
 
 Default keys: Esc back, F11 borderless fullscreen, F12 debug overlay; everything is rebindable on the
-Bindings screen. To import pieces, use **Browse…** on the Library screen (the in-app file browser: type to
+Bindings screen. The whole UI works without a mouse: arrows, h/j/k/l or Ctrl+B/N/P/F move between widgets,
+Tab/Shift+Tab go in order, Enter/Space activate (Enter starts editing a text field), ←/→ change sliders,
+Ctrl+S/Ctrl+R search the screen's items. Hold Shift while dragging a slider or scrollbar to move 10× slower. To import pieces, use **Browse…** on the Library screen (the in-app file browser: type to
 filter, ↑/↓ and Shift to select, Enter to open or import, Backspace for the parent folder, Ctrl+H hidden files,
 Ctrl+L to type a path), type a path, or drop MIDI/MusicXML files onto the window.
 

@@ -30,6 +30,7 @@ struct InputEvent
 	uint codepoint;
 	double x, y;   // mouse position, or scroll offsets
 	double time;   // glfw::getTime() seconds
+	bool consumed; // already handled (e.g. typed into the incremental search); the UI ignores it
 }
 
 struct Window

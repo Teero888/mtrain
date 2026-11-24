@@ -13,6 +13,8 @@ struct SettingsScreenState
 	bool color_text_init;
 	bool fps_auto;
 	float fps_value;
+	float ui_scale_edit; // D97: the slider's value; applied when the mouse lets go
+	float ui_scale_seen; // settings.ui_scale as last seen here (detects changes from elsewhere)
 }
 
 <* FPS cap and vsync from the settings (D30). *>
@@ -67,6 +69,7 @@ fn void App.reset_color_fields(&self)
 		st.color_text[i].append(self.settings.colors.at(i).to_hex(tmem));
 	}
 	st.color_text_init = true;
+	st.ui_scale_edit = st.ui_scale_seen = self.settings.ui_scale;
 	st.fps_auto = self.settings.fps_cap < 0;
 	st.fps_value = st.fps_auto ? (float)self.fps_cap : (float)self.settings.fps_cap;
 }
@@ -94,13 +97,22 @@ fn void App.draw_settings(&self)
 	u.label(string::tformat("res     %s", self.resource_dir), u.theme.text, 14);
 	u.space(8);
 	u.label(i18n::tr("settings.display"), u.theme.text_dim, 15);
-	if (u.slider(i18n::tr("settings.ui_scale"), &s.ui_scale, 0.5f, 2.0f, "%.2f")) changed = true;
+	// D97: rescaling while dragging would move the slider away from the mouse, so apply on release.
+	if (s.ui_scale != st.ui_scale_seen) st.ui_scale_edit = s.ui_scale; // changed elsewhere (overlay, reload)
+	u.slider(i18n::tr("settings.ui_scale"), &st.ui_scale_edit, 0.5f, 2.0f, "%.2f", 0.05f);
+	bool dragging_scale = u.active == u.id(i18n::tr("settings.ui_scale")) && u.in.down;
+	if (!dragging_scale && st.ui_scale_edit != s.ui_scale)
+	{
+		s.ui_scale = st.ui_scale_edit;
+		changed = true;
+	}
+	st.ui_scale_seen = s.ui_scale;
 	if (u.toggle(i18n::tr("settings.fps_auto"), &st.fps_auto))
 	{
 		s.fps_cap = st.fps_auto ? -1 : (int)st.fps_value;
 		changed = true;
 	}
-	if (!st.fps_auto && u.slider(i18n::tr("settings.fps_cap"), &st.fps_value, 0, 1000, "%.0f"))
+	if (!st.fps_auto && u.slider(i18n::tr("settings.fps_cap"), &st.fps_value, 0, 1000, "%.0f", 10))
 	{
 		s.fps_cap = (int)st.fps_value;
 		changed = true;
@@ -114,16 +126,16 @@ fn void App.draw_settings(&self)
 	}
 	u.space(8);
 	u.label(i18n::tr("settings.audio"), u.theme.text_dim, 15);
-	if (u.slider(i18n::tr("settings.master_volume"), &s.master_volume, 0, 1.5f, "%.2f")) changed = true;
+	if (u.slider(i18n::tr("settings.master_volume"), &s.master_volume, 0, 1.5f, "%.2f", 0.05f)) changed = true;
 	if (u.toggle(i18n::tr("settings.ui_sounds"), &s.ui_sounds)) changed = true;
-	if (u.slider(i18n::tr("settings.ui_volume"), &s.ui_volume, 0, 1.5f, "%.2f")) changed = true;
-	if (u.slider(i18n::tr("settings.metronome_volume"), &s.metronome_volume, 0, 1.5f, "%.2f")) changed = true;
+	if (u.slider(i18n::tr("settings.ui_volume"), &s.ui_volume, 0, 1.5f, "%.2f", 0.05f)) changed = true;
+	if (u.slider(i18n::tr("settings.metronome_volume"), &s.metronome_volume, 0, 1.5f, "%.2f", 0.05f)) changed = true;
 	u.label(string::tformat("backend: %s   soundfont: %s", s.audio_backend, s.soundfont), u.theme.text_dim, 14);
 	u.label(i18n::tr("settings.restart_note"), u.theme.text_dim, 14);
 	u.space(8);
 	u.label(i18n::tr("settings.timing"), u.theme.text_dim, 15);
-	u.slider(i18n::tr("settings.audio_offset"), &s.audio_offset_ms, -200, 200, "%.0f");
-	u.slider(i18n::tr("settings.visual_offset"), &s.visual_offset_ms, -200, 200, "%.0f");
+	u.slider(i18n::tr("settings.audio_offset"), &s.audio_offset_ms, -200, 200, "%.0f", 1);
+	u.slider(i18n::tr("settings.visual_offset"), &s.visual_offset_ms, -200, 200, "%.0f", 1);
 	u.end_scroll(scroll);
 	u.begin_row(u.theme.widget_h);
 	if (u.button(i18n::tr("settings.save"), 0, true))
@@ -164,7 +176,7 @@ fn void App.draw_settings(&self)
 		self.r.rounded_rect(sw.shrink(4), 8, u.theme.border, 1);
 		gfx::Rect name = u.next_rect(130, u.theme.widget_h);
 		u.text_in(&self.fonts.regular, key, name, 16, u.theme.text);
-		if (u.text_input(string::tformat("##color%d", i), &st.color_text[i]))
+		if (u.text_input(string::tformat("##color%d", i), &st.color_text[i], key))
 		{
 			if (try c = gfx::parse_hex(st.color_text[i].str_view()))
 			{

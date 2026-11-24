@@ -28,6 +28,8 @@ struct ScrollState
 	float drag_y;    // unclamped thumb top (relative to the area) while dragging
 	float last_my;   // mouse y last frame
 	float press_y;
+	bool has_items;  // the content had focusable widgets last frame; if not, the area itself is a nav stop
+	sz items_mark;
 }
 
 fn float ScrollState.max_offset(&self) => math::max(0.0f, self.content_h - self.view_h);
@@ -54,9 +56,11 @@ fn ScrollState* Ui.scroll_state(&self, ulong id)
 }
 
 <* Scrolls the area so that content rows top..bottom (0 = top of the content) are visible. Call before begin_scroll. *>
-fn void Ui.scroll_reveal(&self, String label, float top, float bottom)
+fn void Ui.scroll_reveal(&self, String label, float top, float bottom) => self.scroll_reveal_id(self.id(label), top, bottom);
+
+fn void Ui.scroll_reveal_id(&self, ulong id, float top, float bottom)
 {
-	ScrollState* st = self.scroll_state(self.id(label));
+	ScrollState* st = self.scroll_state(id);
 	if (st.view_h <= 0) return;
 	if (top < st.target) st.target = top;
 	if (bottom > st.target + st.view_h) st.target = bottom - st.view_h;
@@ -77,6 +81,14 @@ fn void Ui.begin_scroll(&self, String label, gfx::Rect r)
 	ScrollState* st = self.scroll_state(id);
 	st.view_h = r.h;
 	float max_off = st.max_offset();
+	if (!st.has_items)
+	{
+		// Nothing focusable inside (e.g. a log): up/down scroll the area itself (D98).
+		self.nav_item(id, r);
+		if (self.nav_take(id, UP)) st.target = math::max(0.0f, st.target - WHEEL_STEP);
+		if (self.nav_take(id, DOWN)) st.target = math::min(max_off, st.target + WHEEL_STEP);
+	}
+	st.items_mark = self.nav_items.len();
 	if (self.mouse_over(r) && self.in.scroll != 0)
 	{
 		st.target = math::clamp(st.target - self.in.scroll * WHEEL_STEP, 0.0f, max_off);
@@ -150,6 +162,8 @@ fn void Ui.end_scroll(&self, gfx::Rect r)
 	Layout l = self.pop_layout();
 	self.r.pop_clip();
 	ScrollState* st = self.scroll_state(l.scroll_id);
+	if (!self.nav_suspended) st.has_items = self.nav_items.len() > st.items_mark;
+	if (!st.has_items) self.nav_ring(l.scroll_id, r, 12);
 	st.content_h = math::max(l.content_bottom, l.y) - l.area.y;
 	st.view_h = r.h;
 	float max_off = st.max_offset();

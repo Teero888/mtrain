@@ -49,6 +49,7 @@ fn void keys_match_modifiers_exactly() @test
 	Bindings b;
 	b.init();
 	defer b.free();
+	b.context = PLAY;
 	b.handle_key(glfw::KEY_LEFT, (int)glfw::PRESS, 0);
 	b.handle_key(glfw::KEY_LEFT, (int)glfw::PRESS, glfw::MOD_SHIFT);
 	b.handle_key(glfw::KEY_LEFT, (int)glfw::PRESS, glfw::MOD_SHIFT | 0x10); // caps lock bit ignored
@@ -61,11 +62,40 @@ fn void keys_match_modifiers_exactly() @test
 	assert(b.fired.len() == 1 && b.fired[0] == TEMPO_UP, "only tempo/bar actions repeat");
 }
 
+fn void menu_and_play_contexts() @test
+{
+	Bindings b;
+	b.init();
+	defer b.free();
+	assert(b.context == MENU, "no play modes yet: menus");
+	// D98: arrows, vim h/j/k/l and Emacs Ctrl+B/N/P/F navigate; Tab/Shift+Tab; Enter/Space confirm; Ctrl+S/R search.
+	int[*] keys = { glfw::KEY_DOWN, glfw::KEY_J, glfw::KEY_N, glfw::KEY_H, glfw::KEY_F, glfw::KEY_TAB, glfw::KEY_TAB,
+	                glfw::KEY_SPACE, glfw::KEY_R, glfw::KEY_L };
+	int[*] mods = { 0, 0, glfw::MOD_CONTROL, 0, glfw::MOD_CONTROL, 0, glfw::MOD_SHIFT, 0, glfw::MOD_CONTROL, 0 };
+	Action[*] want = { NAV_DOWN, NAV_DOWN, NAV_DOWN, NAV_LEFT, NAV_RIGHT, NAV_NEXT, NAV_PREV, NAV_CONFIRM, SEARCH_BACKWARD, NAV_RIGHT };
+	foreach (i, k : keys) b.handle_key(k, (int)glfw::PRESS, mods[i]);
+	assert(b.fired.len() == want.len, "D100: play-mode actions (H hands, L loop, Space play) stay quiet in menus");
+	foreach (i, a : want) assert(b.fired[i] == a, "%d: %s", i, b.fired[i].name);
+	b.fired.clear();
+	b.handle_key(glfw::KEY_J, (int)glfw::REPEAT, 0);
+	assert(b.fired.len() == 1, "navigation repeats while held");
+	b.fired.clear();
+	b.context = PLAY;
+	b.handle_key(glfw::KEY_H, (int)glfw::PRESS, 0);
+	b.handle_key(glfw::KEY_ESCAPE, (int)glfw::PRESS, 0);
+	assert(b.fired.len() == 2 && b.fired[0] == CYCLE_HANDS && b.fired[1] == PAUSE_BACK, "global actions work in both");
+	// H is both "navigate left" and "cycle hands", but they are never active together: not a conflict.
+	assert(b.conflicts(NAV_LEFT, &b.triggers[Action.NAV_LEFT.ordinal][1]) == 0);
+	b.set_from_string(TOGGLE_FULLSCREEN, "key:J");
+	assert(b.conflicts(NAV_DOWN, &b.triggers[Action.NAV_DOWN.ordinal][1]) == 1, "global vs menu is a conflict");
+}
+
 fn void midi_notes_cc_and_program() @test
 {
 	Bindings b;
 	b.init();
 	defer b.free();
+	b.context = PLAY;
 	String dev = "Launchkey MK4 49:Launchkey MK4 49 MIDI In";
 	b.set_from_string(RESTART, "midi:*:ch10:note:36");
 	b.set_from_string(PLAY_PAUSE, "midi:\"Launchkey MK4 49:Launchkey MK4 49 DAW In\":ch16:cc:115");

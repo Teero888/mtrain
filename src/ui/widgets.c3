@@ -64,7 +64,7 @@ fn bool Ui.button(&self, String label, float w = 0, bool primary = false, bool d
 	float size = self.theme.text_size;
 	if (w <= 0 && self.layout().horizontal) w = self.button_width(label);
 	gfx::Rect r = self.next_rect(w, self.theme.widget_h);
-	bool clicked = !disabled && self.clickable(id, r);
+	bool clicked = !disabled && self.clickable(id, r, text);
 	bool over = !disabled && self.mouse_over(r);
 	float hover = self.animate(id, over ? 1 : 0);
 	bool held = self.active == id && over;
@@ -78,6 +78,7 @@ fn bool Ui.button(&self, String label, float w = 0, bool primary = false, bool d
 	if (hover > 0.01f) self.r.rounded_rect(br.shrink(-3 * hover), r.h * 0.5f + 3, self.theme.accent.with_alpha(0.25f * hover));
 	self.r.rounded_rect(br, r.h * 0.5f, bg);
 	self.text_in(self.font_semibold, text, br, size, disabled ? self.theme.text_dim : self.theme.text, 0.5f);
+	if (!disabled) self.nav_ring(id, br, r.h * 0.5f);
 	return clicked;
 }
 
@@ -86,7 +87,7 @@ fn bool Ui.toggle(&self, String label, bool* value, float w = 0)
 {
 	ulong id = self.id(label);
 	gfx::Rect r = self.next_rect(w, self.theme.widget_h);
-	bool clicked = self.clickable(id, r);
+	bool clicked = self.clickable(id, r, display_text(label));
 	if (clicked) *value = !*value;
 	float on = self.animate(id, *value ? 1 : 0);
 	bool over = self.mouse_over(r);
@@ -98,11 +99,15 @@ fn bool Ui.toggle(&self, String label, bool* value, float w = 0)
 	self.r.rounded_rect(track, sh / 2, self.theme.panel_hover.mix(self.theme.accent, on));
 	float knob_x = track.x + sh / 2 + (sw - sh) * on;
 	self.r.circle(knob_x, track.y + sh / 2, sh / 2 - 4, self.theme.text);
+	self.nav_ring(id, r, self.theme.radius);
 	return clicked;
 }
 
-<* Horizontal slider; Shift drags 10x slower (D95). fmt formats the value shown on the right (e.g. "%.0f%%"). Returns true while changed. *>
-fn bool Ui.slider(&self, String label, float* value, float min, float max, String fmt = "%.2f")
+<*
+ Horizontal slider; Shift drags 10x slower (D95); with the keyboard focus, left/right change it by step
+ (0 = 1 % of the range). fmt formats the value shown on the right (e.g. "%.0f%%"). Returns true while changed.
+*>
+fn bool Ui.slider(&self, String label, float* value, float min, float max, String fmt = "%.2f", float step = 0)
 {
 	ulong id = self.id(label);
 	gfx::Rect r = self.next_rect(0, self.theme.widget_h);
@@ -112,6 +117,23 @@ fn bool Ui.slider(&self, String label, float* value, float min, float max, Strin
 	gfx::Rect hit = { track.x - 10, r.y, track.w + 20, r.h };
 	bool over = self.mouse_over(hit);
 	bool changed = false;
+	self.nav_item(id, r, display_text(label));
+	if (step <= 0) step = (max - min) / 100;
+	float lo = math::min(min, max);
+	float hi = math::max(min, max);
+	int key_dir = self.nav_take(id, LEFT) ? -1 : (self.nav_take(id, RIGHT) ? 1 : 0);
+	if (key_dir != 0)
+	{
+		// The next value on the step grid in that direction, so presses land on round values.
+		float k = (*value - min) / step;
+		float g = key_dir > 0 ? math::floor(k + 1e-3f) + 1 : math::ceil(k - 1e-3f) - 1;
+		float v = math::clamp(min + g * step, lo, hi);
+		if (v != *value)
+		{
+			*value = v;
+			changed = true;
+		}
+	}
 	if (over && self.in.pressed && track.w > 0)
 	{
 		self.active = id;
@@ -126,7 +148,7 @@ fn bool Ui.slider(&self, String label, float* value, float min, float max, Strin
 		float dx = self.in.mx - self.drag_last_x;
 		self.drag_last_x = self.in.mx;
 		self.drag_value += dx / track.w * (max - min) * (self.fine_drag() ? FINE_DRAG : 1);
-		float v = math::clamp(self.drag_value, math::min(min, max), math::max(min, max));
+		float v = math::clamp(self.drag_value, lo, hi);
 		if (v != *value)
 		{
 			*value = v;
@@ -144,6 +166,7 @@ fn bool Ui.slider(&self, String label, float* value, float min, float max, Strin
 		self.text_in(self.font, string::tformat(fmt, *value), { r.right() - value_w, r.y, value_w, r.h },
 		             self.theme.text_size, self.theme.text_dim, 1);
 	};
+	self.nav_ring(id, r, self.theme.radius);
 	return changed;
 }
 
@@ -152,12 +175,13 @@ fn bool Ui.selectable(&self, String label, bool selected, float h = 0)
 {
 	ulong id = self.id(label);
 	gfx::Rect r = self.next_rect(0, h > 0 ? h : self.theme.widget_h);
-	bool clicked = self.clickable(id, r);
+	bool clicked = self.clickable(id, r, display_text(label));
 	float hover = self.animate(id, self.mouse_over(r) ? 1 : 0);
 	Color bg = self.theme.panel.mix(self.theme.panel_hover, hover);
 	if (selected) bg = self.theme.accent.with_alpha(0.35f).mix(self.theme.accent.with_alpha(0.5f), hover);
 	self.r.rounded_rect(r, self.theme.radius, bg);
 	if (selected) self.r.rounded_rect({ r.x, r.y + 6, 4, r.h - 12 }, 2, self.theme.accent);
 	self.text_in(self.font, display_text(label), { r.x + 16, r.y, r.w - 16, r.h }, self.theme.text_size, self.theme.text);
+	self.nav_ring(id, r, self.theme.radius);
 	return clicked;
 }

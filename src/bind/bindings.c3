@@ -204,6 +204,7 @@ struct Bindings
 	List{Trigger}[Action::len] triggers;
 	HashMap{ulong, char} cc_state; // last value per (device, channel, controller), for press detection
 	List{Action} fired;            // actions fired since the last clear
+	Context context;               // D100: MENU or PLAY; GLOBAL actions always fire
 }
 
 fn void Bindings.init(&self)
@@ -211,6 +212,7 @@ fn void Bindings.init(&self)
 	foreach (&l : self.triggers) l.init(mem);
 	self.cc_state.init(mem);
 	self.fired.init(mem);
+	self.context = MENU;
 	self.set_defaults();
 }
 
@@ -274,13 +276,13 @@ fn void Bindings.remove(&self, Action a, sz index)
 	l.remove_at(index);
 }
 
-<* Other actions that share this trigger (for conflict highlighting). *>
+<* Other actions that share this trigger and can be active at the same time (for conflict highlighting). *>
 fn int Bindings.conflicts(&self, Action a, Trigger* t)
 {
 	int n = 0;
 	foreach (b : Action::values)
 	{
-		if (b == a) continue;
+		if (b == a || !a.context.overlaps(b.context)) continue;
 		foreach (&o : self.triggers[b.ordinal])
 		{
 			if (o.same(t)) n++;
@@ -334,7 +336,20 @@ fn void? Bindings.save(&self, String config_dir)
 // Matching
 
 <* Actions whose key repeats while held. *>
-fn bool repeats(Action a) => a == TEMPO_UP || a == TEMPO_DOWN || a == PREV_BAR || a == NEXT_BAR;
+fn bool repeats(Action a)
+{
+	switch (a)
+	{
+		case TEMPO_UP: case TEMPO_DOWN: case PREV_BAR: case NEXT_BAR:
+		case NAV_UP: case NAV_DOWN: case NAV_LEFT: case NAV_RIGHT: case NAV_NEXT: case NAV_PREV:
+		case SEARCH_FORWARD: case SEARCH_BACKWARD:
+			return true;
+		default:
+			return false;
+	}
+}
+
+fn bool Bindings.active(&self, Action a) => a.context == GLOBAL || a.context == self.context;
 
 <* Feeds a GLFW key event; fired actions are appended to `fired`. Returns true if it matched a binding. *>
 fn bool Bindings.handle_key(&self, int key, int action, int mods)
@@ -344,6 +359,7 @@ fn bool Bindings.handle_key(&self, int key, int action, int mods)
 	bool matched = false;
 	foreach (a : Action::values)
 	{
+		if (!self.active(a)) continue;
 		foreach (&t : self.triggers[a.ordinal])
 		{
 			if (t.kind != KEY || t.key != key || t.mods != mods) continue;
@@ -375,6 +391,7 @@ fn bool Bindings.handle_midi(&self, MidiEvent* ev, String device)
 	}
 	foreach (a : Action::values)
 	{
+		if (!self.active(a)) continue;
 		foreach (&t : self.triggers[a.ordinal])
 		{
 			if (t.kind == KEY || !device_matches(t, device) || !channel_matches(t, ev.channel)) continue;

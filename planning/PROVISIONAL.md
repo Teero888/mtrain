@@ -240,3 +240,42 @@ Format: **choice**, then alternatives considered and why this was picked.
   - Icons are drawn from shapes (folder, eighth note): Nunito has no symbols and Bravura's note stem is thinner
     than a pixel at 22 px.
   - `--browse <dir>` opens it at startup (screenshots); `scripts/selftest.sh` renders it.
+
+## Fine dragging, keyboard navigation, search (2026-11-24, implementing D95–D105)
+
+- **PV65 Fine dragging (D95/D96):** slider and scrollbar drags are relative (mouse movement × 1 or × 0.1), with an
+  unclamped value underneath, so after dragging past an end and back the knob is under the mouse again (unless
+  part of the drag used Shift). Shift is tracked from key events (on X11 a Shift press does not report Shift in
+  its own event).
+- **PV66 Navigation details (D98–D103):**
+  - A widget counts as lying in a direction only if it is past that edge (4 units of overlap allowed); the
+    nearest wins (distance + 3 × sideways gap, ties prefer aligned edges). Directions stop at the edge;
+    Tab/Shift+Tab wrap around.
+  - With nothing focused, the first key press focuses the first widget (Shift+Tab: the last). A new screen
+    reached by keyboard focuses its first widget. Esc back to the hub focuses the button of the screen you
+    left; closing the file browser gives the focus back to where it was. Clicking a widget moves the keyboard
+    focus there (ring hidden until the next key).
+  - Bindings have contexts: GLOBAL (back, F11, F12), MENU (navigation, search), PLAY (D58/D70 keys). Only GLOBAL
+    and the current context fire; a shared key is only a conflict between overlapping contexts. The context is
+    always MENU until play modes exist. Navigation and search keys repeat when held. Bound MIDI notes stay
+    silent in every context.
+  - Slider keyboard steps: 1 % of the range by default; UI scale 0.05, FPS cap 10, volumes 0.05, offsets 1 ms,
+    BPM and beats 1; presses land on the step grid. Keyboard steps have no Shift variant (Shift+arrows are not
+    navigation keys).
+  - Scroll areas without focusable content (e.g. the MIDI event log) are one stop; up/down scroll them by 80.
+  - While editing a text field, Tab/Shift+Tab, ↑/↓ and Ctrl+N/Ctrl+P stop editing and move (fixed keys, not the
+    bindings); Ctrl+F/Ctrl+B move the caret; Ctrl+A stays select-all (D92) rather than Emacs' line start.
+  - Labels may use `###id` (Dear ImGui style) so a widget keeps its focus when its text changes (Import n files,
+    the bindings "+" / "..." button).
+  - File browser: bindings stay off while it is open (letters filter, D102), so it uses fixed keys: ↑/↓ and
+    Ctrl+P/Ctrl+N move (the file list is one stop whose cursor they move), Shift+↑/↓ and Page Up/Down on the list
+    as before, Tab/Shift+Tab, Enter, Ctrl+S/Ctrl+R; ←/→ and Ctrl+B/Ctrl+F edit the filter text. MIDI-bound
+    navigation also works there.
+  - The binding editor's capture takes any key including Esc (PV52), so a keyboard-only user cancels a capture
+    by capturing a key and removing it.
+- **PV67 Search details (D104/D105):** case-insensitive substring match on the widget's label (buttons, switches,
+  sliders, list rows; text fields by label or placeholder, colour fields by key name, binding chips by their
+  trigger text); in the file browser on the file names of the current (filtered) list. A box at the bottom centre
+  shows "I-search: text" ("Failing I-search" in red when nothing matches; the focus then stays). Enter ends it
+  and activates the match, Esc ends it and keeps the focus there, a mouse click ends it, any other non-text key
+  ends it and then does its usual job. Ctrl+S on an empty search repeats the last search (as in Emacs).

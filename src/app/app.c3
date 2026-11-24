@@ -148,6 +148,9 @@ fn void? App.init(&self)
 	self.fonts.load()!;
 	self.ui.init(&self.r, &self.fonts.regular, &self.fonts.semibold, &self.fonts.bold);
 	self.ui.clipboard_window = self.win.handle;
+	self.ui.search_label = i18n::tr("ui.search");
+	self.ui.search_failed_label = i18n::tr("ui.search_failed");
+	self.bindings.context = MENU; // D100: no play modes yet, so menus are always active
 	debug::init(self.win.handle);
 	self.midi = mem::new(Midi);
 	if (catch err = self.midi.init("mtrain", &midi_source_filter, &self.settings, self.settings.auto_connect))
@@ -291,12 +294,18 @@ fn void App.main_loop(&self)
 <* Keyboard -> bindings (D16). While a text field has focus, keys type instead of triggering actions. *>
 fn void App.handle_global_keys(&self)
 {
-	foreach (ev : self.win.events)
+	foreach (&ev : self.win.events)
 	{
+		// D104: while searching, typing goes to the search; it is hidden from bindings and widgets.
+		if (self.ui.search_active && !debug::wants_keyboard() && self.ui.search_feed(ev))
+		{
+			ev.consumed = true;
+			continue;
+		}
 		if (ev.kind != KEY) continue;
 		if (self.bindings_screen.capturing >= 0)
 		{
-			self.capture_key(&ev);
+			self.capture_key(ev);
 			continue;
 		}
 		// Keys type into a focused text field instead; the file browser handles its own keys (D91).
@@ -325,8 +334,20 @@ fn void App.run_actions(&self)
 				}
 				else if (self.screen != HUB && self.ui.focus == 0)
 				{
+					// Back on the hub, the keyboard focus is on the screen we came from.
+					self.ui.nav_focus = self.ui.id(self.screen.label());
 					self.screen = HUB;
 				}
+			// D98/D99: menu navigation (the bindings only fire these in the MENU context, D100).
+			case NAV_UP: self.ui.nav(UP);
+			case NAV_DOWN: self.ui.nav(DOWN);
+			case NAV_LEFT: self.ui.nav(LEFT);
+			case NAV_RIGHT: self.ui.nav(RIGHT);
+			case NAV_NEXT: self.ui.nav(NEXT);
+			case NAV_PREV: self.ui.nav(PREV);
+			case NAV_CONFIRM: self.ui.nav_confirm();
+			case SEARCH_FORWARD: self.ui.search_again(true);
+			case SEARCH_BACKWARD: self.ui.search_again(false);
 			default:
 				break; // play-mode actions arrive with the play modes (milestone 2)
 		}

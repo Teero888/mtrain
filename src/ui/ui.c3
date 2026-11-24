@@ -120,6 +120,28 @@ struct Ui
 	GlfwWindow* clipboard_window;
 	DString local_clipboard;
 	DString local_primary;
+	// Keyboard/MIDI navigation (D98-D103), see nav.c3.
+	ulong nav_focus;         // widget with the keyboard focus
+	ulong nav_focus_at_begin; // nav_focus when the frame began (focus set during a frame is not overridden)
+	bool nav_visible;        // focus ring shown (after key/MIDI use, hidden on mouse use)
+	bool nav_suspended;      // drawing under a modal: widgets don't register
+	NavDir nav_req;          // this frame's direction request
+	bool nav_req_taken;
+	bool nav_activate;       // confirm this frame
+	bool nav_activate_taken;
+	List{NavItem} nav_items; // this frame's focusable widgets in drawing order
+	DString nav_text;        // their labels
+	// Incremental search (D104/D105)
+	bool search_active;
+	DString search_text;
+	DString search_last;     // repeated by Ctrl+S on an empty search
+	int search_dir;          // 1 = forward (Ctrl+S), -1 = backward (Ctrl+R)
+	int search_step;         // this frame: +1/-1 = go to the next/previous match
+	bool search_changed;     // this frame: the text changed
+	bool search_claimed;     // this frame: a widget searched its own entries
+	bool search_failed;
+	String search_label;        // "I-search" (from the string table)
+	String search_failed_label; // "Failing I-search"
 	// D57 UI sounds: called with a ui::Sound when a widget is clicked (null = silent).
 	SoundFn sound_fn;
 	void* sound_user;
@@ -152,6 +174,12 @@ fn void Ui.init(&self, Renderer* r, Font* regular, Font* semibold, Font* bold)
 	self.histories.init(mem);
 	self.local_clipboard.init(mem);
 	self.local_primary.init(mem);
+	self.nav_items.init(mem);
+	self.nav_text.init(mem);
+	self.search_text.init(mem);
+	self.search_last.init(mem);
+	self.search_label = "I-search";
+	self.search_failed_label = "Failing I-search";
 }
 
 fn void Ui.destroy(&self)
@@ -164,6 +192,10 @@ fn void Ui.destroy(&self)
 	self.histories.free();
 	self.local_clipboard.free();
 	self.local_primary.free();
+	self.nav_items.free();
+	self.nav_text.free();
+	self.search_text.free();
+	self.search_last.free();
 }
 
 <* Text from the clipboard (primary = false) or the X11 primary selection (primary = true). Valid until the next call. *>
@@ -199,6 +231,7 @@ fn void Ui.feed_events(&self, InputEvent[] events, float scale, float mouse_x_px
 	in.my = mouse_y_px / scale;
 	foreach (ev : events)
 	{
+		if (ev.consumed) continue;
 		switch (ev.kind)
 		{
 			case MOUSE_BUTTON:
@@ -304,6 +337,7 @@ fn bool Ui.key_pressed(&self, int key, int mods = 0)
 fn UiInput Ui.suspend_input(&self)
 {
 	UiInput saved = self.in;
+	self.nav_suspended = true;
 	self.in.pressed = false;
 	self.in.released = false;
 	self.in.middle_pressed = false;
@@ -315,7 +349,11 @@ fn UiInput Ui.suspend_input(&self)
 	return saved;
 }
 
-fn void Ui.resume_input(&self, UiInput saved) => self.in = saved;
+fn void Ui.resume_input(&self, UiInput saved)
+{
+	self.in = saved;
+	self.nav_suspended = false;
+}
 
 fn void Ui.begin_frame(&self, double time, float dt)
 {
@@ -336,24 +374,42 @@ fn void Ui.begin_frame(&self, double time, float dt)
 		self.in.mx = -1e9;
 		self.in.my = -1e9;
 	}
-	// Clicking empty space drops text focus.
-	if (self.in.pressed) self.focus_candidate = 0;
+	// Clicking empty space drops text focus; the mouse hides the keyboard focus ring (D103) and ends a search.
+	if (self.in.pressed)
+	{
+		self.focus_candidate = 0;
+		self.nav_visible = false;
+		self.search_end();
+	}
+	self.nav_items.clear();
+	self.nav_text.clear();
+	self.nav_focus_at_begin = self.nav_focus;
+	self.search_claimed = false;
+	self.nav_suspended = false;
 }
 
 fn void Ui.end_frame(&self)
 {
+	self.search_end_frame();
+	self.nav_end_frame();
+	self.draw_search_box();
+	self.search_changed = false;
+	self.search_step = 0;
 	if (self.in.pressed && self.focus_candidate == 0) self.focus = 0;
 	if (!self.in.down) self.active = 0;
 	if (self.focus != self.edit.id) self.edit = {}; // the focused field went away or lost focus
 }
 
 // ---------------------------------------------------------------------------------------------
-// Ids: hash of the label (everything, including a "##suffix") mixed with the enclosing id.
+// Ids: hash of the label (everything, including a "##suffix") mixed with the enclosing id. With "###suffix"
+// only the suffix counts, so the visible text can change without losing hover/focus state (like Dear ImGui).
 
 fn ulong Ui.id(&self, String label)
 {
 	ulong seed = self.ids.len() > 0 ? self.ids[^1] : 0xcbf29ce484222325;
-	ulong h = fnv64a::hash(label);
+	String key = label;
+	if (try idx = label.index_of("###")) key = label[idx..];
+	ulong h = fnv64a::hash(key);
 	return h ^ (seed * 0x100000001b3);
 }
 
@@ -447,9 +503,18 @@ fn bool Ui.mouse_over(&self, gfx::Rect r)
 	return r.contains(self.in.mx, self.in.my) && self.r.current_clip().contains(self.in.mx, self.in.my);
 }
 
-<* Button-like behaviour: returns true on release over the widget after a press on it. *>
-fn bool Ui.clickable(&self, ulong id, gfx::Rect r)
+<*
+ Button-like behaviour: returns true on release over the widget after a press on it, or when it has the keyboard
+ focus and confirm is pressed (D98). It is a navigation stop; label is what the search (D105) matches.
+*>
+fn bool Ui.clickable(&self, ulong id, gfx::Rect r, String label = "")
 {
+	self.nav_item(id, r, label);
+	if (self.nav_activated(id))
+	{
+		self.play(CLICK);
+		return true;
+	}
 	bool over = self.mouse_over(r);
 	if (over && self.in.pressed) self.active = id;
 	if (self.active == id && self.in.released)

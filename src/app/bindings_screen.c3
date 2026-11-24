@@ -83,7 +83,8 @@ fn void App.draw_bindings(&self)
 			if (over) bg = bg.mix(u.theme.bad, 0.4f);
 			self.r.rounded_rect(chip.shrink(2), 16, bg);
 			u.text_in(&self.fonts.regular, text, chip, 15, u.theme.text, 0.5f);
-			if (u.clickable(id, chip))
+			u.nav_ring(id, chip.shrink(2), 16);
+			if (u.clickable(id, chip, text))
 			{
 				self.bindings.remove(a, i);
 				self.update_blocked_notes();
@@ -91,7 +92,8 @@ fn void App.draw_bindings(&self)
 			}
 		}
 		bool capturing_this = st.capturing == a.ordinal;
-		if (u.button(capturing_this ? string::tformat("...##cap%d", a.ordinal) : string::tformat("+##add%d", a.ordinal), 44, capturing_this))
+		// "###": the same id for "+" and "...", so the keyboard focus stays on the button while capturing.
+		if (u.button(capturing_this ? string::tformat("...###add%d", a.ordinal) : string::tformat("+###add%d", a.ordinal), 44, capturing_this))
 		{
 			st.capturing = capturing_this ? -1 : a.ordinal;
 		}

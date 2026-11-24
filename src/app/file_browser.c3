@@ -14,6 +14,7 @@ const String BROWSER_FILTER = "##browser-filter";
 const String BROWSER_PATH = "##browser-path";
 const String BROWSER_LIST = "##browser-list";
 const String BROWSER_PLACES = "##browser-places";
+const String BROWSER_LIST_NAV = "##browser-list-nav"; // the file list as one keyboard navigation stop
 const int RECENT_FOLDERS = 6;
 
 // ---------------------------------------------------------------------------------------------
@@ -203,6 +204,7 @@ struct FileBrowser
 	bool message_bad;
 	BrowserCmd cmd;         // deferred until the frame's drawing is done (it may replace the entries)
 	String cmd_arg;         // owned
+	ulong return_focus;     // keyboard focus to restore when the browser closes
 }
 
 fn void FileBrowser.init(&self)
@@ -378,30 +380,6 @@ fn void FileBrowser.set_hidden(&self, bool show)
 	};
 }
 
-fn bool contains_nocase(String hay, String needle) @private
-{
-	if (needle.len == 0) return true;
-	if (needle.len > hay.len) return false;
-	for (sz i = 0; i + needle.len <= hay.len; i++)
-	{
-		bool match = true;
-		for (sz j = 0; j < needle.len; j++)
-		{
-			char a = hay[i + j];
-			char b = needle[j];
-			if (a >= 'A' && a <= 'Z') a += 32;
-			if (b >= 'A' && b <= 'Z') b += 32;
-			if (a != b)
-			{
-				match = false;
-				break;
-			}
-		}
-		if (match) return true;
-	}
-	return false;
-}
-
 <* Recomputes the visible rows from the filter; the selection is cleared and the cursor goes to the first match. *>
 fn void FileBrowser.apply_filter(&self)
 {
@@ -411,7 +389,7 @@ fn void FileBrowser.apply_filter(&self)
 	foreach (i, e : self.entries)
 	{
 		self.selected.push(false);
-		if (contains_nocase(e.name, f)) self.visible.push((int)i);
+		if (ui::contains_nocase(e.name, f)) self.visible.push((int)i);
 	}
 	self.cursor = self.visible.len() > 0 ? 0 : -1;
 	self.anchor = self.cursor;
@@ -610,14 +588,18 @@ fn void App.open_file_browser(&self)
 		if (start.len == 0) start = env::tget_var("HOME") ?? "/";
 		self.browser.open(start, self.settings.show_hidden, self.recent_import_folders(tmem).array_view());
 	};
+	self.browser.return_focus = self.ui.nav_focus;
 	self.ui.focus = self.ui.id(BROWSER_FILTER);
+	self.ui.nav_focus = self.ui.id(BROWSER_LIST_NAV);
 }
 
 fn void App.close_file_browser(&self)
 {
 	self.sync_browser_settings();
 	self.browser.close();
+	self.ui.search_end();
 	self.ui.focus = 0;
+	self.ui.nav_focus = self.browser.return_focus;
 }
 
 fn void App.sync_browser_settings(&self)
@@ -755,25 +737,65 @@ fn void App.draw_file_browser(&self)
 	ulong path_id = u.id(BROWSER_PATH);
 	if (u.focus == 0) u.focus = filter_id; // D91: typing always filters unless the path field is being edited
 
-	// D91 keys. Enter and typing are handled by the filter/path fields themselves.
+	// D91/D102 keys. Letters always go to the filter (bindings are off while the browser is open), so the
+	// browser maps its own fixed keys to navigation: arrows and Ctrl+N/P, Tab, Enter; Ctrl+S/R search files.
 	if (u.key_pressed(glfw::KEY_ESCAPE))
 	{
 		self.close_file_browser();
 		return;
 	}
+	ulong list_id = u.id(BROWSER_LIST_NAV);
 	if (u.key_pressed(glfw::KEY_H, glfw::MOD_CONTROL)) b.set_hidden(!b.show_hidden);
 	if (u.key_pressed(glfw::KEY_L, glfw::MOD_CONTROL)) u.focus_text(BROWSER_PATH, true);
-	foreach (k : u.in.keys[:u.in.key_count])
+	if (u.focus != path_id && u.pending_focus != path_id)
 	{
-		if (k.mods != 0 && k.mods != glfw::MOD_SHIFT) continue;
-		bool shift = k.mods == glfw::MOD_SHIFT;
-		switch (k.key)
+		bool on_list = u.nav_focus == list_id;
+		foreach (k : u.in.keys[:u.in.key_count])
 		{
-			case glfw::KEY_UP: b.move_cursor(-1, shift);
-			case glfw::KEY_DOWN: b.move_cursor(1, shift);
-			case glfw::KEY_PAGE_UP: b.move_cursor(-math::max(1, b.page_rows - 1), shift);
-			case glfw::KEY_PAGE_DOWN: b.move_cursor(math::max(1, b.page_rows - 1), shift);
-			default: break;
+			bool shift = k.mods == glfw::MOD_SHIFT;
+			bool ctrl = k.mods == glfw::MOD_CONTROL;
+			switch (k.key)
+			{
+				case glfw::KEY_UP:
+					if (shift && on_list) { b.move_cursor(-1, true); } else if (k.mods == 0 || shift) { u.nav(UP); }
+				case glfw::KEY_DOWN:
+					if (shift && on_list) { b.move_cursor(1, true); } else if (k.mods == 0 || shift) { u.nav(DOWN); }
+				case glfw::KEY_P: if (ctrl) u.nav(UP);
+				case glfw::KEY_N: if (ctrl) u.nav(DOWN);
+				case glfw::KEY_PAGE_UP: if (on_list && (k.mods == 0 || shift)) b.move_cursor(-math::max(1, b.page_rows - 1), shift);
+				case glfw::KEY_PAGE_DOWN: if (on_list && (k.mods == 0 || shift)) b.move_cursor(math::max(1, b.page_rows - 1), shift);
+				case glfw::KEY_TAB: if (k.mods == 0) { u.nav(NEXT); } else if (shift) { u.nav(PREV); }
+				case glfw::KEY_ENTER:
+				case glfw::KEY_KP_ENTER: if (k.mods == 0) u.nav_confirm();
+				case glfw::KEY_S:
+				case glfw::KEY_R:
+					if (!ctrl) break;
+					u.search_again(k.key == glfw::KEY_S);
+					u.nav_focus = list_id;
+				default: break;
+			}
+		}
+	}
+	// D104 isearch over the files: nothing is hidden, the cursor jumps to the next/previous name containing the text.
+	if (u.search_active)
+	{
+		u.claim_search();
+		u.nav_focus = list_id;
+		if (u.search_changed || u.search_step != 0)
+		{
+			int n = (int)b.visible.len();
+			int found = -1;
+			for (int k = 0; k < n && found < 0; k++)
+			{
+				int vi = u.search_candidate(n, b.cursor, k);
+				if (ui::contains_nocase(b.entries[b.visible[vi]].name, u.search_text.str_view())) found = vi;
+			}
+			u.search_failed = found < 0;
+			if (found >= 0)
+			{
+				b.select_only(found);
+				b.reveal_cursor = true;
+			}
 		}
 	}
 	// Backspace in the empty filter goes up a folder (checked before the field consumes the key).
@@ -822,7 +844,7 @@ fn void App.draw_file_browser(&self)
 	int n_targets = b.target_count();
 	int n_folder = b.file_count();
 	String import_label = n_targets > 1 ? string::tformat(i18n::tr("browser.import_n"), n_targets) : i18n::tr("browser.import");
-	import_label = string::tformat("%s##browser-import", import_label);
+	import_label = string::tformat("%s###browser-import", import_label); // the id survives the count changing
 	String folder_label = string::tformat("%s##browser-import-folder", i18n::tr("browser.import_folder"));
 	String cancel_label = string::tformat("%s##browser-cancel", i18n::tr("browser.cancel"));
 	float buttons_w = u.button_width(folder_label) + u.button_width(cancel_label) + u.button_width(import_label) + 3 * u.theme.spacing;
@@ -890,12 +912,18 @@ fn void App.browser_list(&self, gfx::Rect area, ulong filter_id)
 	FileBrowser* b = &self.browser;
 	Ui* u = &self.ui;
 	u.push_layout(area);
-	bool submitted;
-	if (u.text_input(BROWSER_FILTER, &b.filter, i18n::tr("browser.filter"), &submitted, keep_focus: true)) b.apply_filter();
-	if (submitted && b.cmd == NONE) b.command(ACTIVATE);
+	// Always being edited and skipped by navigation; Enter is the browser's confirm (D102).
+	if (u.text_input(BROWSER_FILTER, &b.filter, i18n::tr("browser.filter"), keep_focus: true, nav: false)) b.apply_filter();
 	gfx::Rect frame = u.next_rect(0, math::max(60.0f, area.bottom() - u.layout().y));
 	u.pop_layout();
 	self.r.rounded_rect(frame, 12, gfx::rgba(0, 0, 0, 60));
+	// The list is one navigation stop: up/down move the cursor, confirm opens or imports.
+	ulong list_id = u.id(BROWSER_LIST_NAV);
+	u.nav_item(list_id, frame);
+	if (u.nav_take(list_id, UP)) b.move_cursor(-1, false);
+	if (u.nav_take(list_id, DOWN)) b.move_cursor(1, false);
+	if (u.nav_activated(list_id) && b.cmd == NONE) b.command(ACTIVATE);
+	u.nav_ring(list_id, frame, 12);
 	gfx::Rect inner = frame.shrink(6);
 	float pitch = BROWSER_ROW_H + u.theme.spacing;
 	b.page_rows = math::max(1, (int)(inner.h / pitch));
@@ -992,7 +1020,7 @@ fn void App.browser_preview(&self, gfx::Rect area)
 	{
 		u.label(i18n::tr("browser.keys_title"), u.theme.text, 17);
 		foreach (key : (String[*]){ "browser.key_move", "browser.key_extend", "browser.key_enter", "browser.key_up",
-		                            "browser.key_hidden", "browser.key_path", "browser.key_close" })
+		                            "browser.key_search", "browser.key_tab", "browser.key_hidden", "browser.key_path", "browser.key_close" })
 		{
 			u.label(i18n::tr(key), u.theme.text_dim, 14);
 		}

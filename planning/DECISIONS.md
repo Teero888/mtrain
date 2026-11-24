@@ -146,6 +146,15 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D94 | Scroll feel | **Smooth + growing bar:** wheel scrolls and track jumps glide to the target (~100 ms, osu!lazer-like); the 4 px bar widens to ~10 px with a highlight when the mouse is near |
 | D95 | Fine dragging | Holding **Shift** while dragging moves the value **10× slower**; Shift can be pressed/released mid-drag without the value jumping; Shift+click on a track does not jump to the click |
 | D96 | Fine dragging scope | **Sliders and scrollbar thumbs** |
+| D97 | UI scale slider | **Apply on release:** while dragging only the number changes; the UI rescales when the mouse is released (keyboard steps apply at once) |
+| D98 | Keyboard navigation | **Arrows + Tab, plus h/j/k/l and Ctrl+F/B/N/P:** arrows, h/j/k/l and Ctrl+B/N/P/F move focus left/down/up/right to the nearest widget; Tab/Shift+Tab move in reading order; Enter/Space activate; Esc back. A focused slider takes left/right to change its value; lists take up/down. The whole UI must work without a mouse |
+| D99 | Navigation bindings | **Bindable actions** (resolves PV47): navigate up/down/left/right, next/previous, confirm (+ the existing back); keyboard defaults per D98, MIDI bindable (D16) |
+| D100 | Navigation vs play keys | Navigation keys apply **on menu screens and in panels/dialogs only**; while playing, D58's meanings apply; the pause menu is navigable |
+| D101 | Text fields and navigation | **Enter to edit:** moving onto a field only highlights it; Enter or a click starts editing; while editing letters type, and Esc, Enter, Tab or up/down stop editing |
+| D102 | File browser keys | **D91 stays** (letters always filter) **plus Ctrl+S / Ctrl+R search** (D104) |
+| D103 | Focus ring | **Shown after key/MIDI navigation, hidden on mouse use** (like focus-visible) |
+| D104 | Ctrl+S / Ctrl+R | **Emacs isearch:** Ctrl+S starts an incremental search that hides nothing; typed letters move to the next entry containing them; Ctrl+S / Ctrl+R next / previous match (wrapping); Enter activates the match; Esc ends the search |
+| D105 | Search scope | **Every list/screen** with focusable items (file browser, library, bindings, settings, ...), scrolling the match into view |
 
 ---
 
@@ -422,11 +431,27 @@ Owner: "the sliders should go slower if you hold shift".
   released mid-drag without the value jumping and that Shift+click on the track does not jump.
 - **D96 Scope:** Sliders only (rec) · **Sliders + scrollbar thumb**.
 
+### Round 25 (2026-11-24)
+Owner: "the UI scale slider does not work correctly since it is super hard to slide it when the UI scale
+constantly changes. The whole UI should also be keyboard friendly and work without mouse control".
+- **D97 UI scale:** **Apply on release (rec)** · Apply on release + keep/revert prompt · Preset steps · Apply button.
+- **D98 Navigation model:** Arrows + Tab (rec) · Arrows only (osu!-like) · Tab only. **Owner's own answer:**
+  "arrows + tab but also hjkl and c-fbnp". Follow-up: Ctrl+F/B/N/P as **Emacs directions (rec)** · Vim paging.
+- **D99 MIDI navigation (PV47):** **Bindable actions (rec)** · Fixed keyboard keys.
+- **D100 Key clash with D58:** **Menus and panels only (rec)** · Change the play keys.
+- **D101 Text fields:** **Enter to edit (rec)** · Edit on focus.
+- **D102 File browser:** Vim-like with / to filter · Letters keep filtering. **Owner's answer:** "number 2 but also
+  allow me to use C-s or C-r to search/reverse search".
+- **D103 Focus ring:** **After key/MIDI use (rec)** · Always.
+- **D104 Ctrl+S / Ctrl+R:** **Emacs isearch (rec)** · Next/previous match of the filter.
+- **D105 Search scope:** **Every list (rec)** · File browser only.
+
 ---
 
 ## 4. Pending proposals
 
-None. All proposals from the planning session (P01–P12) were decided in rounds 13–16 (D49–D62).
+None. All proposals from the planning session (P01–P12) were decided in rounds 13–16 (D49–D62). PV47 (menu
+navigation by keyboard/MIDI) was decided in round 25 (D98–D100).
 
 ### Not yet discussed (raise these before building the affected part)
 All items from the earlier list were decided in rounds 17–22. These remaining details are formulas and

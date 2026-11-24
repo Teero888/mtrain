@@ -63,3 +63,16 @@ dialog. Built the same day:
   track click, wheel), and an AddressSanitizer + LeakSanitizer run with the browser open (no errors, no leaks
   from mtrain code; a deliberate leak probe confirmed LSan was active). Zero compiler warnings.
 - Smaller choices made while building are logged as PV62–PV64 in `PROVISIONAL.md` for review.
+
+## Follow-up 2026-11-24 (2): fine dragging, keyboard-only UI, search (D95–D105)
+
+- **Shift = 10× slower** slider and scrollbar-thumb drags (relative drags, Shift can change mid-drag).
+- **UI scale** applies when the mouse is released (keyboard steps at once).
+- **Keyboard/MIDI navigation** (`src/ui/nav.c3`): bindable actions (arrows, h/j/k/l, Ctrl+B/N/P/F, Tab/Shift+Tab,
+  Enter/Space, Esc) with binding contexts (menu vs play), focus ring after key use, text fields "Enter to edit",
+  sliders on ←/→, scroll-into-view, file browser integration.
+- **Incremental search** (Ctrl+S/Ctrl+R) over the focusable widgets, and over file names in the browser.
+- Verified: 67 unit tests (8 new: navigation order/directions, confirm, sliders, text fields, scrolling, modal,
+  search, binding contexts), a keyboard-only Xvfb session (hub → library → browser → Ctrl+L path → Ctrl+S
+  search → import → back → settings → UI scale by keys → search "vsync" + Enter) and a mouse drag of the UI
+  scale slider (no rescale until release). Details for review: PV65–PV67.

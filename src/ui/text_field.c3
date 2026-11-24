@@ -249,8 +249,11 @@ fn void Ui.move_caret(&self, sz to, bool shift)
 	self.edit.blink_start = self.time;
 }
 
-<* Handles one key press for the focused field. Returns true if the text changed. *>
-fn bool Ui.text_key(&self, TextHistory* h, DString* text, UiKey k, bool keep_focus, bool* submitted)
+<*
+ Handles one key press for the focused field. Returns true if the text changed. With nav, Tab/Shift+Tab,
+ up/down and Ctrl+N/Ctrl+P stop editing and move the keyboard focus on (D101).
+*>
+fn bool Ui.text_key(&self, TextHistory* h, DString* text, UiKey k, bool keep_focus, bool* submitted, bool nav)
 {
 	TextEdit* e = &self.edit;
 	String s = text.str_view();
@@ -264,6 +267,36 @@ fn bool Ui.text_key(&self, TextHistory* h, DString* text, UiKey k, bool keep_foc
 		if (n == 0) return false;
 		self.text_insert(h, text, (String)buf[:n], TYPE);
 		return true;
+	}
+	if (nav)
+	{
+		NavDir d = NONE;
+		switch (k.key)
+		{
+			case glfw::KEY_TAB: d = k.mods == 0 ? NEXT : (k.mods == glfw::MOD_SHIFT ? PREV : NONE);
+			case glfw::KEY_UP: d = k.mods == 0 ? UP : NONE;
+			case glfw::KEY_DOWN: d = k.mods == 0 ? DOWN : NONE;
+			case glfw::KEY_P: d = k.mods == glfw::MOD_CONTROL ? UP : NONE;
+			case glfw::KEY_N: d = k.mods == glfw::MOD_CONTROL ? DOWN : NONE;
+			default: break;
+		}
+		if (d != NONE)
+		{
+			self.focus = 0;
+			self.nav(d);
+			return false;
+		}
+	}
+	// Emacs: Ctrl+F / Ctrl+B move the caret like right / left (D98).
+	if (k.key == glfw::KEY_F && (k.mods & ~glfw::MOD_SHIFT) == glfw::MOD_CONTROL)
+	{
+		self.move_caret(next_char_start(s, e.caret), shift);
+		return false;
+	}
+	if (k.key == glfw::KEY_B && (k.mods & ~glfw::MOD_SHIFT) == glfw::MOD_CONTROL)
+	{
+		self.move_caret(prev_char_start(s, e.caret), shift);
+		return false;
 	}
 	switch (k.key)
 	{
@@ -362,8 +395,11 @@ fn bool Ui.text_paste(&self, TextHistory* h, DString* text, bool primary)
 <*
  Single-line text field editing text. Returns true when the text changed.
  submitted is set when Enter is pressed; keep_focus keeps the field focused after Enter (search/filter fields).
+ With nav the field is a keyboard navigation stop: Enter starts editing (D101); without it (a field that is
+ always being edited, like the file browser's filter) it is skipped by navigation.
 *>
-fn bool Ui.text_input(&self, String label, DString* text, String placeholder = "", bool* submitted = null, bool keep_focus = false)
+fn bool Ui.text_input(&self, String label, DString* text, String placeholder = "", bool* submitted = null,
+                      bool keep_focus = false, bool nav = true)
 {
 	ulong id = self.id(label);
 	gfx::Rect r = self.next_rect(0, self.theme.widget_h);
@@ -380,6 +416,16 @@ fn bool Ui.text_input(&self, String label, DString* text, String placeholder = "
 		if (self.pending_select_all) self.edit.anchor = 0;
 	}
 	TextEdit* e = &self.edit;
+	bool skip_keys = false;
+	if (nav)
+	{
+		self.nav_item(id, r, display_text(label).len ? display_text(label) : placeholder);
+		if (self.nav_activated(id) && self.focus != id)
+		{
+			self.start_edit(id, text);
+			skip_keys = true; // the Enter/Space that confirmed must not type or submit
+		}
+	}
 
 	if (over && self.in.pressed)
 	{
@@ -442,8 +488,8 @@ fn bool Ui.text_input(&self, String label, DString* text, String placeholder = "
 		if (!self.in.down) e.drag_select = false;
 		foreach (k : self.in.keys[:self.in.key_count])
 		{
-			if (self.focus != id) break; // Enter/Escape dropped the focus
-			if (self.text_key(h, text, k, keep_focus, submitted)) changed = true;
+			if (self.focus != id || skip_keys) break; // Enter/Escape dropped the focus
+			if (self.text_key(h, text, k, keep_focus, submitted, nav)) changed = true;
 		}
 		if (e.primary_dirty && !self.in.down)
 		{
@@ -494,5 +540,6 @@ fn bool Ui.text_input(&self, String label, DString* text, String placeholder = "
 		self.r.rect({ cx, r.y + (r.h - ch) / 2, 2, ch }, self.theme.accent);
 	}
 	self.r.pop_clip();
+	if (nav && !focused) self.nav_ring(id, r, self.theme.radius);
 	return changed;
 }
