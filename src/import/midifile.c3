@@ -3,10 +3,10 @@
 <*
  Standard MIDI File importer (D04). Formats 0 and 1, PPQ timing (SMPTE files are rejected), running status,
  note on/off pairing, sustain pedal (CC64), tempo / time-signature / key-signature / name meta events.
- Hands are assigned by importer::assign_hands (D23).
+ Hands are assigned by importer::assign_hands (D23), then convert::to_sheet writes the notes as notation (D24).
 *>
 module mtrain::importer;
-import mtrain::score;
+import mtrain::score, mtrain::convert;
 import std::io, std::collections::list, std::math;
 
 faultdef NOT_MIDI, UNSUPPORTED_MIDI, TRUNCATED_MIDI;
@@ -227,6 +227,8 @@ fn void? import_midi(Score* score, char[] data)
 	// Spell from the key signature in force at each note.
 	foreach (&n : score.notes) score::spell(n, score.measures.len() ? score.measures[n.measure].key : {});
 	assign_hands(score, raw.array_view(), tracks.array_view());
+	// D24: played notes become written notation (each note keeps its played timing, D151).
+	convert::to_sheet(score, keys.len() > 0);
 }
 
 fn long raw_end(RawNote[] raw) @private

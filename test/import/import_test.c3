@@ -52,17 +52,29 @@ fn void midi_format0_running_status_tempo_and_key() @test
 	Score s;
 	importer::import_midi(&s, smf(0, { &FORMAT0_TRACK }))!!;
 	defer s.free();
-	assert(s.ppq == 480 && s.notes.len() == 3, "notes %d", s.notes.len());
+	// The converter (D24) scales the file's 480 ticks per quarter so quintuplets and septuplets fit too.
+	long q = s.ppq;
+	assert(q % 480 == 0 && s.notes.len() == 3, "notes %d", s.notes.len());
 	Note* eb = &s.notes[0];
-	assert(eb.midi == 63 && eb.tick == 0 && eb.duration == 480);
+	assert(eb.midi == 63 && eb.tick == 0 && eb.duration == q && eb.type == QUARTER);
 	assert(eb.step == 2 && eb.alter == -1 && eb.octave == 4, "spelled Eb4 in a flat key");
-	assert(s.notes[1].midi == 67 && s.notes[1].duration == 480, "note-on velocity 0 ends the note");
+	assert(s.notes[1].midi == 67 && s.notes[1].duration == q, "note-on velocity 0 ends the note");
 	Note* c3 = &s.notes[2];
-	assert(c3.midi == 48 && c3.tick == 960 && c3.duration == 480);
+	assert(c3.midi == 48 && c3.tick == 2 * q && c3.duration == q);
 	assert(eb.hand == RIGHT && c3.hand == LEFT, "position split");
-	assert(math::abs(s.tick_to_seconds(960) - 1.5) < 1e-9, "tempo map: 0.5 s + 1.0 s");
-	assert(s.measures.len() == 1 && s.measures[0].length == 1440 && s.measures[0].time.beats == 3);
-	assert(s.pedals.len() == 2 && s.pedals[0].down && !s.pedals[1].down && s.pedals[1].tick == 1440);
+	assert(math::abs(s.tick_to_seconds(2 * q) - 1.5) < 1e-9, "tempo map: 0.5 s + 1.0 s");
+	assert(s.measures.len() == 1 && s.measures[0].length == 3 * q && s.measures[0].time.beats == 3);
+	assert(s.pedals.len() == 2 && s.pedals[0].down && !s.pedals[1].down && s.pedals[1].tick == 3 * q);
+	// Rests fill the bar showing the beats: two quarter rests after the right-hand chord, a half rest before
+	// the left-hand note.
+	int quarters = 0;
+	int halves = 0;
+	foreach (&r : s.rests)
+	{
+		if (r.staff == 1 && r.type == QUARTER) quarters++;
+		if (r.staff == 2 && r.type == HALF && r.tick == 0) halves++;
+	}
+	assert(s.rests.len() == 3 && quarters == 2 && halves == 1, "rests %d", s.rests.len());
 }
 
 fn void midi_format1_hands_from_track_names() @test

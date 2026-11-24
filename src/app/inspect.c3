@@ -22,6 +22,16 @@ fn int inspect_file(String path)
 	io::printfn("notes:     %d (right %d, left %d), range %d-%d", s.played_count(), s.count_hand(RIGHT), s.count_hand(LEFT), lo, hi);
 	io::printfn("measures:  %d, tempo changes %d, pedal events %d", s.measures.len(), s.tempos.len(), s.pedals.len());
 	io::printfn("duration:  %.1f s", s.duration_seconds());
+	@pool()
+	{
+		DString clefs;
+		clefs.tinit();
+		foreach (&c : s.clefs)
+		{
+			if (clefs.len() < 400) clefs.appendf(" m%d/st%d:%s", s.measure_at(c.tick) + 1, c.staff, c.sign == G ? "G" : "F");
+		}
+		io::printfn("clefs:     %d rests %d%s", s.clefs.len(), s.rests.len(), clefs.str_view());
+	};
 	List{int} order = s.play_order(mem);
 	defer order.free();
 	io::printfn("play order: %d measures", order.len());
