@@ -149,10 +149,11 @@ fn void App.draw_sheet_test(&self)
 		return;
 	}
 	Engraving* e = &st.eng;
-	// D138: by default a grand staff (two staves, 6.5 apart) takes about a third of the screen height; pieces
-	// whose staves must be further apart (autoplace) get taller, not smaller.
+	// D138: by default a grand staff (two staves, 6.5 apart) takes about a third of the screen height. The size
+	// comes from that nominal grand staff, so one staff, or staves pushed further apart (autoplace), keep the
+	// same staff size.
 	float staff_h = e.staff_y[e.staves - 1] + 4;
-	float nominal_h = (float)e.staves * 4 + (float)(e.staves - 1) * engrave::STAFF_GAP;
+	float nominal_h = 2 * 4 + engrave::STAFF_GAP;
 	float sp = h / 3 / nominal_h * self.settings.sheet_zoom;
 	float playhead = w / 3;
 	float oy = h / 2 - staff_h / 2 * sp;
