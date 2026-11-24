@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::gfx_test;
-import mtrain::gfx, mtrain::gfx::png, std::compression::deflate;
+import mtrain::gfx, mtrain::gfx::png, std::compression::deflate, std::io, std::io::path;
 
 fn void color_hex_roundtrip() @test
 {
@@ -94,4 +94,92 @@ fn void nunito_is_kerned() @test
 	assert(f.measure("To", size) < f.measure("T", size) + f.measure("o", size), "To is tightened");
 	// Caret placement uses the same kerned positions: the boundary after "A" in "AV" is at A's advance.
 	assert(f.index_at("AV", size, f.measure("A", size) - 1) == 1);
+}
+
+struct FallbackFonts
+{
+	GlyphAtlas atlas;
+	Font nunito;
+	Font symbols;
+	Font symbols2;
+	FontChain chain;
+}
+
+fn void FallbackFonts.init(&self, bool use_system, String cache_dir = "")
+{
+	gfx::headless = true;
+	self.atlas.init();
+	self.nunito.load("Nunito-Regular", "resources/fonts/Nunito-Regular.ttf", &self.atlas)!!;
+	self.symbols.load("NotoSansSymbols", "resources/fonts/NotoSansSymbols-Regular.ttf", &self.atlas)!!;
+	self.symbols2.load("NotoSansSymbols2", "resources/fonts/NotoSansSymbols2-Regular.ttf", &self.atlas)!!;
+	self.chain.init(&self.atlas, cache_dir, use_system);
+	self.chain.bundled.push(&self.symbols);
+	self.chain.bundled.push(&self.symbols2);
+	self.nunito.chain = &self.chain;
+}
+
+fn void FallbackFonts.destroy(&self)
+{
+	self.chain.destroy();
+	self.nunito.destroy();
+	self.symbols.destroy();
+	self.symbols2.destroy();
+	self.atlas.destroy();
+}
+
+fn void bundled_fallback_fonts() @test
+{
+	FallbackFonts ff;
+	ff.init(false);
+	defer ff.destroy();
+	Font* n = &ff.nunito;
+	assert(n.glyph('A').owner == n);
+	assert(n.glyph(0x2190).owner == &ff.symbols, "D117: arrows from Noto Sans Symbols");
+	assert(n.glyph(0x266A).owner == &ff.symbols, "and music notes");
+	assert(n.glyph(0x2713).owner == &ff.symbols2, "check marks from Noto Sans Symbols 2");
+	assert(n.glyph(0x2190).w > 0 && n.glyph(0x2190).advance > 0, "the borrowed glyph was rendered");
+	// No kerning across fonts: "A" + arrow is exactly the sum of both advances.
+	float size = 100;
+	float sum = n.measure("A", size) + n.measure("←", size);
+	float d = n.measure("A←", size) - sum;
+	assert(d < 0.01f && d > -0.01f, "%f", d);
+	// Nothing has it and system fonts are off: the font's own 'missing' box.
+	Glyph* hira = n.glyph(0x3042);
+	assert(hira.owner == n && hira.index == 0);
+}
+
+fn void borrowed_glyphs_stay_out_of_the_cache() @test
+{
+	String dir = "build/test-tmp/glyph-cache";
+	if (file::is_dir(dir)) (void)path::rmtree(path::tnew(dir)!!);
+	FallbackFonts ff;
+	ff.init(false);
+	ff.nunito.glyph('A');
+	ff.nunito.glyph(0x2190);
+	ff.nunito.save_cache(dir)!!;
+	ff.symbols.save_cache(dir)!!;
+	ff.destroy();
+	FallbackFonts again;
+	again.init(false);
+	defer again.destroy();
+	assert(again.nunito.load_cache(dir)!! == 1, "only Nunito's own glyph");
+	assert(again.symbols.load_cache(dir)!! == 1, "the arrow is cached by the font it came from");
+	assert(again.nunito.glyph(0x2190).owner == &again.symbols);
+}
+
+fn void installed_fonts_through_fontconfig() @test
+{
+	FallbackFonts ff;
+	ff.init(true);
+	defer ff.destroy();
+	Glyph* g = ff.nunito.glyph(0x3042); // あ: no bundled font has it
+	if (g.owner == &ff.nunito)
+	{
+		io::printn("no installed font with U+3042 found; skipping");
+		return;
+	}
+	assert(g.owner.name.starts_with("sys-") && g.w > 0, "rendered from %s", g.owner.name);
+	assert(ff.chain.system.len() == 1);
+	assert(ff.nunito.glyph(0x3044).owner == g.owner, "い comes from the same, already loaded font");
+	assert(ff.chain.system.len() == 1);
 }

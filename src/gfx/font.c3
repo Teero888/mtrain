@@ -3,14 +3,16 @@
 <*
  Signed-distance-field text (D06, D78): glyphs are rendered with stb_truetype on first use into a shared
  single-channel atlas and cached on disk (~/.cache/mtrain/glyphs) so later startups skip the SDF work.
+ Characters a font lacks come from its fallback chain (D117): bundled symbol fonts, then installed fonts.
 *>
 module mtrain::gfx;
-import std::io, std::collections::map, std::hash::fnv64a, std::math, std::core::string::conv, libc;
+import std::io, std::collections::map, std::collections::list, std::hash::fnv64a, std::math, std::core::string::conv, libc;
 import mtrain::store::paths;
 
 // csrc/font_shim.c
 alias MtFont = void;
-extern fn MtFont* mt_font_load(char* data, int len);
+extern fn MtFont* mt_font_load(char* data, int len, int index);
+extern fn CInt mt_fc_find(uint codepoint, char* path, CInt path_len, CInt* index);
 extern fn void mt_font_free(MtFont* f);
 extern fn float mt_font_scale_for_em(MtFont* f, float pixels);
 extern fn void mt_font_vmetrics(MtFont* f, int* ascent, int* descent, int* line_gap);
@@ -78,7 +80,8 @@ fn int[2]? GlyphAtlas.add(&self, int w, int h, char* bitmap)
 
 struct Glyph
 {
-	int index;     // glyph index in the font (0 = missing)
+	Font* owner;   // the font it was rendered from (a fallback font for borrowed glyphs; not stored in caches)
+	int index;     // glyph index in that font (0 = missing)
 	float advance; // at SDF_BASE_PX
 	int xoff, yoff, w, h; // bitmap offset from the pen on the baseline and size, at SDF_BASE_PX (0 size = blank)
 	int ax, ay;    // atlas position
@@ -95,14 +98,16 @@ struct Font
 	GlyphAtlas* atlas;
 	HashMap{uint, Glyph} glyphs;
 	bool cache_dirty;
+	FontChain* chain; // fallbacks for characters this font lacks (null = none)
 }
 
-fn void? Font.load(&self, String name, String file_path, GlyphAtlas* atlas)
+<* Loads a font file; face selects the font inside a collection (.ttc). *>
+fn void? Font.load(&self, String name, String file_path, GlyphAtlas* atlas, int face = 0)
 {
 	*self = {};
 	self.name = name.copy(mem);
 	self.data = file::load(mem, file_path)!;
-	self.handle = mt_font_load(self.data.ptr, (int)self.data.len);
+	self.handle = mt_font_load(self.data.ptr, (int)self.data.len, face);
 	if (!self.handle)
 	{
 		free(self.data);
@@ -129,12 +134,24 @@ fn float Font.ascender(&self, float size) => self.ascent * self.base_scale * sel
 fn float Font.descender(&self, float size) => self.descent * self.base_scale * self.factor(size); // negative
 fn float Font.line_height(&self, float size) => (float)(self.ascent - self.descent + self.line_gap) * self.base_scale * self.factor(size);
 
-<* Finds or rasterises a glyph. *>
+fn bool Font.has(&self, uint codepoint) => mt_font_glyph_index(self.handle, (int)codepoint) != 0;
+
+<* Finds or rasterises a glyph; a character the font lacks is borrowed from the fallback chain if possible. *>
 fn Glyph* Font.glyph(&self, uint codepoint)
 {
 	if (try g = self.glyphs.get_ref(codepoint)) return g;
 	Glyph g;
+	g.owner = self;
 	g.index = mt_font_glyph_index(self.handle, (int)codepoint);
+	if (g.index == 0 && self.chain && codepoint >= 0x20)
+	{
+		if (Font* other = self.chain.find(codepoint))
+		{
+			// All fonts render at the same em size into the same atlas, so the glyph can be used as is.
+			self.glyphs[codepoint] = *other.glyph(codepoint);
+			return self.glyphs.get_ref(codepoint)!!;
+		}
+	}
 	int adv, lsb;
 	mt_font_glyph_hmetrics(self.handle, g.index, &adv, &lsb);
 	g.advance = adv * self.base_scale;
@@ -177,19 +194,25 @@ fn uint next_codepoint(String s, sz* i)
 	return (uint)c;
 }
 
+<* Kerning between two glyphs at SDF_BASE_PX, only when both come from this font (prev may be null). *>
+fn float Font.kern(&self, Glyph* prev, Glyph* g) @inline
+{
+	if (!prev || prev.owner != self || g.owner != self) return 0;
+	return mt_font_kern(self.handle, prev.index, g.index) * self.base_scale;
+}
+
 <* Width of a single line of text at the given size. *>
 fn float Font.measure(&self, String s, float size)
 {
 	float f = self.factor(size);
 	float x = 0;
-	int prev = -1;
+	Glyph* prev = null;
 	for (sz i = 0; i < s.len;)
 	{
 		uint cp = next_codepoint(s, &i);
 		Glyph* g = self.glyph(cp);
-		if (prev >= 0) x += mt_font_kern(self.handle, prev, g.index) * self.base_scale * f;
-		x += g.advance * f;
-		prev = g.index;
+		x += (self.kern(prev, g) + g.advance) * f;
+		prev = g;
 	}
 	return x;
 }
@@ -199,17 +222,17 @@ fn sz Font.index_at(&self, String s, float size, float x)
 {
 	float f = self.factor(size);
 	float pen = 0;
-	int prev = -1;
+	Glyph* prev = null;
 	for (sz i = 0; i < s.len;)
 	{
 		sz start = i;
 		uint cp = next_codepoint(s, &i);
 		Glyph* g = self.glyph(cp);
-		if (prev >= 0) pen += mt_font_kern(self.handle, prev, g.index) * self.base_scale * f;
+		pen += self.kern(prev, g) * f;
 		float adv = g.advance * f;
 		if (x < pen + adv * 0.5f) return start;
 		pen += adv;
-		prev = g.index;
+		prev = g;
 	}
 	return s.len;
 }
@@ -235,14 +258,14 @@ fn float Renderer.text(&self, Font* font, String s, float x, float y, float size
 	float f = font.factor(size);
 	float baseline = y + font.ascender(size);
 	float pen = x;
-	int prev = -1;
+	Glyph* prev = null;
 	for (sz i = 0; i < s.len;)
 	{
 		uint cp = next_codepoint(s, &i);
 		Glyph* g = font.glyph(cp);
-		if (prev >= 0) pen += mt_font_kern(font.handle, prev, g.index) * font.base_scale * f;
+		pen += font.kern(prev, g) * f;
 		pen += self.glyph(font, cp, pen, baseline, size, c);
-		prev = g.index;
+		prev = g;
 	}
 	return pen - x;
 }
@@ -286,20 +309,25 @@ fn void? Font.save_cache(&self, String cache_dir)
 		put_u32(&w, SDF_PADDING);
 		put_u32(&w, (uint)self.data_hash);
 		put_u32(&w, (uint)(self.data_hash >> 32));
-		put_u32(&w, (uint)self.glyphs.len());
+		uint own = 0;
+		self.glyphs.@each(; uint cp, Glyph g) { if (g.owner == self) own++; };
+		put_u32(&w, own);
 		self.glyphs.@each(; uint cp, Glyph g)
 		{
-			put_u32(&w, cp);
-			put_u32(&w, (uint)g.index);
-			put_u32(&w, bitcast(g.advance, uint));
-			put_u32(&w, (uint)g.xoff);
-			put_u32(&w, (uint)g.yoff);
-			put_u32(&w, (uint)g.w);
-			put_u32(&w, (uint)g.h);
-			for (int row = 0; row < g.h; row++)
+			if (g.owner == self) // borrowed glyphs belong to (and are cached by) their fallback font
 			{
-				sz src = (sz)(g.ay + row) * ATLAS_SIZE + g.ax;
-				(void)w.write(self.atlas.pixels[src : g.w]);
+				put_u32(&w, cp);
+				put_u32(&w, (uint)g.index);
+				put_u32(&w, bitcast(g.advance, uint));
+				put_u32(&w, (uint)g.xoff);
+				put_u32(&w, (uint)g.yoff);
+				put_u32(&w, (uint)g.w);
+				put_u32(&w, (uint)g.h);
+				for (int row = 0; row < g.h; row++)
+				{
+					sz src = (sz)(g.ay + row) * ATLAS_SIZE + g.ax;
+					(void)w.write(self.atlas.pixels[src : g.w]);
+				}
 			}
 		};
 		// Write to a temporary file and rename, so a crash never leaves a half-written cache.
@@ -331,6 +359,7 @@ fn int? Font.load_cache(&self, String cache_dir)
 		{
 			uint cp = get_u32(data, &pos)!;
 			Glyph g;
+			g.owner = self;
 			g.index = (int)get_u32(data, &pos)!;
 			g.advance = bitcast(get_u32(data, &pos)!, float);
 			g.xoff = (int)get_u32(data, &pos)!;
@@ -350,5 +379,111 @@ fn int? Font.load_cache(&self, String cache_dir)
 			self.glyphs[cp] = g;
 		}
 		return (int)count;
+	};
+}
+
+// ---------------------------------------------------------------------------------------------
+// Fallback chain (D117)
+
+<*
+ Fallbacks shared by the UI fonts: the bundled fonts in order (Noto Sans Symbols, Noto Sans Symbols 2), then
+ installed fonts found through fontconfig, loaded on first use. Answers are remembered per character.
+*>
+struct FontChain
+{
+	List{Font*} bundled;          // not owned
+	List{Font*} system;           // loaded on demand, owned
+	HashMap{uint, Font*} by_char; // character -> font that has it (null: none has it)
+	GlyphAtlas* atlas;
+	String cache_dir;             // glyph cache directory for the system fonts ("" = no disk cache)
+	bool use_system;              // ask fontconfig (off in tests that must not depend on installed fonts)
+}
+
+fn void FontChain.init(&self, GlyphAtlas* atlas, String cache_dir = "", bool use_system = true)
+{
+	*self = { .atlas = atlas, .use_system = use_system };
+	self.bundled.init(mem);
+	self.system.init(mem);
+	self.by_char.init(mem);
+	self.cache_dir = cache_dir.copy(mem);
+}
+
+fn void FontChain.save_caches(&self)
+{
+	if (self.cache_dir.len == 0) return;
+	foreach (f : self.system)
+	{
+		if (catch err = f.save_cache(self.cache_dir)) io::eprintfn("saving glyph cache for %s failed: %s", f.name, err);
+	}
+}
+
+fn void FontChain.destroy(&self)
+{
+	self.save_caches();
+	foreach (f : self.system)
+	{
+		f.destroy();
+		free(f);
+	}
+	self.bundled.free();
+	self.system.free();
+	self.by_char.free();
+	free(self.cache_dir);
+}
+
+<* The first fallback font that has the character, or null. *>
+fn Font* FontChain.find(&self, uint codepoint)
+{
+	if (try f = self.by_char.get(codepoint)) return f;
+	Font* found = null;
+	foreach (f : self.bundled)
+	{
+		if (f.has(codepoint))
+		{
+			found = f;
+			break;
+		}
+	}
+	if (!found)
+	{
+		foreach (f : self.system)
+		{
+			if (f.has(codepoint))
+			{
+				found = f;
+				break;
+			}
+		}
+	}
+	if (!found && self.use_system) found = self.load_system(codepoint);
+	self.by_char[codepoint] = found;
+	return found;
+}
+
+<* Asks fontconfig for an installed font with the character and loads it (once per file and face). *>
+fn Font* FontChain.load_system(&self, uint codepoint)
+{
+	char[1024] buf;
+	CInt face;
+	if (!mt_fc_find(codepoint, &buf, (CInt)buf.len, &face)) return null;
+	String path = ((ZString)&buf).str_view();
+	@pool()
+	{
+		String base = path[(path.rindex_of_char('/') ?? 0) + 1..];
+		String name = string::tformat("sys-%s-%d", base, face);
+		foreach (f : self.system)
+		{
+			if (f.name == name) return f.has(codepoint) ? f : null; // already loaded, without this character
+		}
+		Font* f = mem::new(Font);
+		if (catch err = f.load(name, path, self.atlas, face))
+		{
+			io::eprintfn("fallback font %s could not be loaded: %s", path, err);
+			free(f);
+			return null;
+		}
+		if (self.cache_dir.len) (void)f.load_cache(self.cache_dir);
+		self.system.push(f);
+		return f.has(codepoint) ? f : null;
 	};
 }

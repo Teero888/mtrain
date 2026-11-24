@@ -3,19 +3,25 @@
 // Thin wrapper around stb_truetype so the C3 side never has to mirror stbtt_fontinfo's layout.
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
+#include <strings.h>
 #include "stb_truetype.h"
+#ifdef __linux__
+#include <fontconfig/fontconfig.h>
+#endif
 
 typedef struct MtFont
 {
 	stbtt_fontinfo info;
 } MtFont;
 
-MtFont* mt_font_load(const unsigned char* data, int len)
+// index: face number inside a font collection (.ttc), 0 for single fonts.
+MtFont* mt_font_load(const unsigned char* data, int len, int index)
 {
 	(void)len;
 	MtFont* f = (MtFont*)calloc(1, sizeof(MtFont));
 	if (!f) return 0;
-	int offset = stbtt_GetFontOffsetForIndex(data, 0);
+	int offset = stbtt_GetFontOffsetForIndex(data, index);
 	if (offset < 0 || !stbtt_InitFont(&f->info, data, offset))
 	{
 		free(f);
@@ -192,3 +198,61 @@ unsigned char* mt_font_glyph_sdf(MtFont* f, float scale, int glyph, int padding,
 }
 
 void mt_font_free_bitmap(unsigned char* bitmap) { free(bitmap); }
+
+// ---------------------------------------------------------------------------------------------
+// D117: the last fallback is an installed font that has the character, found through fontconfig. Prefers a
+// regular upright sans-serif; skips colour (bitmap emoji) fonts and formats stb_truetype can't read.
+// Returns 1 and the file + face index, or 0.
+
+#ifdef __linux__
+int mt_fc_find(unsigned int codepoint, char* path, int path_len, int* index)
+{
+	static int ready = 0;
+	if (!ready)
+	{
+		if (!FcInit()) return 0;
+		ready = 1;
+	}
+	FcPattern* pat = FcPatternCreate();
+	FcCharSet* cs = FcCharSetCreate();
+	FcCharSetAddChar(cs, codepoint);
+	FcPatternAddCharSet(pat, FC_CHARSET, cs);
+	FcPatternAddBool(pat, FC_SCALABLE, FcTrue);
+	FcPatternAddString(pat, FC_FAMILY, (const FcChar8*)"sans-serif");
+	FcPatternAddInteger(pat, FC_WEIGHT, FC_WEIGHT_REGULAR);
+	FcPatternAddInteger(pat, FC_SLANT, FC_SLANT_ROMAN);
+	FcConfigSubstitute(0, pat, FcMatchPattern);
+	FcDefaultSubstitute(pat);
+	FcResult res;
+	FcFontSet* set = FcFontSort(0, pat, FcFalse, 0, &res);
+	int found = 0;
+	for (int i = 0; set && i < set->nfont && !found; i++)
+	{
+		FcPattern* f = set->fonts[i];
+		FcCharSet* fcs;
+		FcChar8* file;
+		FcBool color = FcFalse;
+		int idx = 0;
+		if (FcPatternGetCharSet(f, FC_CHARSET, 0, &fcs) != FcResultMatch || !FcCharSetHasChar(fcs, codepoint)) continue;
+		if (FcPatternGetBool(f, FC_COLOR, 0, &color) == FcResultMatch && color) continue;
+		if (FcPatternGetString(f, FC_FILE, 0, &file) != FcResultMatch) continue;
+		const char* ext = strrchr((const char*)file, '.');
+		if (!ext || (strcasecmp(ext, ".ttf") && strcasecmp(ext, ".otf") && strcasecmp(ext, ".ttc") && strcasecmp(ext, ".otc"))) continue;
+		if (strlen((const char*)file) + 1 > (size_t)path_len) continue;
+		FcPatternGetInteger(f, FC_INDEX, 0, &idx);
+		strcpy(path, (const char*)file);
+		*index = idx & 0xFFFF; // upper bits select a named instance of a variable font, which stb can't use
+		found = 1;
+	}
+	if (set) FcFontSetDestroy(set);
+	FcCharSetDestroy(cs);
+	FcPatternDestroy(pat);
+	return found;
+}
+#else
+int mt_fc_find(unsigned int codepoint, char* path, int path_len, int* index)
+{
+	(void)codepoint; (void)path; (void)path_len; (void)index;
+	return 0; // other platforms get their own lookup later (D117)
+}
+#endif

@@ -22,7 +22,10 @@ fn void draw_text_test(Renderer* r, Fonts* fonts)
 	r.text(&fonts.semibold, "SemiBold: Hungarian Rhapsody No. 2 · Lento a capriccio", 32, y + 4, 24, pink);
 	y += 40;
 	r.text(&fonts.regular, "Umlaute & Unicode: äöü ß é ñ – „Grüße“ ♪", 32, y, 24, white);
-	y += 50;
+	y += 36;
+	// D117 fallbacks: Noto Sans Symbols (arrows, notes), Symbols 2 (checks, triangles), installed fonts (CJK).
+	r.text(&fonts.regular, "Fallbacks: ← ↑ → ↓ ♪ ♫ · ✓ ✗ ▶ ◀ ★ · ピアノ練習 钢琴 · Kerning: AV To LT", 32, y, 24, white);
+	y += 80; // the treble clef reaches well above the staff
 
 	// A five-line staff with Bravura symbols. SMuFL: 1 em = 4 staff spaces.
 	float em = 96;
