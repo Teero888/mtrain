@@ -16,6 +16,7 @@ struct Options
 	bool real_audio;   // force the real device even with --selftest
 	String audio_backend; // --audio-backend default|alsa|pulse|jack
 	String inspect;       // --inspect <file>: print an import summary and exit
+	String browse;        // --browse <dir>: open the file browser there at startup (screenshots)
 }
 
 fn Options parse_args(String[] args)
@@ -35,6 +36,7 @@ fn Options parse_args(String[] args)
 			case "--real-audio": o.real_audio = true;
 			case "--audio-backend": if (has_next) o.audio_backend = args[++i];
 			case "--inspect": if (has_next) o.inspect = args[++i];
+			case "--browse": if (has_next) o.browse = args[++i];
 			case "--size":
 				if (has_next)
 				{
@@ -82,6 +84,7 @@ struct App
 	BindingsScreenState bindings_screen;
 	Library library;        // step h, ~/.local/share/mtrain/songs
 	LibraryScreenState library_screen;
+	FileBrowser browser;    // D87 in-app file browser (modal)
 	Window* win;
 	Renderer r;
 	Fonts fonts;
@@ -138,6 +141,7 @@ fn void? App.init(&self)
 	self.bindings_screen.capturing = -1;
 	self.library.init(self.data_dir)!;
 	self.library_screen.init();
+	self.browser.init();
 	i18n::load(self.resource_dir, self.settings.language);
 	self.win = gfx::create("mtrain", self.opt.width, self.opt.height)!;
 	self.r.init()!;
@@ -192,6 +196,12 @@ fn void? App.init(&self)
 	{
 		if (s.name == self.opt.selftest) self.screen = s;
 	}
+	if (self.opt.browse.len)
+	{
+		free(self.settings.last_folder);
+		self.settings.last_folder = self.opt.browse.copy(mem);
+		self.open_file_browser();
+	}
 	self.last_time = gfx::time();
 }
 
@@ -212,6 +222,8 @@ fn void App.destroy(&self)
 		self.audio = null;
 	}
 	self.midi_log.free();
+	if (self.browser.is_open) self.sync_browser_settings();
+	self.browser.free();
 	// Settings changed through hot keys or screens (F11, MIDI sources, ...) persist across runs.
 	if (catch err = self.settings.save(self.config_dir)) io::eprintfn("saving settings failed: %s", err);
 	if (catch err = self.bindings.save(self.config_dir)) io::eprintfn("saving bindings failed: %s", err);
@@ -287,7 +299,8 @@ fn void App.handle_global_keys(&self)
 			self.capture_key(&ev);
 			continue;
 		}
-		if (self.ui.focus != 0 || debug::wants_keyboard()) continue;
+		// Keys type into a focused text field instead; the file browser handles its own keys (D91).
+		if (self.ui.focus != 0 || self.browser.is_open || debug::wants_keyboard()) continue;
 		self.bindings.handle_key(ev.key, ev.action, ev.mods);
 	}
 }
@@ -306,7 +319,14 @@ fn void App.run_actions(&self)
 				self.win.set_borderless(!self.win.borderless);
 				self.settings.window_mode = self.win.borderless ? BORDERLESS : WINDOWED;
 			case PAUSE_BACK:
-				if (self.screen != HUB && self.ui.focus == 0) self.screen = HUB;
+				if (self.browser.is_open)
+				{
+					self.close_file_browser();
+				}
+				else if (self.screen != HUB && self.ui.focus == 0)
+				{
+					self.screen = HUB;
+				}
 			default:
 				break; // play-mode actions arrive with the play modes (milestone 2)
 		}
@@ -336,6 +356,10 @@ fn void App.write_screenshot(&self)
 
 fn void App.draw_screen(&self)
 {
+	// D88: the file browser is modal; the screen below it gets no input.
+	bool modal = self.browser.is_open;
+	UiInput saved;
+	if (modal) saved = self.ui.suspend_input();
 	switch (self.screen)
 	{
 		case HUB: self.draw_hub();
@@ -352,6 +376,11 @@ fn void App.draw_screen(&self)
 	{
 		self.r.text(&self.fonts.regular, i18n::tr("common.back_hint"), self.r.view_w - 170, self.r.view_h - 30, 15,
 		            self.ui.theme.text_dim);
+	}
+	if (modal)
+	{
+		self.ui.resume_input(saved);
+		self.draw_file_browser();
 	}
 }
 

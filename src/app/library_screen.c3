@@ -100,9 +100,12 @@ fn void App.draw_library(&self)
 	float h = self.r.view_h - 100;
 
 	u.begin_panel({ x, 40, left_w, h }, i18n::tr("library.title"));
-	u.text_input("##import-path", &st.path, i18n::tr("library.path_placeholder"));
+	bool submitted;
+	u.text_input("##import-path", &st.path, i18n::tr("library.path_placeholder"), &submitted);
+	if (submitted && st.path.len() > 0) self.import_path(st.path.str_view().trim());
 	u.begin_row(u.theme.widget_h);
-	if (u.button(i18n::tr("library.import"), 0, true) && st.path.len() > 0) self.import_path(st.path.str_view().trim());
+	if (u.button(i18n::tr("library.browse"), 0, true)) self.open_file_browser();
+	if (u.button(i18n::tr("library.import"), 0, false, st.path.len() == 0)) self.import_path(st.path.str_view().trim());
 	u.end_row();
 	u.label(i18n::tr("library.drop_hint"), u.theme.text_dim, 14);
 	if (st.status.len) u.label(st.status, st.status_bad ? u.theme.bad : u.theme.good, 14);

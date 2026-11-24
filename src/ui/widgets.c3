@@ -50,35 +50,42 @@ fn void Ui.begin_panel(&self, gfx::Rect r, String title = "")
 
 fn void Ui.end_panel(&self) => (void)self.pop_layout();
 
-<* osu!-style pill button. Returns true when clicked. *>
-fn bool Ui.button(&self, String label, float w = 0, bool primary = false)
+<* Width an auto-sized button gets for this label. *>
+fn float Ui.button_width(&self, String label)
+{
+	return self.font_semibold.measure(display_text(label), self.theme.text_size) + 2 * self.theme.padding + 8;
+}
+
+<* osu!-style pill button. Returns true when clicked; a disabled button is dimmed and never clicks. *>
+fn bool Ui.button(&self, String label, float w = 0, bool primary = false, bool disabled = false)
 {
 	ulong id = self.id(label);
 	String text = display_text(label);
 	float size = self.theme.text_size;
-	if (w <= 0 && self.layout().horizontal) w = self.font_semibold.measure(text, size) + 2 * self.theme.padding + 8;
+	if (w <= 0 && self.layout().horizontal) w = self.button_width(label);
 	gfx::Rect r = self.next_rect(w, self.theme.widget_h);
-	bool clicked = self.clickable(id, r);
-	bool over = self.mouse_over(r);
+	bool clicked = !disabled && self.clickable(id, r);
+	bool over = !disabled && self.mouse_over(r);
 	float hover = self.animate(id, over ? 1 : 0);
 	bool held = self.active == id && over;
 	Color base = primary ? self.theme.accent : self.theme.panel_hover;
 	Color hi = primary ? gfx::rgba(255, 140, 195) : self.theme.accent.mix(self.theme.panel_hover, 0.55f);
 	Color bg = base.mix(hi, hover);
 	if (held) bg = bg.mix(gfx::rgba(255, 255, 255), 0.15f);
+	if (disabled) bg = self.theme.panel_hover.with_alpha(0.5f);
 	float lift = hover * 2;
 	gfx::Rect br = { r.x, r.y - lift, r.w, r.h };
 	if (hover > 0.01f) self.r.rounded_rect(br.shrink(-3 * hover), r.h * 0.5f + 3, self.theme.accent.with_alpha(0.25f * hover));
 	self.r.rounded_rect(br, r.h * 0.5f, bg);
-	self.text_in(self.font_semibold, text, br, size, self.theme.text, 0.5f);
+	self.text_in(self.font_semibold, text, br, size, disabled ? self.theme.text_dim : self.theme.text, 0.5f);
 	return clicked;
 }
 
 <* A label with an animated on/off switch on the right. Returns true when toggled. *>
-fn bool Ui.toggle(&self, String label, bool* value)
+fn bool Ui.toggle(&self, String label, bool* value, float w = 0)
 {
 	ulong id = self.id(label);
-	gfx::Rect r = self.next_rect(0, self.theme.widget_h);
+	gfx::Rect r = self.next_rect(w, self.theme.widget_h);
 	bool clicked = self.clickable(id, r);
 	if (clicked) *value = !*value;
 	float on = self.animate(id, *value ? 1 : 0);

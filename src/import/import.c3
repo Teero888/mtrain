@@ -6,6 +6,20 @@ import std::io;
 
 faultdef UNKNOWN_FORMAT;
 
+<* True if the file name has an extension import_file() understands (D04). *>
+fn bool is_supported(String name)
+{
+	@pool()
+	{
+		String lower = name.to_lower_tcopy();
+		foreach (ext : (String[*]){ ".mid", ".midi", ".kar", ".musicxml", ".xml", ".mxl" })
+		{
+			if (lower.ends_with(ext)) return true;
+		}
+	};
+	return false;
+}
+
 <* Imports a MIDI or MusicXML (.musicxml, .xml, .mxl) file by its extension (D04). *>
 fn void? import_file(Score* score, String path)
 {

@@ -38,15 +38,18 @@ Command-line options:
 | `--null-audio` / `--real-audio` | force the silent / real audio device |
 | `--audio-backend default\|alsa\|pulse\|jack` | override the audio backend from the settings |
 | `--inspect <file>` | import a MIDI/MusicXML file and print a summary, no window |
+| `--browse <dir>` | open the file browser in `<dir>` at startup |
 
 Default keys: Esc back, F11 borderless fullscreen, F12 debug overlay; everything is rebindable on the
-Bindings screen. Drop MIDI/MusicXML files onto the window to import them.
+Bindings screen. To import pieces, use **Browse…** on the Library screen (the in-app file browser: type to
+filter, ↑/↓ and Shift to select, Enter to open or import, Backspace for the parent folder, Ctrl+H hidden files,
+Ctrl+L to type a path), type a path, or drop MIDI/MusicXML files onto the window.
 
 ## Tests
 
 ```sh
 c3c test mtrain        # unit tests (uses the ALSA sequencer; the audio tests use freepats if installed)
-scripts/selftest.sh    # renders every test screen headless into build/shots/*.png
+scripts/selftest.sh    # renders every test screen and the file browser headless into build/shots/*.png
 ```
 
 ## Files

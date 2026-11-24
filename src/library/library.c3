@@ -19,6 +19,7 @@ struct Entry
 	String composer;
 	String format;
 	String original_name;
+	String original_path; // where it was imported from
 	long imported;     // Unix time
 	int notes;
 	int right_notes;
@@ -31,7 +32,7 @@ struct Entry
 
 fn void Entry.free(&self)
 {
-	foreach (s : (String[*]){ self.hash, self.dir, self.file, self.title, self.composer, self.format, self.original_name })
+	foreach (s : (String[*]){ self.hash, self.dir, self.file, self.title, self.composer, self.format, self.original_name, self.original_path })
 	{
 		if (s.ptr) free(s);
 	}
@@ -108,6 +109,7 @@ fn void Library.scan(&self)
 				.composer = (doc.get("piece", "composer") ?? "").copy(mem),
 				.format = (doc.get("piece", "format") ?? "").copy(mem),
 				.original_name = (doc.get("piece", "original_name") ?? "").copy(mem),
+				.original_path = (doc.get("piece", "original_path") ?? "").copy(mem),
 				.imported = doc.get_int("piece", "imported") ?? 0,
 				.notes = (int)(doc.get_int("piece", "notes") ?? 0),
 				.right_notes = (int)(doc.get_int("piece", "right_notes") ?? 0),
@@ -147,7 +149,11 @@ fn String? Library.add_file(&self, String source_path)
 	defer catch free(hash);
 	// Parse first: only valid pieces enter the library.
 	Score s;
-	importer::import_file(&s, source_path)!;
+	if (catch err = importer::import_file(&s, source_path))
+	{
+		s.free(); // a half-read score may hold memory
+		return err~;
+	}
 	defer s.free();
 	@pool()
 	{

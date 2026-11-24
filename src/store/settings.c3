@@ -53,6 +53,8 @@ struct Settings
 	bool auto_save_pb;       // D56
 	// [interface]
 	String language;         // D43
+	String last_folder;      // D87: folder the file browser showed last ("" = home)
+	bool show_hidden;        // D91: file browser shows hidden files
 	ThemeColors colors;
 }
 
@@ -79,6 +81,7 @@ fn void Settings.set_defaults(&self)
 		.ramp_max = 100,
 		.auto_save_pb = true,
 		.language = "en".copy(mem),
+		.last_folder = "".copy(mem),
 		.colors = {
 			.bg_top = gfx::rgba(36, 30, 60),
 			.bg_bottom = gfx::rgba(14, 13, 22),
@@ -97,7 +100,7 @@ fn void Settings.set_defaults(&self)
 
 fn void Settings.free_strings(&self)
 {
-	String[4] owned = { self.audio_backend, self.soundfont, self.disabled_sources, self.language };
+	String[5] owned = { self.audio_backend, self.soundfont, self.disabled_sources, self.language, self.last_folder };
 	foreach (s : owned)
 	{
 		if (s.ptr) free(s);
@@ -106,6 +109,7 @@ fn void Settings.free_strings(&self)
 	self.soundfont = {};
 	self.disabled_sources = {};
 	self.language = {};
+	self.last_folder = {};
 }
 
 fn void replace(String* s, String v) @private
@@ -143,6 +147,8 @@ fn void Settings.apply_doc(&self, IniDoc* doc)
 	if (self.ramp_max < self.ramp_min) self.ramp_max = self.ramp_min;
 	if (try v = doc.get_bool("replays", "auto_save_pb")) self.auto_save_pb = v;
 	if (try v = doc.get("interface", "language")) replace(&self.language, v);
+	if (try v = doc.get("files", "last_folder")) replace(&self.last_folder, v);
+	if (try v = doc.get_bool("files", "show_hidden")) self.show_hidden = v;
 	foreach (i, key : THEME_KEYS)
 	{
 		if (try v = doc.get("theme", key))
@@ -176,6 +182,9 @@ fn void Settings.to_doc(&self, IniDoc* doc)
 	doc.set_int("gameplay", "ramp_max", self.ramp_max);
 	doc.set_bool("replays", "auto_save_pb", self.auto_save_pb);
 	doc.set("interface", "language", self.language);
+	doc.set_comment("files", "File browser: last folder shown, hidden files");
+	doc.set("files", "last_folder", self.last_folder);
+	doc.set_bool("files", "show_hidden", self.show_hidden);
 	doc.set_comment("theme", "Colours as #rrggbb or #rrggbbaa");
 	@pool()
 	{

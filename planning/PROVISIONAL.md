@@ -196,3 +196,47 @@ Format: **choice**, then alternatives considered and why this was picked.
 - **PV61 Bug in the official GLFW binding:** `setDropCallback`'s callback declares the paths as a C3 slice,
   which doesn't match GLFW's C signature; mtrain declares the correct signature itself (worth reporting
   upstream to c3lang/vendor).
+
+## Text fields, scrolling, file browser (2026-11-24, implementing D87–D94)
+
+- **PV62 Text field details (D92):** the placeholder shows whenever a field is empty (also while focused); the
+  caret blink restarts on every change so it stays visible while typing; Enter in the Library path field now
+  imports (before it only left the field). Paste turns line breaks and tabs into spaces, drops a trailing line
+  break and other control characters. Undo history: per field, up to 200 steps, kept for the session, dropped
+  when the program itself replaces the text; a burst ends after a 1 s pause, a caret move or click, or a switch
+  between typing and deleting; paste, cut, Ctrl+Backspace/Delete and middle-click paste are single steps.
+  Word characters are letters, digits, `_` and anything non-ASCII, so Ctrl+←/→ stop at `/`, `.`, `-` in paths;
+  double-click selects a run of same-class characters. Also supported: Ctrl+Insert copy, Shift+Insert paste,
+  Shift+Delete cut. The primary selection is set when the user selects (mouse: on release; Shift+keys, Ctrl+A),
+  not by programmatic select-all; middle-click focuses the field and pastes at the mouse.
+- **PV63 Scroll details (D93/D94):** wheel step 80 units per notch; glide rate 25/s (≈ 92 % of the way in
+  100 ms); the bar's grab strip is 16 units wide on the right and rows inside scroll areas are 16 units narrower
+  so they never sit under it; bar 4 → 10 units on hover, minimum thumb 30 units, pink while dragged; after a
+  track click, moving the mouse more than 2 units switches from gliding to direct dragging.
+- **PV64 File browser details (D87–D91):**
+  - Layout: places sidebar | file list | preview; Up button + path field on top; bottom bar with the hidden-files
+    switch, a status line, and Import whole folder / Cancel / Import (n).
+  - Places: Home, the XDG Desktop/Documents/Downloads/Music folders that exist, File system (`/`). Bookmarks:
+    GTK 3 bookmarks (`~/.config/gtk-3.0/bookmarks`). Recent: up to 6 folders pieces were imported from, taken
+    from the library's `piece.ini` `original_path` (no extra file). `~/midi` is not hard-coded; it shows up under
+    Recent after the first import from it.
+  - The list shows folders and supported files only (`.mid .midi .kar .musicxml .xml .mxl`), folders first,
+    case-insensitive natural order (piece2 before piece10), with size and modified date (hidden when the list
+    is narrower than 520 units). Symlinks are followed; broken ones are hidden.
+  - Starts in `settings.ini` `[files] last_folder` (else `$HOME`); the last folder and the hidden-files switch
+    are saved there.
+  - Entering a folder puts the cursor on the first row without selecting it; Import then takes the file under
+    the cursor. Going up puts the cursor on the folder you came from. Typing a filter clears the selection and
+    puts the cursor on the first match. Plain ↑/↓ select the cursor row, Shift+↑/↓ a range; Page Up/Down move by
+    a page. Enter opens the folder under the cursor, otherwise imports the selection.
+  - Import, Import whole folder, double-click on a file and Enter close the browser, import on the main thread
+    (the UI pauses briefly for many or large files) and show a summary on the Library screen; only the preview
+    parses in the background.
+  - Esc closes the browser even while the path field is being edited. While it is open, keyboard bindings are
+    off (the browser handles its own keys); a MIDI-bound Pause/back closes it. Clicking anywhere in it gives the
+    keyboard back to the filter field.
+  - Typed paths: `~` expands, relative paths start at the current directory; a folder opens, a supported file is
+    imported, anything else shows an error in the status line.
+  - Icons are drawn from shapes (folder, eighth note): Nunito has no symbols and Bravura's note stem is thinner
+    than a pixel at 22 px.
+  - `--browse <dir>` opens it at startup (screenshots); `scripts/selftest.sh` renders it.

@@ -43,3 +43,23 @@ resident memory stays flat over 20 s on the busiest screens.
 4. Audio latency: keep miniaudio's default backend, or tune PipeWire / prefer ALSA (PV33).
 5. The 1.45 GB RAM use with Salamander — acceptable, or consider another piano sound source later.
 6. What milestone 2 is (D60 only defines milestone 1).
+
+## Follow-up 2026-11-24: owner feedback (D87–D94)
+
+The owner reported that text fields had no text selection, scrollbars could not be used, and there was no file
+dialog. Built the same day:
+
+- **Text fields** (`src/ui/text_field.c3`): mouse and keyboard selection, clipboard, X11 primary selection
+  (`glfwGet/SetX11SelectionString`), undo/redo grouped by typing bursts, sideways scrolling to the caret. UI
+  input is now an ordered key/character list with modifiers, plus double/triple-click and middle-click.
+- **Scroll areas** (`src/ui/scroll.c3`): draggable thumb, track click jumps there, smooth wheel scrolling, bar
+  grows on hover; `scroll_reveal`/`scroll_set` for keyboard-driven lists.
+- **File browser** (`src/app/file_browser.c3`, `src/store/dirs.c3`): modal in-app browser with places,
+  bookmarks, recent folders, filter, multi-select, folder import and a background preview (own worker thread).
+- **Fix found on the way:** `Library.add_file` leaked the half-read score when a file failed to parse.
+- Verified: 56 unit tests (15 new: text editing, scrolling, folder listing, browser selection/navigation,
+  background preview incl. stale requests), `scripts/selftest.sh` (now also renders the browser), scripted
+  Xvfb sessions with xdotool (import 2 files via keyboard, double-click/drag selection + undo, thumb drag,
+  track click, wheel), and an AddressSanitizer + LeakSanitizer run with the browser open (no errors, no leaks
+  from mtrain code; a deliberate leak probe confirmed LSan was active). Zero compiler warnings.
+- Smaller choices made while building are logged as PV62–PV64 in `PROVISIONAL.md` for review.
