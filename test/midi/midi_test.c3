@@ -180,3 +180,63 @@ fn void note_names() @test
 	assert(midi::note_name(61) == "C#4");
 	assert(midi::note_name(108) == "C8");
 }
+
+<* Sends a SysEx chunk as a variable-length event (data.ext = { uint len; void* ptr }). *>
+fn void TestClient.send_sysex(&self, char[] bytes)
+{
+	SeqEvent ev;
+	ev.type = midi::EV_SYSEX;
+	ev.flags = midi::EVENT_LENGTH_VARIABLE;
+	ev.queue = midi::QUEUE_DIRECT;
+	ev.source = { (char)self.client, (char)self.port };
+	ev.dest = { midi::ADDRESS_SUBSCRIBERS, 0 };
+	uint len = (uint)bytes.len;
+	ulong ptr = (ulong)(uptr)bytes.ptr;
+	for (int i = 0; i < 4; i++) ev.data[i] = (char)(len >> (8 * i));
+	for (int i = 0; i < 8; i++) ev.data[4 + i] = (char)(ptr >> (8 * i));
+	assert(midi::snd_seq_event_output_direct(self.seq, &ev) >= 0);
+}
+
+fn bool wait_sysex(Midi* m, MidiEvent* out)
+{
+	// Other devices (a connected keyboard) may send events too; wait for the SysEx one.
+	for (int i = 0; i < 50; i++)
+	{
+		if (!wait_event(m, out, 200)) return false;
+		if (out.kind == SYSEX) return true;
+	}
+	return false;
+}
+
+fn void receives_sysex_messages() @test
+{
+	Midi* m = mem::new(Midi);
+	m.init("mtrain-test")!!;
+	defer { m.destroy(); free(m); }
+	TestClient kb = open_client("mtrain-test-sysex", true);
+	defer kb.close();
+	wait_ports_changed(m);
+	m.rescan();
+	MidiPort* p = find_port(m, "mtrain-test-sysex");
+	assert(p && p.connected);
+	// D118: one message (a Launchkey-style DAW-mode request).
+	char[*] msg = { 0xF0, 0x00, 0x20, 0x29, 0x02, 0x14, 0x7F, 0xF7 };
+	kb.send_sysex(&msg);
+	MidiEvent ev;
+	assert(wait_sysex(m, &ev), "sysex arrives");
+	assert(ev.sysex_len == 8 && (String)ev.sysex_bytes() == (String)&msg && m.port_of(&ev) == p);
+	assert(ev.describe(tmem) == "sysex      F0 00 20 29 02 14 7F F7  (8 bytes)", "%s", ev.describe(tmem));
+	// The same message split into two chunks arrives as one.
+	kb.send_sysex(msg[:3]);
+	kb.send_sysex(msg[3..]);
+	assert(wait_sysex(m, &ev), "joined sysex arrives");
+	assert(ev.sysex_len == 8 && (String)ev.sysex_bytes() == (String)&msg);
+	// A long message (a dump) keeps its length but only the first SYSEX_MAX bytes.
+	char[200] dump;
+	dump[0] = 0xF0;
+	for (int i = 1; i < 199; i++) dump[i] = (char)(i & 0x7F);
+	dump[199] = 0xF7;
+	kb.send_sysex(&dump);
+	assert(wait_sysex(m, &ev), "long sysex arrives");
+	assert(ev.sysex_len == 200 && ev.sysex_bytes().len == midi::SYSEX_MAX);
+}

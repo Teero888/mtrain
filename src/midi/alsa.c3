@@ -7,7 +7,7 @@
  Hot-plug is detected through the system announce port.
 *>
 module mtrain::midi @feat(LINUX);
-import std::io, std::atomic, std::thread, std::time::clock, std::collections::list;
+import std::io, std::math, std::atomic, std::thread, std::time::clock, std::collections::list;
 
 // ---------------------------------------------------------------------------------------------
 // libasound bindings (only what we use)
@@ -120,6 +120,10 @@ const char EV_CONTROLLER = 10;
 const char EV_PGMCHANGE = 11;
 const char EV_CHANPRESS = 12;
 const char EV_PITCHBEND = 13;
+const char EV_SYSEX = 130;
+const char EVENT_LENGTH_MASK = 0x0C;
+const char EVENT_LENGTH_VARIABLE = 0x04;
+const int SYSEX_BUFFER = 4096; // longest SysEx message assembled from chunks; longer ones are dropped
 const char EV_START = 30;
 const char EV_CLIENT_START = 60;
 const char EV_CLIENT_EXIT = 61;
@@ -158,6 +162,11 @@ struct Midi
 	long anchor_mono_ns;
 	long anchor_queue_ns;
 	long next_anchor_ns;
+	// SysEx message being assembled from chunks (reader thread only, D118).
+	char[SYSEX_BUFFER] sysex_buf;
+	uint sysex_len;
+	bool sysex_active;
+	SeqAddr sysex_src;
 }
 
 <*
@@ -311,6 +320,9 @@ fn void Midi.handle_event(&self, SeqEvent* ev)
 			out.kind = PITCH_BEND;
 			out.channel = d[0];
 			out.bend = (short)le_int(d[8:4]);
+		case EV_SYSEX:
+			// D118: ALSA may split a long message into several events; join them per message.
+			if (!self.sysex_chunk(ev, &out)) return;
 		case EV_CLIENT_START:
 		case EV_CLIENT_EXIT:
 		case EV_CLIENT_CHANGE:
@@ -325,7 +337,43 @@ fn void Midi.handle_event(&self, SeqEvent* ev)
 	out.channel &= 0x0F;
 	self.received.add(1);
 	self.to_main.push(out);
+	if (out.kind == SYSEX) return; // the synth gets notes, controllers and bends only
 	if (self.to_audio && self.audio_enabled.load(RELAXED) && !self.note_blocked(&out)) self.to_audio.push(out);
+}
+
+<*
+ Adds one SysEx chunk (variable-length event data) to the message being assembled. Returns true when the
+ message is complete (ends with F7) and fills out.
+*>
+fn bool Midi.sysex_chunk(&self, SeqEvent* ev, MidiEvent* out)
+{
+	if ((ev.flags & EVENT_LENGTH_MASK) != EVENT_LENGTH_VARIABLE) return false;
+	char[] d = &ev.data;
+	uint len = (uint)le_int(d[0:4]);
+	ulong addr = (ulong)(uint)le_int(d[4:4]) | (ulong)(uint)le_int(d[8:4]) << 32;
+	if (len == 0 || addr == 0) return false;
+	char[] chunk = ((char*)(uptr)addr)[:len];
+	if (chunk[0] == 0xF0)
+	{
+		self.sysex_len = 0; // a new message (an unfinished one from before is dropped)
+		self.sysex_active = true;
+		self.sysex_src = ev.source;
+	}
+	if (!self.sysex_active || ev.source.client != self.sysex_src.client || ev.source.port != self.sysex_src.port) return false;
+	if (self.sysex_len + len > SYSEX_BUFFER)
+	{
+		self.sysex_active = false;
+		return false;
+	}
+	self.sysex_buf[self.sysex_len : len] = chunk[..];
+	self.sysex_len += len;
+	if (chunk[^1] != 0xF7) return false;
+	self.sysex_active = false;
+	out.kind = SYSEX;
+	out.sysex_len = (ushort)self.sysex_len;
+	sz keep = math::min(self.sysex_len, (uint)SYSEX_MAX);
+	out.sysex[:keep] = self.sysex_buf[:keep];
+	return true;
 }
 
 fn bool Midi.note_blocked(&self, MidiEvent* ev)

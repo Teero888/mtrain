@@ -12,7 +12,7 @@
 *>
 module mtrain::bind;
 import mtrain::midi, mtrain::store, mtrain::store::paths, glfw;
-import std::io, std::collections::list, std::collections::map, std::hash::fnv64a;
+import std::io, std::math, std::collections::list, std::collections::map, std::hash::fnv64a;
 
 enum TriggerKind : char
 {
@@ -20,6 +20,7 @@ enum TriggerKind : char
 	MIDI_NOTE,
 	MIDI_CC,
 	MIDI_PROGRAM,
+	MIDI_SYSEX, // D118: one exact SysEx message
 }
 
 struct Trigger
@@ -28,20 +29,24 @@ struct Trigger
 	int key;       // KEY: GLFW key code
 	int mods;      // KEY: GLFW modifier bits (MOD_MASK subset)
 	String device; // MIDI: full "client:port" name, "" = any device (owned)
-	int channel;   // MIDI: 0-15, -1 = any
+	int channel;   // MIDI: 0-15, -1 = any (always -1 for SysEx)
 	int number;    // MIDI: note / controller / program
+	char[] sysex;  // MIDI_SYSEX: the whole message, F0 ... F7 (owned)
 }
 
 fn void Trigger.free(&self)
 {
 	if (self.device.len) free(self.device);
+	if (self.sysex.len) free(self.sysex);
 	self.device = {};
+	self.sysex = {};
 }
 
 fn Trigger Trigger.copy(&self)
 {
 	Trigger t = *self;
 	if (self.device.len) t.device = self.device.copy(mem);
+	if (self.sysex.len) t.sysex = copy_bytes(self.sysex);
 	return t;
 }
 
@@ -49,7 +54,55 @@ fn bool Trigger.same(&self, Trigger* o)
 {
 	if (self.kind != o.kind) return false;
 	if (self.kind == KEY) return self.key == o.key && self.mods == o.mods;
+	if (self.kind == MIDI_SYSEX) return self.device == o.device && (String)self.sysex == (String)o.sysex;
 	return self.device == o.device && self.channel == o.channel && self.number == o.number;
+}
+
+fn char[] copy_bytes(char[] b) @private => (char[])((String)b).copy(mem);
+
+<* "F07E7F0601F7" (temp memory). *>
+fn String hex_bytes(char[] b, String sep = "")
+{
+	DString s;
+	s.tinit();
+	foreach (i, c : b)
+	{
+		if (i) s.append(sep);
+		s.appendf("%02X", c);
+	}
+	return s.str_view();
+}
+
+<* A whole SysEx message in hex (F0 ... F7, at most midi::SYSEX_MAX bytes), allocated with mem. *>
+fn char[]? parse_sysex(String hex)
+{
+	if (hex.len < 4 || hex.len % 2 || hex.len / 2 > midi::SYSEX_MAX) return BAD_TRIGGER~;
+	char[] out = mem::new_array(char, hex.len / 2);
+	for (sz i = 0; i < out.len; i++)
+	{
+		int? hi = hex_digit(hex[2 * i]);
+		int? lo = hex_digit(hex[2 * i + 1]);
+		if (catch hi, lo)
+		{
+			free(out);
+			return BAD_TRIGGER~;
+		}
+		out[i] = (char)(hi * 16 + lo);
+	}
+	if (out[0] != 0xF0 || out[^1] != 0xF7)
+	{
+		free(out);
+		return BAD_TRIGGER~;
+	}
+	return out;
+}
+
+fn int? hex_digit(char c) @private
+{
+	if (c >= '0' && c <= '9') return c - '0';
+	if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+	return BAD_TRIGGER~;
 }
 
 <* "key:Shift+Left", "midi:\"dev\":ch1:note:60", "midi:*:*:cc:64" (temp memory). *>
@@ -69,6 +122,7 @@ fn String Trigger.to_string(&self)
 		return s.str_view();
 	}
 	String dev = self.device.len ? string::tformat("\"%s\"", self.device) : "*";
+	if (self.kind == MIDI_SYSEX) return string::tformat("midi:%s:sysex:%s", dev, hex_bytes(self.sysex));
 	String ch = self.channel >= 0 ? string::tformat("ch%d", self.channel + 1) : "*";
 	String what;
 	switch (self.kind)
@@ -93,6 +147,9 @@ fn String Trigger.describe(&self)
 		case MIDI_NOTE: return string::tformat("%s %s note %s", dev, ch, midi::note_name(self.number));
 		case MIDI_CC: return string::tformat("%s %s cc%d", dev, ch, self.number);
 		case MIDI_PROGRAM: return string::tformat("%s %s program %d", dev, ch, self.number);
+		case MIDI_SYSEX:
+			String b = hex_bytes(self.sysex[:math::min(self.sysex.len, (sz)8)], " ");
+			return string::tformat("%s sysex %s%s", dev, b, self.sysex.len > 8 ? " ..." : "");
 		default: return "?";
 	}
 }
@@ -151,6 +208,12 @@ fn Trigger? parse_trigger(String s)
 	}
 	if (!rest.starts_with(":")) return BAD_TRIGGER~;
 	String[] parts = rest[1..].tsplit(":");
+	if (parts.len == 2 && parts[0] == "sysex")
+	{
+		Trigger t = { .kind = MIDI_SYSEX, .channel = -1, .sysex = parse_sysex(parts[1])! };
+		if (device.len) t.device = device.copy(mem);
+		return t;
+	}
 	if (parts.len != 3) return BAD_TRIGGER~;
 	Trigger t;
 	if (parts[0] == "*")
@@ -409,6 +472,10 @@ fn bool Bindings.handle_midi(&self, MidiEvent* ev, String device)
 					if (ev.kind != PROGRAM || ev.data1 != t.number) break;
 					consumed = true;
 					self.fired.push(a);
+				case MIDI_SYSEX:
+					if (ev.kind != SYSEX || ev.sysex_len != t.sysex.len || (String)ev.sysex_bytes() != (String)t.sysex) break;
+					consumed = true;
+					self.fired.push(a);
 				default:
 					break;
 			}
@@ -440,6 +507,14 @@ fn void Bindings.bound_notes(&self, ulong[32]* bits)
 <* Builds a trigger from a captured MIDI event (binding editor). null result kind = not bindable. *>
 fn Trigger? trigger_from_midi(MidiEvent* ev, String device)
 {
+	if (ev.kind == SYSEX)
+	{
+		// Only messages short enough to be kept whole can be bound (button messages are; dumps are not).
+		if (ev.sysex_len > midi::SYSEX_MAX) return BAD_TRIGGER~;
+		Trigger t = { .kind = MIDI_SYSEX, .channel = -1, .sysex = copy_bytes(ev.sysex_bytes()) };
+		if (device.len) t.device = device.copy(mem);
+		return t;
+	}
 	Trigger t = { .channel = ev.channel, .number = ev.data1 };
 	switch
 	{

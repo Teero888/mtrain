@@ -5,7 +5,7 @@
  Windows/macOS backends can be added later behind the same API.
 *>
 module mtrain::midi;
-import std::atomic, std::io;
+import std::atomic, std::io, std::math;
 
 enum MidiKind : char
 {
@@ -16,7 +16,10 @@ enum MidiKind : char
 	PROGRAM,
 	CHANNEL_PRESSURE,
 	PITCH_BEND,
+	SYSEX,           // D118: a complete system-exclusive message (F0 ... F7)
 }
+
+const int SYSEX_MAX = 64; // bytes kept per SysEx message; longer messages (e.g. dumps) can't be bound
 
 <* One incoming MIDI message. time_ns is CLOCK_MONOTONIC (same clock as std::time::clock::now()). *>
 struct MidiEvent
@@ -29,7 +32,12 @@ struct MidiEvent
 	short bend;      // PITCH_BEND only: -8192..8191
 	char src_client; // backend address of the sending port
 	char src_port;
+	ushort sysex_len;  // SYSEX: length of the whole message (only the first SYSEX_MAX bytes are kept)
+	char[SYSEX_MAX] sysex;
 }
+
+<* The kept bytes of a SysEx message. *>
+fn char[] MidiEvent.sysex_bytes(&self) => self.sysex[:math::min((int)self.sysex_len, SYSEX_MAX)];
 
 fn bool MidiEvent.is_note_on(&self) => self.kind == NOTE_ON && self.data2 > 0;
 fn bool MidiEvent.is_note_off(&self) => self.kind == NOTE_OFF || (self.kind == NOTE_ON && self.data2 == 0);
@@ -46,6 +54,22 @@ fn String MidiEvent.describe(&self, Allocator allocator)
 		case PROGRAM: return string::format(allocator, "program    ch%d  %d", self.channel + 1, self.data1);
 		case CHANNEL_PRESSURE: return string::format(allocator, "ch press   ch%d  %d", self.channel + 1, self.data1);
 		case PITCH_BEND: return string::format(allocator, "pitch bend ch%d  %d", self.channel + 1, self.bend);
+		case SYSEX:
+			@pool()
+			{
+				DString d;
+				d.tinit();
+				foreach (i, b : self.sysex_bytes())
+				{
+					if (i == 16)
+					{
+						d.append(" ...");
+						break;
+					}
+					d.appendf(i ? " %02X" : "%02X", b);
+				}
+				return string::format(allocator, "sysex      %s  (%d bytes)", d.str_view(), self.sysex_len);
+			};
 	}
 }
 

@@ -183,3 +183,49 @@ fn void bound_notes_follow_the_context() @test
 	MidiEvent nav = { .kind = NOTE_ON, .channel = 0, .data1 = 48, .data2 = 90 };
 	assert(!b.handle_midi(&nav, "dev"), "the navigation key plays normally while playing");
 }
+
+fn void sysex_triggers() @test
+{
+	Bindings b;
+	b.init();
+	defer b.free();
+	// D118: format, parsing, description.
+	b.set_from_string(RESTART, "midi:\"Launchkey MK4 49:Launchkey MK4 49 DAW In\":sysex:F0002029021401F7");
+	assert(b.triggers[Action.RESTART.ordinal].len() == 1);
+	Trigger* t = &b.triggers[Action.RESTART.ordinal][0];
+	assert(t.kind == MIDI_SYSEX && t.sysex.len == 8 && t.channel == -1);
+	assert(t.to_string() == "midi:\"Launchkey MK4 49:Launchkey MK4 49 DAW In\":sysex:F0002029021401F7", "%s", t.to_string());
+	assert(t.describe() == "Launchkey MK4 49 DAW In sysex F0 00 20 29 02 14 01 F7", "%s", t.describe());
+	foreach (bad : (String[*]){ "midi:*:sysex:F00F7", "midi:*:sysex:0102F7", "midi:*:sysex:F001", "midi:*:sysex:F0ZZF7", "midi:*:sysex:" })
+	{
+		assert(@catch(bind::parse_trigger(bad)), "rejected: %s", bad);
+	}
+	// Matching is exact: same device, same bytes, same length.
+	b.context = PLAY;
+	String dev = "Launchkey MK4 49:Launchkey MK4 49 DAW In";
+	char[*] msg = { 0xF0, 0x00, 0x20, 0x29, 0x02, 0x14, 0x01, 0xF7 };
+	MidiEvent ev = { .kind = SYSEX, .sysex_len = 8 };
+	ev.sysex[:8] = msg[..];
+	assert(b.handle_midi(&ev, dev) && b.fired.len() == 1 && b.fired[0] == RESTART);
+	assert(!b.handle_midi(&ev, "Other:port"), "other device");
+	ev.sysex[6] = 0x02;
+	assert(!b.handle_midi(&ev, dev), "other bytes");
+	// Capturing from an event (binding editor), and messages too long to bind.
+	Trigger c = bind::trigger_from_midi(&ev, dev)!!;
+	defer c.free();
+	assert(c.kind == MIDI_SYSEX && c.sysex.len == 8 && c.sysex[6] == 0x02 && c.device == dev);
+	Trigger d = c.copy();
+	defer d.free();
+	assert(d.same(&c) && d.sysex.ptr != c.sysex.ptr);
+	ev.sysex_len = 200;
+	assert(@catch(bind::trigger_from_midi(&ev, dev)), "dumps can't be bound");
+	// Persisted like any other trigger.
+	String dir = "build/test-tmp/bindings-sysex";
+	paths::ensure_dir(dir)!!;
+	b.save(dir)!!;
+	Bindings r;
+	r.init();
+	defer r.free();
+	r.load(dir);
+	assert(r.triggers[Action.RESTART.ordinal][0].same(t));
+}
