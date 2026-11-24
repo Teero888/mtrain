@@ -13,12 +13,27 @@ module mtrain::importer;
 import mtrain::score;
 import std::collections::list, std::math, std::sort;
 
-fn int hand_from_name(String name) @private
+fn int hand_from_name(String name)
 {
 	String n = name.to_lower_tcopy();
-	if (n.contains("right") || n.contains("rechts") || n.contains("treble") || n == "rh" || n.contains("r.h")) return 0;
-	if (n.contains("left") || n.contains("links") || n.contains("bass") || n == "lh" || n.contains("l.h")) return 1;
+	if (n.contains("right") || n.contains("rechts") || n.contains("rechte") || n.contains("droite") || n.contains("destra")
+		|| n.contains("treble") || has_word(n, "rh") || n.contains("r.h")) return 0;
+	if (n.contains("left") || n.contains("links") || n.contains("linke") || n.contains("gauche") || n.contains("sinistra")
+		|| n.contains("bass") || has_word(n, "lh") || n.contains("l.h")) return 1;
 	return -1;
+}
+
+<* w appears in s as a word of its own ("Piano RH", "rh-1"). *>
+fn bool has_word(String s, String w)
+{
+	for (sz i = 0; i + w.len <= s.len; i++)
+	{
+		if (s[i:w.len] != w) continue;
+		bool start = i == 0 || !s[i - 1].is_alpha();
+		bool end = i + w.len == s.len || !s[i + w.len].is_alpha();
+		if (start && end) return true;
+	}
+	return false;
 }
 
 fn void set_hand(Note* n, Hand h) @private
@@ -35,28 +50,47 @@ fn void assign_hands(Score* score, RawNote[] raw, TrackInfo[] tracks)
 	if (note_tracks >= 2)
 	{
 		Hand[] track_hand = mem::talloc_array(Hand, tracks.len);
-		// Names first.
-		int right = -1;
-		int left = -1;
+		// Names first (every track named for a hand: files that double the hands on more tracks).
+		int named = 0;
 		foreach (i, &t : tracks)
 		{
-			if (t.note_count == 0) continue;
-			int h = hand_from_name(t.name);
-			if (h == 0 && right < 0) right = (int)i;
-			if (h == 1 && left < 0) left = (int)i;
+			int h = t.note_count ? hand_from_name(t.name) : -1;
+			if (h >= 0)
+			{
+				track_hand[i] = h == 0 ? Hand.RIGHT : Hand.LEFT;
+				named++;
+			}
 		}
-		// Otherwise: highest average pitch = right hand, everything else left.
-		if (right < 0)
+		if (named == 0)
 		{
+			// Otherwise: highest average pitch = right hand, everything else left.
+			int right = -1;
 			double best = -1;
 			foreach (i, &t : tracks)
 			{
-				if (t.note_count == 0 || (int)i == left) continue;
+				if (t.note_count == 0) continue;
 				double avg = (double)t.pitch_sum / t.note_count;
 				if (avg > best) { best = avg; right = (int)i; }
 			}
+			foreach (i, &t : tracks) track_hand[i] = (int)i == right ? Hand.RIGHT : Hand.LEFT;
 		}
-		foreach (i, &t : tracks) track_hand[i] = (int)i == right ? Hand.RIGHT : Hand.LEFT;
+		else
+		{
+			// Unnamed tracks next to named ones: by average pitch against the middle of all notes.
+			long sum = 0;
+			long count = 0;
+			foreach (&t : tracks)
+			{
+				sum += t.pitch_sum;
+				count += t.note_count;
+			}
+			double mid = count ? (double)sum / count : 60;
+			foreach (i, &t : tracks)
+			{
+				if (t.note_count == 0 || hand_from_name(t.name) >= 0) continue;
+				track_hand[i] = (double)t.pitch_sum / t.note_count >= mid ? Hand.RIGHT : Hand.LEFT;
+			}
+		}
 		// Notes were pushed in the same order as raw; match by tick/pitch through a lookup on raw.
 		assign_by(score, raw, track_hand, true);
 		return;
