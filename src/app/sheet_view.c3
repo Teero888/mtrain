@@ -78,7 +78,6 @@ struct SheetTestState
 	String error;       // owned
 	float scroll;       // engraving x under the playhead
 	float target;
-	float zoom;         // multiplier on the default staff size (D138)
 	bool dragging;
 	float drag_mx;
 	double engrave_ms;
@@ -97,9 +96,7 @@ fn void App.sheet_load(&self, String path)
 {
 	SheetTestState* st = &self.sheet_test;
 	if (st.source == path) return;
-	float zoom = st.zoom;
 	st.free();
-	st.zoom = zoom > 0 ? zoom : 1;
 	st.source = path.copy(mem);
 	Score s;
 	if (catch err = importer::import_file(&s, path))
@@ -151,7 +148,7 @@ fn void App.draw_sheet_test(&self)
 	Engraving* e = &st.eng;
 	// D138: by default the grand staff takes about a third of the screen height.
 	float staff_h = e.staff_y[e.staves - 1] + 4;
-	float sp = h / 3 / staff_h * st.zoom;
+	float sp = h / 3 / staff_h * self.settings.sheet_zoom;
 	float playhead = w / 3;
 	float oy = h / 2 - staff_h / 2 * sp;
 	gfx::Rect area = { 0, 60, w, h - 100 };
@@ -164,7 +161,8 @@ fn void App.draw_sheet_test(&self)
 		{
 			if (u.in.mods & glfw::MOD_CONTROL)
 			{
-				st.zoom = math::clamp(st.zoom * (u.in.scroll > 0 ? 1.1f : 1 / 1.1f), 0.4f, 3.0f);
+				float* z = &self.settings.sheet_zoom;
+				*z = math::clamp(*z * (u.in.scroll > 0 ? 1.1f : 1 / 1.1f), 0.4f, 3.0f);
 			}
 			else
 			{
@@ -192,8 +190,6 @@ fn void App.draw_sheet_test(&self)
 	}
 	if (u.nav_take(id, RIGHT)) st.target = next_measure_x(e, st.target, 1);
 	if (u.nav_take(id, LEFT)) st.target = next_measure_x(e, st.target, -1);
-	if (u.key_pressed(glfw::KEY_EQUAL, glfw::MOD_CONTROL)) st.zoom = math::min(3.0f, st.zoom * 1.1f);
-	if (u.key_pressed(glfw::KEY_MINUS, glfw::MOD_CONTROL)) st.zoom = math::max(0.4f, st.zoom / 1.1f);
 	if (u.key_pressed(glfw::KEY_HOME)) st.target = 0;
 	if (u.key_pressed(glfw::KEY_END)) st.target = e.width;
 	st.target = math::clamp(st.target, 0.0f, e.width);
@@ -215,7 +211,7 @@ fn void App.draw_sheet_test(&self)
 		foreach (m : e.measures) if (m.x <= st.scroll) shown = m.measure + 1;
 		u.text_in(&self.fonts.bold, i18n::tr("screen.sheet"), { 40, 16, 400, 34 }, 26, u.theme.text);
 		u.text_in(&self.fonts.regular, string::tformat(i18n::tr("sheet.info"), e.measures.len(), e.items.len(),
-		          st.engrave_ms, shown, st.zoom), { 40, h - 40, w - 300, 24 }, 14, u.theme.text_dim);
+		          st.engrave_ms, shown, self.settings.sheet_zoom), { 40, h - 40, w - 300, 24 }, 14, u.theme.text_dim);
 	};
 }
 

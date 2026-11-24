@@ -352,6 +352,8 @@ fn void App.run_actions(&self)
 		{
 			case TOGGLE_DEBUG_OVERLAY: // D58: debug overlay (debug builds)
 				if (debug::AVAILABLE) self.overlay_open = !self.overlay_open;
+			case SHEET_ZOOM_IN: self.settings.sheet_zoom = math::min(3.0f, self.settings.sheet_zoom * 1.1f);
+			case SHEET_ZOOM_OUT: self.settings.sheet_zoom = math::max(0.4f, self.settings.sheet_zoom / 1.1f);
 			case TOGGLE_FPS: // D109
 				self.settings.show_fps = !self.settings.show_fps;
 			case TOGGLE_FULLSCREEN:

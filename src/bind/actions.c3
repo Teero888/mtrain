@@ -18,6 +18,8 @@ enum Action : char (String name, String default_keys, Context context)
 	TOGGLE_DEBUG_OVERLAY { "debug_overlay", "key:F12", GLOBAL },
 	TOGGLE_FULLSCREEN { "fullscreen", "key:F11", GLOBAL },
 	TOGGLE_FPS { "show_fps", "key:Ctrl+Shift+F", GLOBAL }, // D109
+	SHEET_ZOOM_IN { "sheet_zoom_in", "key:Ctrl+Equal", GLOBAL },   // D138
+	SHEET_ZOOM_OUT { "sheet_zoom_out", "key:Ctrl+Minus", GLOBAL },
 	// Menu navigation (D98, D99): arrows, vim h/j/k/l, Emacs Ctrl+B/N/P/F
 	NAV_UP { "nav_up", "key:Up, key:K, key:Ctrl+P", MENU },
 	NAV_DOWN { "nav_down", "key:Down, key:J, key:Ctrl+N", MENU },
