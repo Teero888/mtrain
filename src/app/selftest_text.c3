@@ -4,7 +4,7 @@ module mtrain::app;
 import mtrain::gfx;
 import std::io;
 
-<* Visual test for step (b): Nunito at several sizes and weights, Bravura music symbols on a staff. *>
+<* Visual test for step (b): Nunito at several sizes and weights, music symbols (Leland, D148) on a staff. *>
 fn void draw_text_test(Renderer* r, Fonts* fonts)
 {
 	r.rect_gradient({ 0, 0, r.view_w, r.view_h }, gfx::rgba(34, 28, 58), gfx::rgba(12, 12, 20));
@@ -27,7 +27,7 @@ fn void draw_text_test(Renderer* r, Fonts* fonts)
 	r.text(&fonts.regular, "Fallbacks: ← ↑ → ↓ ♪ ♫ · ✓ ✗ ▶ ◀ ★ · ピアノ練習 钢琴 · Kerning: AV To LT", 32, y, 24, white);
 	y += 80; // the treble clef reaches well above the staff
 
-	// A five-line staff with Bravura symbols. SMuFL: 1 em = 4 staff spaces.
+	// A five-line staff with SMuFL symbols. SMuFL: 1 em = 4 staff spaces.
 	float em = 96;
 	float space = em / 4;
 	float x0 = 32;

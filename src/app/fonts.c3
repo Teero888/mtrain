@@ -5,7 +5,7 @@ import mtrain::gfx, mtrain::store::paths;
 import std::io;
 
 <*
- The fonts used by the app (D32 Nunito for UI, D34 Bravura for music), sharing one glyph atlas. Characters
+ The fonts used by the app (D32 Nunito for UI, D148 Leland for music), sharing one glyph atlas. Characters
  Nunito lacks come from the fallback chain (D117): Noto Sans Symbols, Noto Sans Symbols 2, then installed fonts.
 *>
 struct Fonts
@@ -30,7 +30,7 @@ fn void? Fonts.load(&self)
 	self.regular.load("Nunito-Regular", paths::join(tmem, res, "fonts/Nunito-Regular.ttf"), &self.atlas)!;
 	self.semibold.load("Nunito-SemiBold", paths::join(tmem, res, "fonts/Nunito-SemiBold.ttf"), &self.atlas)!;
 	self.bold.load("Nunito-Bold", paths::join(tmem, res, "fonts/Nunito-Bold.ttf"), &self.atlas)!;
-	self.music.load("Bravura", paths::join(tmem, res, "fonts/Bravura.otf"), &self.atlas)!;
+	self.music.load("Leland", paths::join(tmem, res, "fonts/Leland.otf"), &self.atlas)!;
 	self.symbols.load("NotoSansSymbols", paths::join(tmem, res, "fonts/NotoSansSymbols-Regular.ttf"), &self.atlas)!;
 	self.symbols2.load("NotoSansSymbols2", paths::join(tmem, res, "fonts/NotoSansSymbols2-Regular.ttf"), &self.atlas)!;
 	self.chain.init(&self.atlas, self.cache_dir);

@@ -978,7 +978,7 @@ fn void App.browser_row(&self, gfx::Rect row, int vi, DirEntry* e, bool selected
 	}
 	else
 	{
-		// An eighth note from shapes (Bravura's stem is under a pixel wide at this size).
+		// An eighth note from shapes (a music font's stem is under a pixel wide at this size).
 		Color c = u.theme.accent;
 		self.r.circle(row.x + 18, cy + 5, 5, c);
 		self.r.rect({ row.x + 21.5f, cy - 10, 2, 15 }, c);
