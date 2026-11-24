@@ -41,6 +41,17 @@ fn int count_kind(Engraving* e, ItemKind k, float thick = -1)
 	return n;
 }
 
+<* Text items; with in_voice only those belonging to a voice (tuplet numbers, not bar numbers). *>
+fn int count_text(Engraving* e, String text, TextStyle style, bool in_voice = false)
+{
+	int n = 0;
+	foreach (&it : e.items)
+	{
+		if (it.kind == TEXT && it.style == style && e.texts[it.text] == text && (!in_voice || it.voice != 0)) n++;
+	}
+	return n;
+}
+
 <* Beam bars: as thick as a beam and not vertical (a final barline's thick line has the same thickness). *>
 fn int count_beams(Engraving* e)
 {
@@ -89,7 +100,7 @@ fn void computed_notation() @test
 	// Beams: F-G (one level), A.-B (one level + hook), triplet, 16-16-8 (one level + one second-level piece).
 	assert(count_beams(&e) == 6, "beam bars: %d", count_beams(&e));
 	assert(count_kind(&e, TIE) == 1, "the G4 tie across the barline");
-	assert(count_glyphs(&e, TUPLET_3) == 1);
+	assert(count_text(&e, "3", ITALIC, true) == 1, "one tuplet number (bar number 3 aside)");
 	assert(count_glyphs(&e, G_CLEF_CHANGE) == 1, "mid-measure clef change in the bass staff");
 	assert(count_glyphs(&e, REST_WHOLE) == 1 && count_glyphs(&e, REST_QUARTER) == 2);
 	assert(count_glyphs(&e, AUGMENTATION_DOT) == 2);

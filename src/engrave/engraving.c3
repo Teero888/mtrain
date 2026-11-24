@@ -13,7 +13,7 @@ enum ItemKind : char
 	GLYPH, // a SMuFL glyph with its origin (baseline) at (x, y)
 	BAR,   // a straight bar (stem, ledger line, barline, beam, bracket) from (x, y) to (x2, y2), thickness `thick`
 	TIE,   // a tie/slur arc from (x, y) to (x2, y2) bulging by `bend` (negative = up)
-	TEXT,  // text `text` (index into Engraving.texts) at (x, y) = top-left, `thick` = font size
+	TEXT,  // text `text` (index into Engraving.texts) starting at x with its baseline at y, `thick` = font size (em)
 }
 
 struct Item
@@ -30,6 +30,7 @@ struct Item
 	float min_x, max_x; // horizontal extent, for culling
 	char staff;    // 1-based staff the item belongs to, 0 = the whole system (barlines, brace)
 	char voice;    // voice of the notes/rests it belongs to, 0 = none
+	TextStyle style; // TEXT: Edwin style (D150)
 }
 
 <* Vertical extent of an item. *>
@@ -48,9 +49,17 @@ fn void Item.vext(&self, float* y0, float* y1)
 			*y0 = math::min(math::min(self.y, self.y2), mid);
 			*y1 = math::max(math::max(self.y, self.y2), mid);
 		case TEXT:
-			*y0 = self.y;
-			*y1 = self.y + self.thick;
+			*y0 = self.y - TEXT_CAP_HEIGHT[self.style] * self.thick;
+			*y1 = self.y + TEXT_DESCENT[self.style] * self.thick;
 	}
+}
+
+<* Width of s in the text font (staff spaces for size in staff spaces); kerning is ignored. *>
+fn float text_width(String s, TextStyle style, float size)
+{
+	float w = 0;
+	foreach (c : s) w += c >= 32 && c < 127 ? TEXT_ADVANCE[style][(sz)c - 32] : 0.5f;
+	return w * size;
 }
 
 <* One measure in playing order (repeats written out, D39). *>
@@ -219,7 +228,7 @@ fn String Engraving.dump(&self, Allocator allocator)
 			case GLYPH: d.appendf("glyph %s %.2f %.2f%s\n", it.sym, it.x, it.y, it.scale != 1 ? string::tformat(" x%.2f", it.scale) : "");
 			case BAR: d.appendf("bar %.2f %.2f %.2f %.2f %.2f\n", it.x, it.y, it.x2, it.y2, it.thick);
 			case TIE: d.appendf("tie %.2f %.2f %.2f %.2f %.2f\n", it.x, it.y, it.x2, it.y2, it.bend);
-			case TEXT: d.appendf("text \"%s\" %.2f %.2f %.2f\n", self.texts[it.text], it.x, it.y, it.thick);
+			case TEXT: d.appendf("text \"%s\" %s %.2f %.2f %.2f\n", self.texts[it.text], it.style, it.x, it.y, it.thick);
 		}
 	}
 	return d.str_view();
@@ -249,11 +258,15 @@ fn void Engraving.tie(&self, float x, float y, float x2, float y2, float bend)
 	                  .voice = (char)self.cur_voice });
 }
 
-fn void Engraving.text(&self, String s, float x, float y, float size, float approx_w)
+<* Text with its baseline at y; returns its width. *>
+fn float Engraving.text(&self, String s, float x, float y, float size, TextStyle style)
 {
+	float w = text_width(s, style, size);
 	self.texts.push(s.copy(mem));
 	self.items.push({ .kind = TEXT, .x = x, .y = y, .thick = size, .text = (int)self.texts.len() - 1, .note = -1,
-	                  .min_x = x, .max_x = x + approx_w, .staff = (char)self.cur_staff });
+	                  .min_x = x, .max_x = x + w, .staff = (char)self.cur_staff, .voice = (char)self.cur_voice,
+	                  .style = style });
+	return w;
 }
 
 fn float Sym.width(self) => self.x1 - self.x0;

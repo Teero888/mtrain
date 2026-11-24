@@ -70,16 +70,6 @@ enum Sym : char (uint cp, float x0, float y0, float x1, float y1, float up_x, fl
 	REST_32ND { 0xE4E8, 0f, -2.029f, 1.563f, 1.839f, 0f, 0f, 0f, 0f },
 	REST_64TH { 0xE4E9, -0.002f, -3.032f, 1.69f, 1.855f, 0f, 0f, 0f, 0f },
 	REST_128TH { 0xE4EA, -0.002f, -3.036f, 1.899f, 2.867f, 0f, 0f, 0f, 0f },
-	TUPLET_0 { 0xE880, 0f, -0.028f, 1.092f, 1.452f, 0f, 0f, 0f, 0f },
-	TUPLET_1 { 0xE881, 0f, 0f, 0.956f, 1.452f, 0f, 0f, 0f, 0f },
-	TUPLET_2 { 0xE882, -0.001f, 0f, 1.188f, 1.448f, 0f, 0f, 0f, 0f },
-	TUPLET_3 { 0xE883, 0f, -0.032f, 1.116f, 1.448f, 0f, 0f, 0f, 0f },
-	TUPLET_4 { 0xE884, 0f, 0f, 1.144f, 1.452f, 0f, 0f, 0f, 0f },
-	TUPLET_5 { 0xE885, 0f, -0.024f, 1.18f, 1.456f, 0f, 0f, 0f, 0f },
-	TUPLET_6 { 0xE886, 0f, -0.02f, 1.116f, 1.46f, 0f, 0f, 0f, 0f },
-	TUPLET_7 { 0xE887, 0f, -0.02f, 1.088f, 1.46f, 0f, 0f, 0f, 0f },
-	TUPLET_8 { 0xE888, 0f, -0.02f, 1.132f, 1.46f, 0f, 0f, 0f, 0f },
-	TUPLET_9 { 0xE889, 0f, 0f, 1.116f, 1.48f, 0f, 0f, 0f, 0f },
 }
 
 // The font's engraving defaults (staff spaces).

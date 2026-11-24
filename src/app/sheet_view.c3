@@ -40,7 +40,10 @@ fn void draw_engraving(Renderer* r, Fonts* fonts, Engraving* e, float ox, float 
 			case TIE:
 				draw_tie(r, ax, ay, ox + it.x2 * sp, oy + it.y2 * sp, it.bend * sp, sp, ink);
 			case TEXT:
-				r.text(&fonts.regular, e.texts[it.text], ax, ay, it.thick * sp, ink);
+				// D150: Edwin; the item's y is the baseline, Renderer.text takes the top of the line box.
+				Font* f = &fonts.text[it.style];
+				float size = it.thick * sp;
+				r.text(f, e.texts[it.text], ax, ay - f.ascender(size), size, ink);
 		}
 	}
 }

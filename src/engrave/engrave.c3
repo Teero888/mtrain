@@ -33,6 +33,12 @@ const float ACC_GAP = 0.25;        // accidental to notehead
 const float ACC_ACC_GAP = 0.22;    // between accidental columns
 const float DOT_GAP = 0.5;         // notehead to the first dot
 const float DOT_DOT = 0.65;        // dot to dot
+// Text (D150, Edwin; sizes are em in staff spaces, MuseScore's 10/11 pt at its 1.75 mm staff space).
+const float NUMBER_SIZE = 2.0;     // bar numbers (italic), baseline 1.9 above the top staff
+const float TUPLET_SIZE = 2.0;     // tuplet numbers (italic)
+const float TEXT_SIZE = 2.2;       // volta numbers (roman), D.C. / D.S. / Fine / To Coda (italic)
+const float VOLTA_Y = -6.2;        // volta line, above the bar numbers
+const float VOLTA_HOOK = 1.9;
 const float REST_CLEAR = 0.3;      // a rest keeps this far from the symbols of other voices (MuseScore-like)
 
 struct EngraveOptions
@@ -366,8 +372,6 @@ fn float Engraver.key_signature(&self, float x, KeySig old, KeySig key)
 	return right;
 }
 
-const Sym[10] TUPLET_DIGITS = { TUPLET_0, TUPLET_1, TUPLET_2, TUPLET_3, TUPLET_4, TUPLET_5, TUPLET_6, TUPLET_7,
-                                TUPLET_8, TUPLET_9 };
 const Sym[10] TIME_DIGITS = { TIME_SIG_0, TIME_SIG_1, TIME_SIG_2, TIME_SIG_3, TIME_SIG_4, TIME_SIG_5, TIME_SIG_6,
                               TIME_SIG_7, TIME_SIG_8, TIME_SIG_9 };
 
@@ -790,8 +794,8 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 	if (self.opt.measure_numbers && m.number.len)
 	{
 		// Above the top staff; lifted over notes that reach higher there (MuseScore's autoplace).
-		float w = 0.7f * (float)m.number.len;
-		float ny = -2.4f;
+		float w = text_width(m.number, ITALIC, NUMBER_SIZE);
+		float ny = -1.9f; // baseline
 		for (sz i = first_item; i < out.items.len(); i++)
 		{
 			Item* it = &out.items[i];
@@ -799,15 +803,15 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 			float iy0;
 			float iy1;
 			it.vext(&iy0, &iy1);
-			ny = math::min(ny, iy0 - 0.5f - 1.2f);
+			ny = math::min(ny, iy0 - 0.5f);
 		}
-		out.text(m.number, x + 0.2f, ny, 1.2f, w);
+		out.text(m.number, x + 0.2f, ny, NUMBER_SIZE, ITALIC);
 	}
-	if (m.segno) out.glyph(SEGNO, content_x, -3.0f);
-	if (m.coda) out.glyph(CODA, content_x, -3.0f);
+	if (m.segno) out.glyph(SEGNO, content_x + 1.0f, -4.2f);
+	if (m.coda) out.glyph(CODA, content_x + 1.0f, -4.6f);
 	self.volta(box, m, x, bar_x, top);
 	String jump = m.da_capo ? "D.C." : (m.dal_segno ? "D.S." : (m.fine ? "Fine" : (m.to_coda ? "To Coda" : "")));
-	if (jump.len) out.text(jump, bar_x - 0.6f * (float)jump.len - 0.4f, -2.6f, 1.4f, 0.6f * (float)jump.len);
+	if (jump.len) out.text(jump, bar_x - text_width(jump, ITALIC, TEXT_SIZE) - 0.4f, -1.9f, TEXT_SIZE, ITALIC);
 
 	// Clef changes at the start of the next measure go before this barline (MuseScore's convention).
 	if (next_tick >= 0)
@@ -1519,16 +1523,19 @@ fn void Engraver.draw_tuplets(&self)
 		out.cur_voice = c.voice;
 		int number = c.tup_actual ? c.tup_actual : 3;
 		bool above = c.up || c.stemless;
-		float y = above ? min_y - 1.2f : max_y + 1.2f;
+		// MuseScore: the number (Edwin italic) keeps 0.5 from the notes or beam; a bracket runs through its middle.
+		String num = string::tformat("%d", number);
+		float tw = text_width(num, ITALIC, TUPLET_SIZE);
+		float th = TEXT_CAP_HEIGHT[TextStyle.ITALIC] * TUPLET_SIZE;
+		float y = above ? min_y - 0.5f - th / 2 : max_y + 0.4f + th / 2; // middle of the number
 		float xa = c.x;
 		float xb = e.x + e.head_w;
 		float mx = (xa + xb) / 2;
-		Sym digit = TUPLET_DIGITS[number % 10];
 		bool bracket = c.tup_bracket == 1 || (c.tup_bracket == 0 && !all_beamed);
-		out.glyph(digit, mx - digit.width() / 2, y + 0.6f);
+		out.text(num, mx - tw / 2, y + th / 2, TUPLET_SIZE, ITALIC);
 		if (bracket)
 		{
-			float gap = digit.width() / 2 + 0.3f;
+			float gap = tw / 2 + 0.3f;
 			float hook = above ? 0.6f : -0.6f;
 			out.bar(xa, y, mx - gap, y, TUPLET_BRACKET_THICKNESS);
 			out.bar(mx + gap, y, xb, y, TUPLET_BRACKET_THICKNESS);
@@ -1624,13 +1631,13 @@ fn void Engraver.repeat_dots(&self, float x)
 fn void Engraver.volta(&self, int box, Measure* m, float x, float bar_x, float top)
 {
 	Engraving* out = self.out;
-	float y = -4.6f; // above the bar numbers
+	float y = VOLTA_Y;
 	if (m.ending_start == START || (m.ending.len && self.volta_start < 0))
 	{
 		self.close_volta(x);
 		self.volta_start = box;
-		out.bar(x + 0.2f, y, x + 0.2f, y + 1.5f, REPEAT_ENDING_LINE_THICKNESS);
-		out.text(string::tformat("%s.", m.ending), x + 0.5f, y + 0.2f, 1.3f, 1.0f);
+		out.bar(x + 0.2f, y, x + 0.2f, y + VOLTA_HOOK, REPEAT_ENDING_LINE_THICKNESS);
+		out.text(string::tformat("%s.", m.ending), x + 0.6f, y + 0.4f + TEXT_CAP_HEIGHT[TextStyle.ROMAN] * TEXT_SIZE, TEXT_SIZE, ROMAN);
 	}
 	if (self.volta_start >= 0 && m.ending.len)
 	{
@@ -1638,7 +1645,7 @@ fn void Engraver.volta(&self, int box, Measure* m, float x, float bar_x, float t
 	}
 	if (m.ending_stop != NONE && self.volta_start >= 0)
 	{
-		if (m.ending_stop == STOP) out.bar(bar_x - 0.2f, y, bar_x - 0.2f, y + 1.5f, REPEAT_ENDING_LINE_THICKNESS);
+		if (m.ending_stop == STOP) out.bar(bar_x - 0.2f, y, bar_x - 0.2f, y + VOLTA_HOOK, REPEAT_ENDING_LINE_THICKNESS);
 		self.volta_start = -1;
 	}
 }

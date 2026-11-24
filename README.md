@@ -15,7 +15,8 @@ with a test screen. No play modes yet. Design decisions live in [`planning/DECIS
 - for the headless self-tests: `xorg-server-xvfb`; optional `xdotool`
 
 Third-party code (miniaudio, stb_truetype, Dear ImGui, cimgui, the C3 GLFW/OpenGL bindings) and the fonts
-(Nunito, Leland, Noto Sans Symbols 1 and 2) are committed in `lib/` and `resources/`.
+(Nunito, Leland, Edwin, Noto Sans Symbols 1 and 2) are committed in `lib/` and `resources/`.
+`scripts/gen_smufl_meta.py` (regenerates the engraver's font tables) needs `python-fonttools`.
 
 ## Build and run
 
