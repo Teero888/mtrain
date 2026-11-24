@@ -136,6 +136,7 @@ struct Engraver
 	List{RestItem} rests;
 	List{Col} cols;
 	ichar[128][4] alter;   // computed accidentals: [staff][diatonic step] (C3 reads array types left to right)
+	bool[4] multi;         // staves with several voices in the current measure
 	List{TieOcc} ties;     // tie starts waiting for their end
 	int volta_start;       // measure box index where the current volta bracket started (-1 none)
 }
@@ -639,6 +640,7 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 	sz r0 = lower_bound(s.rests, m.tick);
 	sz r1 = lower_bound(s.rests, end);
 	for (sz i = r0; i < r1; i++) self.note_voice(s.rests[i].staff, s.rests[i].voice, &lowest_voice, &multi);
+	self.multi = multi;
 
 	// Stem directions.
 	foreach (&c : self.chords)
@@ -1342,8 +1344,9 @@ fn void Engraver.unify_beam_directions(&self)
 			continue;
 		}
 		bool up = ups >= downs;
-		if (!self.s.has_stems)
+		if (!self.s.has_stems && !self.multi[math::clamp((int)c.staff, 1, 4) - 1])
 		{
+			// (With several voices the voice decides, as for single chords.)
 			// Direction from the extremes of the whole group, like a single chord.
 			float mid = self.staff_top(c.staff) + 2;
 			float top = 1e9;
