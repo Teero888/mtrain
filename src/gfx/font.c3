@@ -26,10 +26,16 @@ extern fn void mt_font_free_bitmap(char* bitmap);
 const int SDF_BASE_PX = 64;   // D78: glyphs rasterised at 64 px per em
 const int SDF_PADDING = 8;    // D78: 8 px spread
 const char SDF_ONEDGE = 128;
+// Glyphs drawn larger than SDF_BIG_ABOVE device pixels per em use a second distance field rasterised at
+// SDF_BIG_FACTOR times the resolution, cached under the codepoint with BIG_GLYPH set. Without it, thin parts of
+// big symbols (the tip of a grand staff brace) break up when the 64 px field is magnified.
+const uint BIG_GLYPH = 0x8000_0000;
+const int SDF_BIG_FACTOR = 4;
+const float SDF_BIG_ABOVE = 1.5f * SDF_BASE_PX;
 const float SDF_DIST_SCALE = 128.0f / SDF_PADDING;
 const int ATLAS_SIZE = 2048;
 const uint CACHE_MAGIC = 0x46445353; // "SSDF"
-const uint CACHE_VERSION = 2; // 2: own SDF generator (csrc/font_shim.c)
+const uint CACHE_VERSION = 3; // 2: own SDF generator (csrc/font_shim.c); 3: big variants (BIG_GLYPH)
 
 faultdef FONT_LOAD_FAILED, ATLAS_FULL, BAD_CACHE;
 
@@ -83,7 +89,8 @@ struct Glyph
 	Font* owner;   // the font it was rendered from (a fallback font for borrowed glyphs; not stored in caches)
 	int index;     // glyph index in that font (0 = missing)
 	float advance; // at SDF_BASE_PX
-	int xoff, yoff, w, h; // bitmap offset from the pen on the baseline and size, at SDF_BASE_PX (0 size = blank)
+	int xoff, yoff, w, h; // bitmap offset from the pen on the baseline and size, at SDF_BASE_PX (0 size = blank;
+	                      // big variants: at SDF_BIG_FACTOR * SDF_BASE_PX)
 	int ax, ay;    // atlas position
 }
 
@@ -136,13 +143,18 @@ fn float Font.line_height(&self, float size) => (float)(self.ascent - self.desce
 
 fn bool Font.has(&self, uint codepoint) => mt_font_glyph_index(self.handle, (int)codepoint) != 0;
 
-<* Finds or rasterises a glyph; a character the font lacks is borrowed from the fallback chain if possible. *>
+<*
+ Finds or rasterises a glyph; a character the font lacks is borrowed from the fallback chain if possible.
+ With BIG_GLYPH set in codepoint, the high-resolution variant (own glyphs only).
+*>
 fn Glyph* Font.glyph(&self, uint codepoint)
 {
 	if (try g = self.glyphs.get_ref(codepoint)) return g;
+	bool big = (codepoint & BIG_GLYPH) != 0;
 	Glyph g;
 	g.owner = self;
-	g.index = mt_font_glyph_index(self.handle, (int)codepoint);
+	g.index = mt_font_glyph_index(self.handle, (int)(codepoint & ~BIG_GLYPH));
+	if (big && g.index == 0) return self.glyph(codepoint & ~BIG_GLYPH);
 	if (g.index == 0 && self.chain && codepoint >= 0x20)
 	{
 		if (Font* other = self.chain.find(codepoint))
@@ -156,8 +168,8 @@ fn Glyph* Font.glyph(&self, uint codepoint)
 	mt_font_glyph_hmetrics(self.handle, g.index, &adv, &lsb);
 	g.advance = adv * self.base_scale;
 	int w, h, xoff, yoff;
-	char* bmp = mt_font_glyph_sdf(self.handle, self.base_scale, g.index, SDF_PADDING, SDF_ONEDGE, SDF_DIST_SCALE,
-	                              &w, &h, &xoff, &yoff);
+	char* bmp = mt_font_glyph_sdf(self.handle, self.base_scale * (big ? SDF_BIG_FACTOR : 1), g.index, SDF_PADDING,
+	                              SDF_ONEDGE, SDF_DIST_SCALE, &w, &h, &xoff, &yoff);
 	if (bmp)
 	{
 		defer mt_font_free_bitmap(bmp);
@@ -240,8 +252,21 @@ fn sz Font.index_at(&self, String s, float size, float x)
 <* Draws one glyph with its pen position on the baseline at (x, y). Returns the advance. *>
 fn float Renderer.glyph(&self, Font* font, uint codepoint, float x, float y, float size, Color c)
 {
-	Glyph* g = font.glyph(codepoint);
 	float f = font.factor(size);
+	if (size * self.scale > SDF_BIG_ABOVE)
+	{
+		Glyph* big = font.glyph(codepoint | BIG_GLYPH);
+		if (big.owner == font && big.w > 0)
+		{
+			float fb = f / SDF_BIG_FACTOR;
+			Rect dst = { x + big.xoff * fb, y + big.yoff * fb, big.w * fb, big.h * fb };
+			float inv = 1.0f / ATLAS_SIZE;
+			Rect uv = { big.ax * inv, big.ay * inv, big.w * inv, big.h * inv };
+			self.textured_quad(font.atlas.tex, dst, uv, c, SDF_GLYPH);
+			return big.advance * f;
+		}
+	}
+	Glyph* g = font.glyph(codepoint);
 	if (g.w > 0)
 	{
 		Rect dst = { x + g.xoff * f, y + g.yoff * f, g.w * f, g.h * f };
