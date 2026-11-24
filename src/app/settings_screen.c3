@@ -137,6 +137,7 @@ fn void App.draw_settings(&self)
 	}
 	u.toggle(i18n::tr("settings.show_fps"), &s.show_fps);
 	u.slider(i18n::tr("settings.sheet_zoom"), &s.sheet_zoom, 0.4f, 3.0f, "%.2f", 0.1f);
+	u.toggle(i18n::tr("settings.sheet_paper"), &s.sheet_paper);
 	if (u.toggle(i18n::tr("settings.vsync"), &s.vsync)) changed = true;
 	bool borderless = self.win.borderless;
 	if (u.toggle(i18n::tr("settings.borderless"), &borderless))

@@ -34,6 +34,7 @@ struct Settings
 	float ui_scale;          // D61: multiplier on the monitor content scale
 	bool show_fps;           // D108/D109: FPS and frame-time graph in the top-right corner
 	float sheet_zoom;        // D138: sheet music size, 1 = grand staff about a third of the screen height
+	bool sheet_paper;        // D144: dark ink on a light "paper" background (default: light on dark)
 	// [audio]
 	String audio_backend;    // default | alsa | pulse | jack
 	String soundfont;        // "auto" = first installed of the D57 list, or a path
@@ -136,6 +137,7 @@ fn void Settings.apply_doc(&self, IniDoc* doc)
 	if (try v = doc.get_float("display", "ui_scale")) self.ui_scale = (float)math::clamp(v, 0.5, 3.0);
 	if (try v = doc.get_bool("display", "show_fps")) self.show_fps = v;
 	if (try v = doc.get_float("display", "sheet_zoom")) self.sheet_zoom = (float)math::clamp(v, 0.4, 3.0);
+	if (try v = doc.get("display", "sheet_colors")) self.sheet_paper = v == "paper";
 	if (try v = doc.get("audio", "backend")) replace(&self.audio_backend, v);
 	if (try v = doc.get("audio", "soundfont")) replace(&self.soundfont, v);
 	if (try v = doc.get_float("audio", "master_volume")) self.master_volume = (float)math::clamp(v, 0.0, 2.0);
@@ -173,6 +175,7 @@ fn void Settings.to_doc(&self, IniDoc* doc)
 	doc.set_float("display", "ui_scale", self.ui_scale);
 	doc.set_bool("display", "show_fps", self.show_fps);
 	doc.set_float("display", "sheet_zoom", self.sheet_zoom);
+	doc.set("display", "sheet_colors", self.sheet_paper ? "paper" : "dark");
 	doc.set_comment("audio", "backend: default | alsa | pulse | jack   soundfont: auto or a path to an .sf2");
 	doc.set("audio", "backend", self.audio_backend);
 	doc.set("audio", "soundfont", self.soundfont);

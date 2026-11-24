@@ -67,6 +67,9 @@ fn void draw_tie(Renderer* r, float x0, float y0, float x1, float y1, float bend
 	}
 }
 
+const Color PAPER = { 248, 246, 240, 255 };   // D144 paper look (warm white, like MuseScore's default paper)
+const Color PAPER_INK = { 20, 20, 24, 255 };
+
 // ---------------------------------------------------------------------------------------------
 // Test screen (milestone 2 step 1): the engraved piece in the horizontal scroll view.
 
@@ -146,9 +149,11 @@ fn void App.draw_sheet_test(&self)
 		return;
 	}
 	Engraving* e = &st.eng;
-	// D138: by default the grand staff takes about a third of the screen height.
+	// D138: by default a grand staff (two staves, 6.5 apart) takes about a third of the screen height; pieces
+	// whose staves must be further apart (autoplace) get taller, not smaller.
 	float staff_h = e.staff_y[e.staves - 1] + 4;
-	float sp = h / 3 / staff_h * self.settings.sheet_zoom;
+	float nominal_h = (float)e.staves * 4 + (float)(e.staves - 1) * engrave::STAFF_GAP;
+	float sp = h / 3 / nominal_h * self.settings.sheet_zoom;
 	float playhead = w / 3;
 	float oy = h / 2 - staff_h / 2 * sp;
 	gfx::Rect area = { 12, 64, w - 24, h - 112 }; // inset so the focus ring's rounded corners fit on screen
@@ -200,8 +205,15 @@ fn void App.draw_sheet_test(&self)
 	float ox = playhead - st.scroll * sp;
 	float x0 = (0 - ox) / sp;
 	float x1 = (w - ox) / sp;
+	// D144: light notation on the dark background, or dark ink on paper.
+	Color ink = u.theme.text;
+	if (self.settings.sheet_paper)
+	{
+		self.r.rounded_rect(area, 12, PAPER);
+		ink = PAPER_INK;
+	}
 	self.r.push_clip(area);
-	draw_engraving(&self.r, &self.fonts, e, ox, oy, sp, x0, x1, u.theme.text);
+	draw_engraving(&self.r, &self.fonts, e, ox, oy, sp, x0, x1, ink);
 	self.r.rect({ playhead - 1, oy + (e.top - 1) * sp, 2, (e.bottom - e.top + 2) * sp }, u.theme.accent.with_alpha(0.7f));
 	self.r.pop_clip();
 	u.nav_ring(id, area, 12);
