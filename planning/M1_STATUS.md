@@ -84,3 +84,15 @@ dialog. Built the same day:
   self-tests now fail on any panel overflow (PV68).
 - FPS cap is one slider (30–1000, Unlimited, "auto" until moved); Show FPS (Settings switch, Ctrl+Shift+F) draws
   the per-frame FPS and a frame-time graph top right (D106–D109, PV69).
+
+## Follow-up 2026-11-24 (4): review of the provisional choices (round 27, D110–D120)
+
+- Audio buffer 16 ms → 5.3 ms (2 × 128 frames through PipeWire's PulseAudio layer; PV70).
+- Bound keys are silent only while their action is active; Esc cancels a binding capture.
+- Kerning: already worked (stb_truetype reads GPOS); now covered by a test.
+- Fallback fonts: Noto Sans Symbols + Symbols 2 bundled, then installed fonts via fontconfig (CJK file names render).
+- SysEx messages can be bound and show in the MIDI monitor.
+- Verified: 76 unit tests (new: kerning, fallback chain incl. fontconfig and cache separation, SysEx over the real
+  ALSA sequencer incl. chunked and long messages, SysEx triggers, context-dependent silencing); self-tests;
+  sanitizer runs of the text, MIDI and bindings screens (no errors, no leaks from mtrain code); muted audio
+  stress runs per buffer size with pw-top.

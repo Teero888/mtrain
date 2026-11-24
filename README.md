@@ -9,13 +9,13 @@ with a test screen. No play modes yet. Design decisions live in [`planning/DECIS
 
 ## Requirements (Arch Linux)
 
-- `c3c` (0.8.6), `glfw`, `fluidsynth`, `alsa-lib`
+- `c3c` (0.8.6), `glfw`, `fluidsynth`, `alsa-lib`, `fontconfig` (fallback fonts for characters the bundled fonts lack)
 - `clang` (for the Dear ImGui debug overlay of the debug build)
 - a SoundFont: Salamander Grand Piano, FluidR3 or freepats in `/usr/share/soundfonts/` (or set one in settings)
 - for the headless self-tests: `xorg-server-xvfb`; optional `xdotool`
 
 Third-party code (miniaudio, stb_truetype, Dear ImGui, cimgui, the C3 GLFW/OpenGL bindings) and the fonts
-(Nunito, Bravura) are committed in `lib/` and `resources/`.
+(Nunito, Bravura, Noto Sans Symbols 1 and 2) are committed in `lib/` and `resources/`.
 
 ## Build and run
 

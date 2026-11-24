@@ -166,8 +166,8 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D113 | GLFW binding (D75, PV02) | **Confirmed:** official `c3lang/glfw`, bundled static library removed so the system libglfw is linked |
 | D114 | Bound piano keys (PV50) | **Silent where active:** a bound note is silenced (and never counts as played) only while its action's context is active; GLOBAL actions always. Bound controllers still reach the synth |
 | D115 | Binding capture (PV52) | **Esc cancels** a capture (Esc itself can be bound via bindings.ini or a MIDI control) |
-| D116 | Kerning (PV15) | **Add GPOS pair kerning now** (own parser, no new dependency) |
-| D117 | Fallback fonts (PV18) | **Bundled + system:** bundle Noto Sans Symbols 2 for the UI's symbols; for anything still missing ask fontconfig for an installed font with the character (Linux; other platforms later) |
+| D116 | Kerning (PV15) | **Add GPOS pair kerning now** (own parser, no new dependency). **Outcome:** nothing to build: stb_truetype 1.28 already reads Nunito's GPOS pair kerning (AV −55/1000 em) and mtrain already applied it; PV15's claim was wrong. A regression test now checks it |
+| D117 | Fallback fonts (PV18) | **Bundled + system:** bundle **Noto Sans Symbols + Noto Sans Symbols 2** (round 28) for the UI's symbols; for anything still missing ask fontconfig for an installed font with the character (Linux; other platforms later) |
 | D118 | System MIDI messages (PV31) | **SysEx bindable:** actions can be bound to a specific SysEx message; clock, active sensing and other system messages are still dropped |
 | D119 | GLFW binding bug (PV61) | **Not reported** upstream; our own correct declaration stays |
 | D120 | Saving settings (PV43) | **Confirmed:** Save button + always on exit |
@@ -487,6 +487,11 @@ test hub is replaced by the main menu in milestone 2); PV43 = D120; PV47 was res
 - **D117 (PV18) fallback font:** **Bundled + system (rec)** · Bundled only · System only (fontconfig).
 - **D118 (PV31) system MIDI messages:** Show in the monitor only (rec) · **Make SysEx bindable** · Keep dropping.
 - **D119 (PV61) report the binding bug:** Draft it, you post (rec) · Post it with gh · **Don't report**.
+
+### Round 28 (2026-11-24, while building D110–D118)
+- **D117 correction:** the question had said Noto Sans Symbols 2 covers arrows and ♪; it doesn't (they are in Noto
+  Sans Symbols). Options: **Both (rec)** (Symbols + Symbols 2, ~880 KB) · Symbols 2 only · Symbols only.
+- **D116:** found while building it that kerning already worked (see the D116 row); no question needed.
 
 ---
 

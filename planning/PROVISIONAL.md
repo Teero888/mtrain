@@ -299,3 +299,30 @@ New provisional choices continue at PV70.
   time, not averaged, D108) and one 1-unit bar per frame for the last 120 frames; the graph is twice the target
   frame time high (target = the cap, or the refresh rate when unlimited), the middle line marks the target, and
   frames longer than 1.5 × the target are red. It is drawn over everything except the ImGui overlay.
+
+## Review follow-ups (2026-11-24, implementing D110–D118)
+
+- **PV70 Audio buffer (D110):** miniaudio 0.11 has no native PipeWire backend. Measured on this machine:
+  PulseAudio path 3 × 256 = 768 frames (16 ms, the old default); PipeWire runs PulseAudio streams at a minimum
+  quantum of 256 frames, so the new request is **2 × 128 = 256 frames (5.3 ms)**; smaller requests are granted but
+  can't lower the delay. ALSA path: 128 × 3 (8 ms). JACK path: 128 frames, but miniaudio opens one port per
+  physical output and connects to all of them (it also played into the laptop speakers and HDMI), so it is not
+  used. If the device refuses 2 × 128, mtrain falls back to 3 × 256. Under a muted stress test (12-note
+  Salamander chords every 150 ms) no PipeWire errors occurred. mtrain logs the buffer it got at startup;
+  developer options `--audio-period N`, `--audio-periods N`, `--audio-stress`. Note: the default output (Creative
+  BT-L3) is a Bluetooth transmitter, which adds far more delay than this buffer.
+- **PV71 Fallback fonts (D117):** order Nunito → Noto Sans Symbols → Noto Sans Symbols 2 → installed fonts via
+  fontconfig (regular upright sans-serif preferred; colour/bitmap fonts such as emoji and non-TrueType/OpenType
+  files skipped; named instances of variable fonts unsupported). Installed fonts load on first use (Noto CJK
+  collections are ~20 MB each) and get their own glyph cache (`sys-<file>-<face>`). Bold and semibold text use
+  the regular-weight fallbacks; no kerning between glyphs of different fonts. The atlas limit (PV13) still
+  applies: very many CJK characters could fill it. The Arch package's LICENSE file is Apache 2.0, so
+  `resources/fonts/Noto-OFL.txt` is the OFL 1.1 text with the Noto copyright line the fonts themselves carry.
+  The "Text & music font" test screen shows a fallback sample line.
+- **PV72 SysEx (D118):** chunks are joined per source into one message (up to 4096 bytes; a new F0 starts over);
+  the first 64 bytes are kept per event, so messages up to 64 bytes can be bound (button messages are short;
+  dumps only show in the MIDI monitor). Format `midi:"<device>"|*:sysex:<HEX>` (no channel), matched byte for
+  byte. SysEx never goes to the synth. Clock, active sensing and other system messages are still dropped. The
+  monitor shows the first 16 bytes and the length.
+- **PV73 Bindings follow-ups (D114/D115):** Esc with any modifiers cancels a capture. The silenced notes are
+  recomputed whenever the binding context switches (`App.set_binding_context`, for the play modes).
