@@ -16,6 +16,11 @@ for screen in hub renderer text ui midi audio settings bindings library; do
 	if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \
 	   xvfb-run -a -s "-screen 0 1280x720x24" "$bin" --selftest "$screen" --frames 60 \
 	   --screenshot "build/shots/$screen.png" >"$log" 2>&1; then
+		if grep -q '^layout:' "$log"; then
+			echo "FAIL  $screen ($(grep '^layout:' "$log"))"
+			fail=1
+			continue
+		fi
 		echo "ok    $screen"
 	else
 		echo "FAIL  $screen (see $log)"

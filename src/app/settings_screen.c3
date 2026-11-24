@@ -88,7 +88,8 @@ fn void App.draw_settings(&self)
 	bool changed = false;
 
 	u.begin_panel({ x, 40, col_w, h }, i18n::tr("settings.title"));
-	gfx::Rect scroll = u.next_rect(0, h - 140);
+	// Below the list: the button row and the status line (space kept for it so nothing jumps).
+	gfx::Rect scroll = u.next_rect(0, u.fill_h(2 * u.theme.spacing + u.theme.widget_h + u.font.line_height(15)));
 	u.begin_scroll("settings-left", scroll);
 	u.label(i18n::tr("settings.paths"), u.theme.text_dim, 15);
 	u.label(string::tformat("config  %s", self.config_dir), u.theme.text, 14);
@@ -166,7 +167,7 @@ fn void App.draw_settings(&self)
 	u.end_panel();
 
 	u.begin_panel({ x + col_w + 24, 40, col_w, h }, i18n::tr("settings.theme"));
-	gfx::Rect cscroll = u.next_rect(0, h - 80);
+	gfx::Rect cscroll = u.next_rect(0, u.fill_h());
 	u.begin_scroll("settings-colors", cscroll);
 	foreach (i, key : store::THEME_KEYS)
 	{

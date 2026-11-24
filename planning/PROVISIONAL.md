@@ -263,6 +263,9 @@ Format: **choice**, then alternatives considered and why this was picked.
     BPM and beats 1; presses land on the step grid. Keyboard steps have no Shift variant (Shift+arrows are not
     navigation keys).
   - Scroll areas without focusable content (e.g. the MIDI event log) are one stop; up/down scroll them by 80.
+  - The focus ring is drawn up to 7 units outside its widget, so scroll-area content is inset by 8 units on the
+    left and top (the scrollbar strip covers the right, the row spacing the bottom); before this the ring was
+    clipped on the left in lists (owner's report).
   - While editing a text field, Tab/Shift+Tab, ↑/↓ and Ctrl+N/Ctrl+P stop editing and move (fixed keys, not the
     bindings); Ctrl+F/Ctrl+B move the caret; Ctrl+A stays select-all (D92) rather than Emacs' line start.
   - Labels may use `###id` (Dear ImGui style) so a widget keeps its focus when its text changes (Import n files,

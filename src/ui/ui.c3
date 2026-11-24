@@ -142,6 +142,7 @@ struct Ui
 	bool search_failed;
 	String search_label;        // "I-search" (from the string table)
 	String search_failed_label; // "Failing I-search"
+	int overflows;           // panels whose content stuck out of them this frame (checked by the self-tests)
 	// D57 UI sounds: called with a ui::Sound when a widget is clicked (null = silent).
 	SoundFn sound_fn;
 	void* sound_user;
@@ -384,6 +385,7 @@ fn void Ui.begin_frame(&self, double time, float dt)
 	self.nav_items.clear();
 	self.nav_text.clear();
 	self.nav_focus_at_begin = self.nav_focus;
+	self.overflows = 0;
 	self.search_claimed = false;
 	self.nav_suspended = false;
 }
@@ -451,6 +453,17 @@ fn Layout Ui.pop_layout(&self)
 		p.content_bottom = math::max(p.content_bottom, l.area.y + used_h);
 	}
 	return l;
+}
+
+<*
+ Height left in the current layout after reserving `reserve` for what follows below (a footer row is
+ theme.widget_h + theme.spacing), at least min. Use it for lists instead of guessed numbers, so a footer ends
+ exactly at the panel's padding.
+*>
+fn float Ui.fill_h(&self, float reserve = 0, float min = 60)
+{
+	Layout* l = self.layout();
+	return math::max(min, l.area.bottom() - l.y - reserve);
 }
 
 <* Starts a horizontal row of height h; widgets placed in it go left to right. *>

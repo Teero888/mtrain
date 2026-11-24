@@ -111,7 +111,7 @@ fn void App.draw_midi_monitor(&self)
 	u.label(string::tformat("received %d   dropped %d   latency last %.2f ms  max %.2f ms", self.midi_log.total,
 	        m.to_main.dropped.load(), self.midi_log.last_latency_ns / 1e6, self.midi_log.max_latency_ns / 1e6),
 	        u.theme.text_dim, 15);
-	gfx::Rect list = u.next_rect(0, h - 110);
+	gfx::Rect list = u.next_rect(0, u.fill_h());
 	u.begin_scroll("midi-events", list);
 	if (self.midi_log.count == 0) u.label("Play something on a connected keyboard...", u.theme.text_dim);
 	for (int i = 0; i < self.midi_log.count; i++)

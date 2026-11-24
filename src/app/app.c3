@@ -284,6 +284,8 @@ fn void App.main_loop(&self)
 			self.r.end_frame();
 			self.draw_overlay();
 			if (last && self.opt.screenshot.len > 0) self.write_screenshot();
+			// Self-tests: content sticking out of a panel is a layout bug (scripts/selftest.sh fails on this line).
+			if (last && self.ui.overflows > 0) io::eprintfn("layout: content overflows %d panel(s)", self.ui.overflows);
 		};
 		self.win.swap();
 		if (last) break;
@@ -451,7 +453,7 @@ fn void App.draw_ui_test(&self)
 
 	gfx::Rect list_panel = { x + col_w + 24, 40, col_w, h };
 	u.begin_panel(list_panel, "Scrolling list");
-	gfx::Rect list_rect = u.next_rect(0, h - 90);
+	gfx::Rect list_rect = u.next_rect(0, u.fill_h());
 	u.begin_scroll("pieces", list_rect);
 	for (int i = 0; i < 40; i++)
 	{

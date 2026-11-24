@@ -64,7 +64,7 @@ fn void App.draw_bindings(&self)
 	{
 		u.label(" ", u.theme.text_dim, 15);
 	}
-	gfx::Rect list = u.next_rect(0, h - 170);
+	gfx::Rect list = u.next_rect(0, u.fill_h(u.theme.widget_h + u.theme.spacing)); // leaves room for the button row
 	u.begin_scroll("bindings-list", list);
 	foreach (a : Action::values)
 	{

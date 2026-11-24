@@ -15,6 +15,7 @@ const float BAR_ZONE = 16;       // width of the strip on the right that grabs t
 const float BAR_THIN = 4;
 const float BAR_WIDE = 10;
 const float MIN_THUMB = 30;
+const float SCROLL_PAD = 8;      // content inset on the left and top, so focus rings (7 units out) are not clipped
 
 struct ScrollState
 {
@@ -150,9 +151,11 @@ fn void Ui.begin_scroll(&self, String label, gfx::Rect r)
 	st.hover += ((near || st.dragging ? 1.0f : 0.0f) - st.hover) * hk;
 
 	self.r.push_clip(r);
-	// Content leaves room for the bar so rows never sit under it.
-	self.push_layout({ r.x, r.y - st.offset, r.w - BAR_ZONE, 1e9 });
+	// Content leaves room for the bar on the right (which also fits the focus ring) and is inset by SCROLL_PAD
+	// on the left and top; the spacing after the last row covers the bottom.
+	self.push_layout({ r.x + SCROLL_PAD, r.y - st.offset, r.w - BAR_ZONE - SCROLL_PAD, 1e9 });
 	Layout* l = self.layout();
+	l.y += SCROLL_PAD;
 	l.scroll_id = id;
 	l.content_bottom = r.y - st.offset;
 }

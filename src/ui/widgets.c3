@@ -48,7 +48,11 @@ fn void Ui.begin_panel(&self, gfx::Rect r, String title = "")
 	}
 }
 
-fn void Ui.end_panel(&self) => (void)self.pop_layout();
+fn void Ui.end_panel(&self)
+{
+	Layout l = self.pop_layout();
+	if (l.content_bottom > l.area.bottom() + 0.5f) self.overflows++; // content reaches into the padding or beyond
+}
 
 <* Width an auto-sized button gets for this label. *>
 fn float Ui.button_width(&self, String label)

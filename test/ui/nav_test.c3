@@ -202,7 +202,7 @@ fn void navigation_scrolls_into_view() @test
 	}
 	assert(h.focused("Row 6"));
 	ScrollState* st = h.list_state();
-	float bottom = 6 * (40 + h.u.theme.spacing) + 40;
+	float bottom = ui::SCROLL_PAD + 6 * (40 + h.u.theme.spacing) + 40;
 	assert(st.target >= bottom - AREA.h && st.target < bottom, "row 6 scrolled into view: %f", st.target);
 	// A scroll area without focusable content is itself a stop that scrolls with up/down.
 	Harness h2;
@@ -234,6 +234,21 @@ fn void widgets_under_a_modal_are_skipped() @test
 	u.button("In the modal");
 	h.end();
 	assert(h.u.nav_items.len() == 1 && h.focused("In the modal"));
+}
+
+fn void focus_ring_fits_inside_scroll_areas() @test
+{
+	Harness h;
+	h.init();
+	defer h.destroy();
+	// The ring reaches 7 units outside its widget (6 + anti-aliasing): the first row must leave that much room
+	// to the area's clip on the left, top and right.
+	Ui* u = h.begin(2000, 2000);
+	u.begin_scroll("list", AREA);
+	gfx::Rect row = u.next_rect(0, 40);
+	u.end_scroll(AREA);
+	h.end();
+	assert(row.x - AREA.x >= 7 && row.y - AREA.y >= 7 && AREA.right() - row.right() >= 7);
 }
 
 fn bool Harness.search_feed(&self, InputEvent ev) => self.u.search_feed(&ev);

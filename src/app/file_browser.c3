@@ -934,7 +934,8 @@ fn void App.browser_list(&self, gfx::Rect area, ulong filter_id)
 	}
 	if (b.reveal_cursor && b.cursor >= 0)
 	{
-		u.scroll_reveal(BROWSER_LIST, b.cursor * pitch, b.cursor * pitch + BROWSER_ROW_H);
+		float top = ui::SCROLL_PAD + b.cursor * pitch;
+		u.scroll_reveal(BROWSER_LIST, top, top + BROWSER_ROW_H);
 	}
 	b.reveal_cursor = false;
 	u.begin_scroll(BROWSER_LIST, inner);
