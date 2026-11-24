@@ -363,8 +363,13 @@ fn void Renderer.circle(&self, float cx, float cy, float radius, Color c, float 
 	self.rounded_rect({ cx - radius, cy - radius, radius * 2, radius * 2 }, radius, c, thickness);
 }
 
+<* Anti-aliased straight bar with square ends from (x0, y0) to (x1, y1) (stems, beams, barlines). *>
+fn void Renderer.bar(&self, float x0, float y0, float x1, float y1, float width, Color c) => self.segment(x0, y0, x1, y1, width, c, false);
+
 <* Anti-aliased line with round caps (a rotated capsule). *>
-fn void Renderer.line(&self, float x0, float y0, float x1, float y1, float width, Color c)
+fn void Renderer.line(&self, float x0, float y0, float x1, float y1, float width, Color c) => self.segment(x0, y0, x1, y1, width, c, true);
+
+fn void Renderer.segment(&self, float x0, float y0, float x1, float y1, float width, Color c, bool round)
 {
 	self.use_texture(self.white_tex);
 	float dx = x1 - x0;
@@ -374,13 +379,13 @@ fn void Renderer.line(&self, float x0, float y0, float x1, float y1, float width
 	float ux = dx / len;
 	float uy = dy / len;
 	float hw = width * 0.5f;
-	float half_len = len * 0.5f + hw; // includes the caps
+	float half_len = len * 0.5f + (round ? hw : 0); // round caps extend past the ends
 	float pad = 1.0f;
 	float ex = half_len + pad;
 	float ey = hw + pad;
 	float cx = (x0 + x1) * 0.5f;
 	float cy = (y0 + y1) * 0.5f;
-	float[4] shape = { half_len, hw, hw, 0 };
+	float[4] shape = { half_len, hw, round ? hw : 0, 0 };
 	uint col = c.pack();
 	float k = (float)ShapeKind.ROUNDED_RECT.ordinal;
 	Vertex* v = self.alloc_quad();
