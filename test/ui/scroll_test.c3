@@ -7,9 +7,9 @@ const gfx::Rect AREA = { 0, 0, 400, 200 };
 
 <* One frame of a scroll area holding `rows` rows of 40 units; returns the first row's rect. *>
 fn gfx::Rect Harness.scroll_frame(&self, int rows = 20, float mx = 100, float my = 100, bool press = false, bool release = false,
-                                  float wheel = 0)
+                                  float wheel = 0, int mods = 0)
 {
-	Ui* u = self.begin(mx, my, press: press, release: release);
+	Ui* u = self.begin(mx, my, press: press, release: release, mods: mods);
 	u.in.scroll = wheel;
 	u.begin_scroll("list", AREA);
 	gfx::Rect first;
@@ -111,4 +111,28 @@ fn void reveal_set_and_shrinking_content() @test
 	h.scroll_frame(rows: 3); // content now fits
 	assert(st.offset == 0 && st.target == 0, "clamped when the content shrinks");
 	assert(st.max_offset() == 0);
+}
+
+fn void shift_drags_the_thumb_slower() @test
+{
+	Harness h;
+	h.init();
+	defer h.destroy();
+	h.scroll_frame();
+	ScrollState* st = h.list_state();
+	// D96: Shift on the thumb: 100 units of mouse movement move the thumb 10.
+	h.scroll_frame(mx: 395, my: 10, press: true, mods: glfw::MOD_SHIFT);
+	h.scroll_frame(mx: 395, my: 110, mods: glfw::MOD_SHIFT);
+	assert(math::abs(st.offset - st.offset_for_thumb(10)) < 0.01f, "%f", st.offset);
+	// Shift released mid-drag: full speed from there, no jump.
+	h.scroll_frame(mx: 395, my: 120);
+	assert(math::abs(st.offset - st.offset_for_thumb(20)) < 0.01f, "%f", st.offset);
+	h.scroll_frame(mx: 395, my: 120, release: true);
+	// Shift+click on the track does not jump; dragging from there is fine-grained.
+	h.u.scroll_set("list", 0);
+	h.scroll_frame(mx: 395, my: 150, press: true, mods: glfw::MOD_SHIFT);
+	assert(st.target == 0 && st.offset == 0, "no jump");
+	h.scroll_frame(mx: 395, my: 170, mods: glfw::MOD_SHIFT);
+	assert(math::abs(st.offset - st.offset_for_thumb(2)) < 0.01f, "%f", st.offset);
+	h.scroll_frame(mx: 395, my: 170, release: true);
 }

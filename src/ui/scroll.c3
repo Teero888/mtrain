@@ -2,8 +2,8 @@
 // Copyright (C) 2026 Teero888
 <*
  Vertical scroll areas (D93, D94): mouse wheel and track clicks glide to their target (~100 ms); the thumb
- can be dragged, and clicking the track centres the thumb there and keeps dragging from that spot. The bar is
- thin and widens with a highlight when the mouse comes near.
+ can be dragged (10x slower with Shift, D95/D96), and clicking the track centres the thumb there and keeps
+ dragging from that spot. The bar is thin and widens with a highlight when the mouse comes near.
 *>
 module mtrain::ui;
 import mtrain::gfx;
@@ -25,7 +25,8 @@ struct ScrollState
 	float hover;     // 0..1 bar highlight
 	bool dragging;
 	bool drag_moved; // after a track click the thumb glides; once the mouse moves it follows directly
-	float grab;      // mouse y relative to the thumb top while dragging
+	float drag_y;    // unclamped thumb top (relative to the area) while dragging
+	float last_my;   // mouse y last frame
 	float press_y;
 }
 
@@ -92,17 +93,19 @@ fn void Ui.begin_scroll(&self, String label, gfx::Rect r)
 		{
 			self.active = id;
 			st.dragging = true;
+			st.last_my = self.in.my;
 			float y = self.in.my - r.y;
-			if (y >= thumb_y && y < thumb_y + thumb_h)
+			if ((y >= thumb_y && y < thumb_y + thumb_h) || self.fine_drag())
 			{
-				st.grab = y - thumb_y;
+				// On the thumb, or Shift+click on the track (D95: no jump): drag from where the thumb is.
+				st.drag_y = thumb_y;
 				st.drag_moved = true;
 			}
 			else
 			{
 				// D93: centre the thumb on the click and glide there; keep dragging from that grip.
-				st.grab = thumb_h / 2;
-				st.target = st.offset_for_thumb(y - st.grab);
+				st.drag_y = y - thumb_h / 2;
+				st.target = st.offset_for_thumb(st.drag_y);
 				st.drag_moved = false;
 				st.press_y = self.in.my;
 			}
@@ -116,10 +119,13 @@ fn void Ui.begin_scroll(&self, String label, gfx::Rect r)
 		}
 		else
 		{
+			// Relative movement, 10x slower with Shift (D95/D96); Shift can change mid-drag without a jump.
+			st.drag_y += (self.in.my - st.last_my) * (self.fine_drag() ? FINE_DRAG : 1);
+			st.last_my = self.in.my;
 			if (!st.drag_moved && math::abs(self.in.my - st.press_y) > 2) st.drag_moved = true;
 			if (st.drag_moved)
 			{
-				st.target = st.offset_for_thumb(self.in.my - r.y - st.grab);
+				st.target = st.offset_for_thumb(st.drag_y);
 				st.offset = st.target;
 			}
 		}

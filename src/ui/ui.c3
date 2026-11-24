@@ -56,6 +56,7 @@ struct UiKey
 }
 
 const int MOD_MASK = glfw::MOD_SHIFT | glfw::MOD_CONTROL | glfw::MOD_ALT | glfw::MOD_SUPER;
+const float FINE_DRAG = 0.1f; // D95: Shift makes slider and scrollbar drags 10x slower
 const double MULTI_CLICK_TIME = 0.4; // seconds between clicks of a double/triple click
 const float MULTI_CLICK_DIST = 6;    // logical units the mouse may move between them
 
@@ -66,6 +67,7 @@ struct UiInput
 	bool down;           // left button held
 	bool pressed;        // went down this frame
 	bool released;       // went up this frame
+	int mods;            // modifiers held right now
 	int press_mods;      // modifiers held at this frame's left press
 	int clicks;          // 1, 2 or 3 for this frame's press (single, double, triple click)
 	bool middle_pressed; // middle button went down this frame (X11 primary paste, D92)
@@ -102,6 +104,9 @@ struct Ui
 	HashMap{ulong, ScrollState} scrolls;
 	List{Layout} layouts;
 	List{ulong} ids;
+	int mod_keys;        // held modifier keys, bit k = GLFW key LEFT_SHIFT + k (left/right shift, ctrl, alt, super)
+	float drag_last_x;   // slider drag (D95): mouse x last frame and the unclamped value
+	float drag_value;
 	// Multi-click detection (D92 double/triple click).
 	double last_click_time;
 	float last_click_x, last_click_y;
@@ -197,6 +202,7 @@ fn void Ui.feed_events(&self, InputEvent[] events, float scale, float mouse_x_px
 		switch (ev.kind)
 		{
 			case MOUSE_BUTTON:
+				self.sync_mods(ev.mods);
 				in.mx = (float)ev.x / scale;
 				in.my = (float)ev.y / scale;
 				if (ev.key == glfw::MOUSE_BUTTON_MIDDLE)
@@ -222,6 +228,7 @@ fn void Ui.feed_events(&self, InputEvent[] events, float scale, float mouse_x_px
 			case CHAR:
 				if (in.key_count < in.keys.len) in.keys[in.key_count++] = { .codepoint = ev.codepoint };
 			case KEY:
+				self.track_mods(ev.key, ev.action, ev.mods);
 				if (ev.action != (int)glfw::PRESS && ev.action != (int)glfw::REPEAT) break;
 				if (in.key_count < in.keys.len) in.keys[in.key_count++] = { .key = ev.key, .mods = ev.mods & MOD_MASK };
 			default:
@@ -229,6 +236,44 @@ fn void Ui.feed_events(&self, InputEvent[] events, float scale, float mouse_x_px
 		}
 	}
 }
+
+<*
+ Keeps in.mods current. The modifier keys' own events are tracked by key code (on X11 a Shift press does not
+ report Shift in its own mods); every other event carries the true modifier state and resyncs it.
+*>
+fn void Ui.track_mods(&self, int key, int action, int mods)
+{
+	if (key >= glfw::KEY_LEFT_SHIFT && key <= glfw::KEY_RIGHT_SUPER)
+	{
+		int bit = 1 << (key - glfw::KEY_LEFT_SHIFT);
+		if (action == (int)glfw::RELEASE) { self.mod_keys &= ~bit; } else { self.mod_keys |= bit; }
+		self.in.mods = mods_from_keys(self.mod_keys);
+		return;
+	}
+	self.sync_mods(mods);
+}
+
+fn void Ui.sync_mods(&self, int mods)
+{
+	for (int k = 0; k < 4; k++)
+	{
+		int both = 1 << k | 1 << (k + 4); // left and right key of this modifier
+		if (!(mods & (1 << k)))
+		{
+			self.mod_keys &= ~both;
+		}
+		else if (!(self.mod_keys & both))
+		{
+			self.mod_keys |= 1 << k;
+		}
+	}
+	self.in.mods = mods_from_keys(self.mod_keys);
+}
+
+<* GLFW's LEFT_SHIFT..LEFT_SUPER and RIGHT_SHIFT..RIGHT_SUPER are in MOD_SHIFT..MOD_SUPER bit order. *>
+fn int mods_from_keys(int keys) => (keys | keys >> 4) & 0xF;
+
+fn bool Ui.fine_drag(&self) => (self.in.mods & glfw::MOD_SHIFT) != 0;
 
 <* 1, 2 or 3 for a single, double or triple click; a fourth quick click starts over at 1. *>
 fn int Ui.count_click(&self, double t, float x, float y)

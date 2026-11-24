@@ -101,7 +101,7 @@ fn bool Ui.toggle(&self, String label, bool* value, float w = 0)
 	return clicked;
 }
 
-<* Horizontal slider. fmt formats the value shown on the right (e.g. "%.0f%%"). Returns true while changed. *>
+<* Horizontal slider; Shift drags 10x slower (D95). fmt formats the value shown on the right (e.g. "%.0f%%"). Returns true while changed. *>
 fn bool Ui.slider(&self, String label, float* value, float min, float max, String fmt = "%.2f")
 {
 	ulong id = self.id(label);
@@ -111,12 +111,22 @@ fn bool Ui.slider(&self, String label, float* value, float min, float max, Strin
 	gfx::Rect track = { r.x + label_w, r.y + r.h / 2 - 3, r.w - label_w - value_w - 16, 6 };
 	gfx::Rect hit = { track.x - 10, r.y, track.w + 20, r.h };
 	bool over = self.mouse_over(hit);
-	if (over && self.in.pressed) self.active = id;
 	bool changed = false;
+	if (over && self.in.pressed && track.w > 0)
+	{
+		self.active = id;
+		self.drag_last_x = self.in.mx;
+		// D95: a Shift+click keeps the value and starts a fine drag; a plain click jumps to the mouse.
+		self.drag_value = self.fine_drag() ? *value : min + (self.in.mx - track.x) / track.w * (max - min);
+	}
 	if (self.active == id && self.in.down && track.w > 0)
 	{
-		float t = math::clamp((self.in.mx - track.x) / track.w, 0.0f, 1.0f);
-		float v = min + t * (max - min);
+		// Drags are relative so Shift can be pressed or released mid-drag without a jump. The unclamped
+		// drag_value lets the knob stay under the mouse after dragging past an end and coming back.
+		float dx = self.in.mx - self.drag_last_x;
+		self.drag_last_x = self.in.mx;
+		self.drag_value += dx / track.w * (max - min) * (self.fine_drag() ? FINE_DRAG : 1);
+		float v = math::clamp(self.drag_value, math::min(min, max), math::max(min, max));
 		if (v != *value)
 		{
 			*value = v;

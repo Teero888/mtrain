@@ -144,6 +144,8 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D92 | Text fields | **Mouse selection** (click, drag, Shift+click, double-click word, triple-click all) · **keyboard selection** (Shift+arrows/Home/End, Ctrl+A, Ctrl+C/X/V, Ctrl+←/→ words, Ctrl+Backspace/Delete words, typing replaces selection) · **undo/redo** (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y; grouped by typing bursts) · **X11 primary selection** (select copies, middle-click pastes). Long text scrolls sideways to keep the caret visible |
 | D93 | Scrollbar track click | **Jump there:** the thumb centres on the clicked spot and keeps dragging from there; the thumb itself is draggable |
 | D94 | Scroll feel | **Smooth + growing bar:** wheel scrolls and track jumps glide to the target (~100 ms, osu!lazer-like); the 4 px bar widens to ~10 px with a highlight when the mouse is near |
+| D95 | Fine dragging | Holding **Shift** while dragging moves the value **10× slower**; Shift can be pressed/released mid-drag without the value jumping; Shift+click on a track does not jump to the click |
+| D96 | Fine dragging scope | **Sliders and scrollbar thumbs** |
 
 ---
 
@@ -413,6 +415,12 @@ need a file dialog for selecting midi files."
 - **D93 Track click:** **Jump there (rec)** · Page by one screen · Nothing.
 - **D94 Scroll feel:** **Smooth + growing bar (rec)** · Instant + growing bar · Smooth + fixed wide bar ·
   Instant + fixed wide bar.
+
+### Round 24 (2026-11-24)
+Owner: "the sliders should go slower if you hold shift".
+- **D95 Fine factor:** **10× slower (rec)** · 5× slower · 4× slower. The question stated that Shift may be pressed or
+  released mid-drag without the value jumping and that Shift+click on the track does not jump.
+- **D96 Scope:** Sliders only (rec) · **Sliders + scrollbar thumb**.
 
 ---
 

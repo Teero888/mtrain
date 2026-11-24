@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::ui_test;
-import mtrain::ui, mtrain::gfx, glfw;
+import mtrain::ui, mtrain::gfx, glfw, std::math;
 
 struct Harness
 {
@@ -39,6 +39,7 @@ fn Ui* Harness.begin(&self, float x, float y, bool press = false, bool release =
 	in.released = release;
 	in.clicks = press ? clicks : 0;
 	in.press_mods = mods;
+	in.mods = mods;
 	if (press) in.down = true;
 	if (release) in.down = false;
 	self.time += 1.0 / 60;
@@ -125,8 +126,73 @@ fn void slider_drag_sets_value() @test
 	h.begin(track_x + track_w * 2, 20).slider("Tempo", &v, 0, 100); // dragged past the end: clamped
 	h.end();
 	assert(v == 100);
+	h.begin(track_x + track_w * 0.5f, 20).slider("Tempo", &v, 0, 100); // and back: the knob is under the mouse again
+	h.end();
+	assert(v > 49.9f && v < 50.1f, "v = %f", v);
 	h.begin(0, 300, release: true).slider("Tempo", &v, 0, 100);
 	h.end();
+}
+
+fn void slider_shift_drags_slower() @test
+{
+	Harness h;
+	h.init();
+	defer h.destroy();
+	float v = 50;
+	float x0 = 220;
+	float w = 1280 - 220 - 80 - 16;
+	// D95: Shift+click does not jump; Shift-dragging half the track moves a tenth of that.
+	h.begin(x0 + w * 0.25f, 20, press: true, mods: glfw::MOD_SHIFT).slider("Tempo", &v, 0, 100);
+	h.end();
+	assert(v == 50, "no jump on Shift+click: %f", v);
+	h.begin(x0 + w * 0.75f, 20, mods: glfw::MOD_SHIFT).slider("Tempo", &v, 0, 100);
+	h.end();
+	assert(math::abs(v - 55) < 0.01f, "v = %f", v);
+	// Shift released mid-drag: full speed from here, no jump.
+	h.begin(x0 + w * 0.85f, 20).slider("Tempo", &v, 0, 100);
+	h.end();
+	assert(math::abs(v - 65) < 0.01f, "v = %f", v);
+	// Shift pressed again mid-drag.
+	h.begin(x0 + w * 0.35f, 20, mods: glfw::MOD_SHIFT).slider("Tempo", &v, 0, 100);
+	h.end();
+	assert(math::abs(v - 60) < 0.01f, "v = %f", v);
+	h.begin(x0 + w * 0.35f, 20, release: true).slider("Tempo", &v, 0, 100);
+	h.end();
+	// A plain click still jumps to the mouse.
+	h.begin(x0 + w * 0.1f, 20, press: true).slider("Tempo", &v, 0, 100);
+	h.end();
+	assert(math::abs(v - 10) < 0.01f, "v = %f", v);
+}
+
+fn void modifier_state_is_tracked() @test
+{
+	Harness h;
+	h.init();
+	defer h.destroy();
+	UiInput* in = &h.u.in;
+	// X11 reports a Shift press without Shift in its own mods, and its release with it.
+	InputEvent[1] e1 = { { .kind = KEY, .key = glfw::KEY_LEFT_SHIFT, .action = (int)glfw::PRESS } };
+	h.u.feed_events(&e1, 1, 0, 0);
+	assert(in.mods == glfw::MOD_SHIFT && h.u.fine_drag());
+	InputEvent[2] e2 = {
+		{ .kind = KEY, .key = glfw::KEY_RIGHT_SHIFT, .action = (int)glfw::PRESS, .mods = glfw::MOD_SHIFT },
+		{ .kind = KEY, .key = glfw::KEY_LEFT_SHIFT, .action = (int)glfw::RELEASE, .mods = glfw::MOD_SHIFT },
+	};
+	h.u.feed_events(&e2, 1, 0, 0);
+	assert(in.mods == glfw::MOD_SHIFT, "right Shift still held");
+	InputEvent[1] e3 = { { .kind = KEY, .key = glfw::KEY_RIGHT_SHIFT, .action = (int)glfw::RELEASE, .mods = glfw::MOD_SHIFT } };
+	h.u.feed_events(&e3, 1, 0, 0);
+	assert(in.mods == 0);
+	assert(in.key_count == 0, "modifier releases are not key presses");
+	h.u.feed_events({}, 1, 0, 0);
+	assert(in.mods == 0, "state persists across frames without events");
+	// Other events carry the true state and resync it (e.g. a release missed while unfocused).
+	InputEvent[1] e4 = { { .kind = MOUSE_BUTTON, .key = glfw::MOUSE_BUTTON_LEFT, .action = (int)glfw::PRESS, .mods = glfw::MOD_CONTROL } };
+	h.u.feed_events(&e4, 1, 0, 0);
+	assert(in.mods == glfw::MOD_CONTROL);
+	InputEvent[1] e5 = { { .kind = KEY, .key = glfw::KEY_A, .action = (int)glfw::PRESS } };
+	h.u.feed_events(&e5, 1, 0, 0);
+	assert(in.mods == 0);
 }
 
 fn void text_input_editing() @test
