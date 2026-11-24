@@ -135,6 +135,14 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D84 | pp aggregation | **osu!-style weighted top runs:** run pp = piece difficulty × a steep accuracy factor (95 % worth much more than 90 %); only the best run per piece counts; total = best runs sorted, weighted 100 %, 95 %, 90 %, … (0.95^n) |
 | D85 | Segment pp | **Full pieces only:** segment runs earn no pp (still tracked in history and mastery) |
 | D86 | Default keys for D70 actions | **1–9** jump to segment 1–9 · **[** set segment start at playhead · **]** set segment end at playhead · **Shift+←** previous bar · **Shift+→** next bar · **S** save current loop as segment · **H** cycles hands left → right → both (replaces 1/2/3 from D58) |
+| D87 | File dialog | **Own in-app file browser** drawn with mtrain's UI: folder list, places sidebar (Home, Downloads, ~/midi, GTK bookmarks, recent folders), typed path, filter to .mid/.midi/.musicxml/.xml/.mxl, remembers the last folder; opened by "Browse…" on the Library screen |
+| D88 | File browser placement | **Modal panel** over the dimmed current screen; Esc/Cancel closes; reusable from any screen |
+| D89 | File browser selection | **Multi-select** (click, Ctrl+click toggle, Shift+click range; Import imports all selected) **+ "Import whole folder"** (current folder, non-recursive) |
+| D90 | File browser preview | **Info + mini piano roll** of the highlighted file, parsed in the background (title, composer, format, notes per hand, duration, first ~20 s); broken files show their error before import |
+| D91 | File browser keys | **Full keyboard:** typing filters, ↑/↓ move, Enter opens folder / imports, Backspace goes up, Ctrl+H hidden files, Ctrl+L path field, Esc closes |
+| D92 | Text fields | **Mouse selection** (click, drag, Shift+click, double-click word, triple-click all) · **keyboard selection** (Shift+arrows/Home/End, Ctrl+A, Ctrl+C/X/V, Ctrl+←/→ words, Ctrl+Backspace/Delete words, typing replaces selection) · **undo/redo** (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y; grouped by typing bursts) · **X11 primary selection** (select copies, middle-click pastes). Long text scrolls sideways to keep the caret visible |
+| D93 | Scrollbar track click | **Jump there:** the thumb centres on the clicked spot and keeps dragging from there; the thumb itself is draggable |
+| D94 | Scroll feel | **Smooth + growing bar:** wheel scrolls and track jumps glide to the target (~100 ms, osu!lazer-like); the 4 px bar widens to ~10 px with a highlight when the mouse is near |
 
 ---
 
@@ -389,6 +397,21 @@ Checked before asking: official vendor libraries `c3lang/glfw` 1.0.0, `c3lang/gl
   F1–F9 for segments). Owner's note on choosing it: "why not just numbers 1 to 9 instead of F keys".
   Answer: 1/2/3 were taken by hand switching (D58). Follow-up question: 1–9 segments, hands on
   Shift+1/2/3 (rec) · **1–9 segments, H cycles hands** · Keep F1–F9 for segments. Final keys are in the D86 row.
+
+### Round 23 (2026-11-24, owner feedback after milestone 1)
+Owner's feedback: "in the text buttons the text selection does not work. scrollbars do not work yet. and we
+need a file dialog for selecting midi files."
+- **D87 File dialog:** **Own in-app browser (rec)** · Native via xdg-desktop-portal (D-Bus, GTK chooser; Linux
+  only) · zenity / tinyfiledialogs (outside program) · In-app + native button.
+- **D88 Placement:** **Modal panel (rec)** · Own full screen.
+- **D89 Selection:** **Multi-select + folder import (rec)** · Multi-select · Single file.
+- **D90 Preview:** **Info + mini piano roll (rec)** · Info only · No preview.
+- **D91 Keys:** **Full keyboard (rec)** · Mouse only + Esc.
+- **D92 Text editing (multi-select):** **Mouse selection** · **Keyboard selection** · **Undo/redo** ·
+  **X11 primary selection** (all chosen).
+- **D93 Track click:** **Jump there (rec)** · Page by one screen · Nothing.
+- **D94 Scroll feel:** **Smooth + growing bar (rec)** · Instant + growing bar · Smooth + fixed wide bar ·
+  Instant + fixed wide bar.
 
 ---
 

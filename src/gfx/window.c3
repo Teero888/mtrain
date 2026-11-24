@@ -47,9 +47,51 @@ struct Window
 
 Window* g_window @private;
 
+// X11 primary selection (D92). Exported by libglfw's X11 backend (GLFW >= 3.3) but not by the C3 binding.
+extern fn void glfw_set_x11_selection(ZString s) @cname("glfwSetX11SelectionString") @feat(LINUX);
+extern fn ZString glfw_get_x11_selection() @cname("glfwGetX11SelectionString") @feat(LINUX);
+
+bool quiet_errors @private; // set while reading an empty clipboard, which GLFW reports as an error
+
 fn void on_error(int code, ZString desc) @private
 {
+	if (quiet_errors) return;
 	io::eprintfn("GLFW error %d: %s", code, desc);
+}
+
+<* The clipboard (Ctrl+C/V) or, with primary = true, the X11 primary selection; "" when empty/unavailable. *>
+fn String get_clipboard(GlfwWindow* w, bool primary)
+{
+	quiet_errors = true;
+	defer quiet_errors = false;
+	ZString s;
+	if (primary)
+	{
+		$if env::LINUX:
+			if (glfw::getPlatform() == glfw::GLFW_PLATFORM_X11) s = glfw_get_x11_selection();
+		$endif
+	}
+	else
+	{
+		s = glfw::getClipboardString(w);
+	}
+	return s ? s.str_view() : "";
+}
+
+fn void set_clipboard(GlfwWindow* w, bool primary, String text)
+{
+	@pool()
+	{
+		ZString z = text.zstr_tcopy();
+		if (primary)
+		{
+			$if env::LINUX:
+				if (glfw::getPlatform() == glfw::GLFW_PLATFORM_X11) glfw_set_x11_selection(z);
+			$endif
+			return;
+		}
+		glfw::setClipboardString(w, z);
+	};
 }
 
 fn void push_event(InputEvent ev) @private

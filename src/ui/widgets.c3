@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Teero888
 module mtrain::ui;
 import mtrain::gfx, glfw;
-import std::math, std::core::string::conv;
+import std::math;
 
 <* Fills the whole view with the theme's background gradient. *>
 fn void Ui.background(&self)
@@ -143,103 +143,6 @@ fn bool Ui.selectable(&self, String label, bool selected, float h = 0)
 	if (selected) self.r.rounded_rect({ r.x, r.y + 6, 4, r.h - 12 }, 2, self.theme.accent);
 	self.text_in(self.font, display_text(label), { r.x + 16, r.y, r.w - 16, r.h }, self.theme.text_size, self.theme.text);
 	return clicked;
-}
-
-<* Single-line text field editing text. Returns true when the text changed. *>
-fn bool Ui.text_input(&self, String label, DString* text, String placeholder = "")
-{
-	ulong id = self.id(label);
-	gfx::Rect r = self.next_rect(0, self.theme.widget_h);
-	bool over = self.mouse_over(r);
-	if (over && self.in.pressed)
-	{
-		self.focus_candidate = id;
-		if (self.focus != id) self.caret = text.len();
-		self.focus = id;
-	}
-	bool focused = self.focus == id;
-	bool changed = false;
-	if (focused)
-	{
-		self.caret = math::min(self.caret, text.len());
-		for (int i = 0; i < self.in.char_count; i++)
-		{
-			char[4] buf;
-			sz n = conv::char32_to_utf8(self.in.chars[i], &buf) ?? 0;
-			if (n == 0) continue;
-			text.insert_chars_at(self.caret, (String)buf[:n]);
-			self.caret += n;
-			changed = true;
-		}
-		if (self.in.paste && self.clipboard_window)
-		{
-			ZString clip = glfw::getClipboardString(self.clipboard_window);
-			if (clip)
-			{
-				String s = clip.str_view();
-				text.insert_chars_at(self.caret, s);
-				self.caret += s.len;
-				changed = true;
-			}
-		}
-		if (self.in.backspace && self.caret > 0)
-		{
-			sz start = prev_char_start(text.str_view(), self.caret);
-			text.delete_range(start, self.caret - 1);
-			self.caret = start;
-			changed = true;
-		}
-		if (self.in.del && self.caret < text.len())
-		{
-			sz end = next_char_start(text.str_view(), self.caret);
-			text.delete_range(self.caret, end - 1);
-			changed = true;
-		}
-		if (self.in.left && self.caret > 0) self.caret = prev_char_start(text.str_view(), self.caret);
-		if (self.in.right && self.caret < text.len()) self.caret = next_char_start(text.str_view(), self.caret);
-		if (self.in.home) self.caret = 0;
-		if (self.in.end) self.caret = text.len();
-		if (self.in.enter || self.in.escape) self.focus = 0;
-	}
-	float hover = self.animate(id, over || focused ? 1 : 0);
-	self.r.rounded_rect(r, self.theme.radius, self.theme.panel_hover.mix(gfx::rgba(70, 64, 100), hover * 0.5f));
-	self.r.rounded_rect(r, self.theme.radius, focused ? self.theme.accent : self.theme.border, focused ? 2 : 1);
-	gfx::Rect inner = { r.x + 12, r.y, r.w - 24, r.h };
-	float size = self.theme.text_size;
-	String s = text.str_view();
-	self.r.push_clip(inner);
-	if (s.len == 0 && !focused)
-	{
-		self.text_in(self.font, placeholder.len > 0 ? placeholder : display_text(label), inner, size, self.theme.text_dim);
-	}
-	else
-	{
-		self.text_in(self.font, s, inner, size, self.theme.text);
-	}
-	if (focused && self.time - math::floor(self.time) < 0.6)
-	{
-		float cx = inner.x + self.font.measure(s[:self.caret], size);
-		float ch = size * 1.2f;
-		self.r.rect({ cx, r.y + (r.h - ch) / 2, 2, ch }, self.theme.accent);
-	}
-	self.r.pop_clip();
-	return changed;
-}
-
-fn sz prev_char_start(String s, sz i)
-{
-	if (i == 0) return 0;
-	i--;
-	while (i > 0 && (s[i] & 0xC0) == 0x80) i--;
-	return i;
-}
-
-fn sz next_char_start(String s, sz i)
-{
-	if (i >= s.len) return s.len;
-	i++;
-	while (i < s.len && (s[i] & 0xC0) == 0x80) i++;
-	return i;
 }
 
 <* A vertical scroll area. Everything until end_scroll() is clipped to r and scrolled by the mouse wheel. *>

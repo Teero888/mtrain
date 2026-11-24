@@ -194,6 +194,26 @@ fn float Font.measure(&self, String s, float size)
 	return x;
 }
 
+<* Byte offset of the character boundary nearest to x (measured from the start of s), for caret placement. *>
+fn sz Font.index_at(&self, String s, float size, float x)
+{
+	float f = self.factor(size);
+	float pen = 0;
+	int prev = -1;
+	for (sz i = 0; i < s.len;)
+	{
+		sz start = i;
+		uint cp = next_codepoint(s, &i);
+		Glyph* g = self.glyph(cp);
+		if (prev >= 0) pen += mt_font_kern(self.handle, prev, g.index) * self.base_scale * f;
+		float adv = g.advance * f;
+		if (x < pen + adv * 0.5f) return start;
+		pen += adv;
+		prev = g.index;
+	}
+	return s.len;
+}
+
 <* Draws one glyph with its pen position on the baseline at (x, y). Returns the advance. *>
 fn float Renderer.glyph(&self, Font* font, uint codepoint, float x, float y, float size, Color c)
 {

@@ -47,17 +47,31 @@ fn Theme default_theme()
 	};
 }
 
+<* One key press (or repeat) or typed character, in the order they happened this frame. *>
+struct UiKey
+{
+	int key;        // GLFW key code; 0 = a typed character
+	int mods;       // MOD_SHIFT | MOD_CONTROL | MOD_ALT | MOD_SUPER
+	uint codepoint; // the typed character when key == 0
+}
+
+const int MOD_MASK = glfw::MOD_SHIFT | glfw::MOD_CONTROL | glfw::MOD_ALT | glfw::MOD_SUPER;
+const double MULTI_CLICK_TIME = 0.4; // seconds between clicks of a double/triple click
+const float MULTI_CLICK_DIST = 6;    // logical units the mouse may move between them
+
 <* Per-frame input, in logical units. *>
 struct UiInput
 {
 	float mx, my;
-	bool down;      // left button held
-	bool pressed;   // went down this frame
-	bool released;  // went up this frame
-	float scroll;   // wheel steps this frame (positive = up)
-	uint[32] chars;
-	int char_count;
-	bool backspace, del, left, right, home, end, enter, escape, tab, paste;
+	bool down;           // left button held
+	bool pressed;        // went down this frame
+	bool released;       // went up this frame
+	int press_mods;      // modifiers held at this frame's left press
+	int clicks;          // 1, 2 or 3 for this frame's press (single, double, triple click)
+	bool middle_pressed; // middle button went down this frame (X11 primary paste, D92)
+	float scroll;        // wheel steps this frame (positive = up)
+	UiKey[64] keys;
+	int key_count;
 }
 
 struct Layout
@@ -82,14 +96,25 @@ struct Ui
 	ulong active;        // widget being pressed/dragged
 	ulong focus;         // widget receiving text input
 	ulong focus_candidate; // widget clicked this frame that wants focus
-	sz caret;            // byte offset in the focused text
 	double time;
 	float dt;
 	HashMap{ulong, float} anim;
 	HashMap{ulong, float} scroll;
 	List{Layout} layouts;
 	List{ulong} ids;
+	// Multi-click detection (D92 double/triple click).
+	double last_click_time;
+	float last_click_x, last_click_y;
+	int last_clicks;
+	// The focused text field (only one at a time, D92).
+	TextEdit edit;
+	HashMap{ulong, TextHistory} histories; // undo/redo per text field id
+	ulong pending_focus;       // text field to focus when it is next drawn
+	bool pending_select_all;
+	// Clipboard: the window's clipboard / X11 primary selection, or in-memory buffers without a window (tests).
 	GlfwWindow* clipboard_window;
+	DString local_clipboard;
+	DString local_primary;
 	// D57 UI sounds: called with a ui::Sound when a widget is clicked (null = silent).
 	SoundFn sound_fn;
 	void* sound_user;
@@ -119,6 +144,9 @@ fn void Ui.init(&self, Renderer* r, Font* regular, Font* semibold, Font* bold)
 	self.scroll.init(mem);
 	self.layouts.init(mem);
 	self.ids.init(mem);
+	self.histories.init(mem);
+	self.local_clipboard.init(mem);
+	self.local_primary.init(mem);
 }
 
 fn void Ui.destroy(&self)
@@ -127,6 +155,29 @@ fn void Ui.destroy(&self)
 	self.scroll.free();
 	self.layouts.free();
 	self.ids.free();
+	self.histories.@each(; ulong id, TextHistory h) { h.free(); };
+	self.histories.free();
+	self.local_clipboard.free();
+	self.local_primary.free();
+}
+
+<* Text from the clipboard (primary = false) or the X11 primary selection (primary = true). Valid until the next call. *>
+fn String Ui.get_clipboard(&self, bool primary)
+{
+	if (self.clipboard_window) return gfx::get_clipboard(self.clipboard_window, primary);
+	return primary ? self.local_primary.str_view() : self.local_clipboard.str_view();
+}
+
+fn void Ui.set_clipboard(&self, bool primary, String text)
+{
+	if (self.clipboard_window)
+	{
+		gfx::set_clipboard(self.clipboard_window, primary, text);
+		return;
+	}
+	DString* d = primary ? &self.local_primary : &self.local_clipboard;
+	d.clear();
+	d.append(text);
 }
 
 <* Converts this frame's window events (framebuffer pixels) into UI input (logical units). *>
@@ -135,9 +186,10 @@ fn void Ui.feed_events(&self, InputEvent[] events, float scale, float mouse_x_px
 	UiInput* in = &self.in;
 	in.pressed = false;
 	in.released = false;
+	in.middle_pressed = false;
+	in.clicks = 0;
 	in.scroll = 0;
-	in.char_count = 0;
-	in.backspace = in.del = in.left = in.right = in.home = in.end = in.enter = in.escape = in.tab = in.paste = false;
+	in.key_count = 0;
 	in.mx = mouse_x_px / scale;
 	in.my = mouse_y_px / scale;
 	foreach (ev : events)
@@ -145,13 +197,20 @@ fn void Ui.feed_events(&self, InputEvent[] events, float scale, float mouse_x_px
 		switch (ev.kind)
 		{
 			case MOUSE_BUTTON:
-				if (ev.key != glfw::MOUSE_BUTTON_LEFT) break;
 				in.mx = (float)ev.x / scale;
 				in.my = (float)ev.y / scale;
+				if (ev.key == glfw::MOUSE_BUTTON_MIDDLE)
+				{
+					if (ev.action == (int)glfw::PRESS) in.middle_pressed = true;
+					break;
+				}
+				if (ev.key != glfw::MOUSE_BUTTON_LEFT) break;
 				if (ev.action == (int)glfw::PRESS)
 				{
 					in.down = true;
 					in.pressed = true;
+					in.press_mods = ev.mods & MOD_MASK;
+					in.clicks = self.count_click(ev.time, in.mx, in.my);
 				}
 				else if (ev.action == (int)glfw::RELEASE)
 				{
@@ -161,27 +220,57 @@ fn void Ui.feed_events(&self, InputEvent[] events, float scale, float mouse_x_px
 			case SCROLL:
 				in.scroll += (float)ev.y;
 			case CHAR:
-				if (in.char_count < in.chars.len) in.chars[in.char_count++] = ev.codepoint;
+				if (in.key_count < in.keys.len) in.keys[in.key_count++] = { .codepoint = ev.codepoint };
 			case KEY:
 				if (ev.action != (int)glfw::PRESS && ev.action != (int)glfw::REPEAT) break;
-				switch (ev.key)
-				{
-					case glfw::KEY_BACKSPACE: in.backspace = true;
-					case glfw::KEY_DELETE: in.del = true;
-					case glfw::KEY_LEFT: in.left = true;
-					case glfw::KEY_RIGHT: in.right = true;
-					case glfw::KEY_HOME: in.home = true;
-					case glfw::KEY_END: in.end = true;
-					case glfw::KEY_ENTER: in.enter = true;
-					case glfw::KEY_ESCAPE: in.escape = true;
-					case glfw::KEY_TAB: in.tab = true;
-					case glfw::KEY_V: if (ev.mods & glfw::MOD_CONTROL) in.paste = true;
-				}
+				if (in.key_count < in.keys.len) in.keys[in.key_count++] = { .key = ev.key, .mods = ev.mods & MOD_MASK };
 			default:
 				break;
 		}
 	}
 }
+
+<* 1, 2 or 3 for a single, double or triple click; a fourth quick click starts over at 1. *>
+fn int Ui.count_click(&self, double t, float x, float y)
+{
+	bool near = math::abs(x - self.last_click_x) <= MULTI_CLICK_DIST && math::abs(y - self.last_click_y) <= MULTI_CLICK_DIST;
+	int n = near && t - self.last_click_time <= MULTI_CLICK_TIME ? self.last_clicks % 3 + 1 : 1;
+	self.last_click_time = t;
+	self.last_click_x = x;
+	self.last_click_y = y;
+	self.last_clicks = n;
+	return n;
+}
+
+<* True if key was pressed (or repeated) this frame with exactly these modifiers. *>
+fn bool Ui.key_pressed(&self, int key, int mods = 0)
+{
+	foreach (k : self.in.keys[:self.in.key_count])
+	{
+		if (k.key == key && k.mods == mods) return true;
+	}
+	return false;
+}
+
+<*
+ Hides all input from the widgets drawn until resume_input(), e.g. the screen under a modal panel (D88).
+ Returns the input to restore.
+*>
+fn UiInput Ui.suspend_input(&self)
+{
+	UiInput saved = self.in;
+	self.in.pressed = false;
+	self.in.released = false;
+	self.in.middle_pressed = false;
+	self.in.clicks = 0;
+	self.in.scroll = 0;
+	self.in.key_count = 0;
+	self.in.mx = -1e9;
+	self.in.my = -1e9;
+	return saved;
+}
+
+fn void Ui.resume_input(&self, UiInput saved) => self.in = saved;
 
 fn void Ui.begin_frame(&self, double time, float dt)
 {
@@ -195,8 +284,10 @@ fn void Ui.begin_frame(&self, double time, float dt)
 		self.in.pressed = false;
 		self.in.released = self.in.down; // releasing a captured press must not click UI below the overlay
 		self.in.down = false;
+		self.in.middle_pressed = false;
+		self.in.clicks = 0;
 		self.in.scroll = 0;
-		self.in.char_count = 0;
+		self.in.key_count = 0;
 		self.in.mx = -1e9;
 		self.in.my = -1e9;
 	}
@@ -208,6 +299,7 @@ fn void Ui.end_frame(&self)
 {
 	if (self.in.pressed && self.focus_candidate == 0) self.focus = 0;
 	if (!self.in.down) self.active = 0;
+	if (self.focus != self.edit.id) self.edit = {}; // the focused field went away or lost focus
 }
 
 // ---------------------------------------------------------------------------------------------

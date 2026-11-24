@@ -5,6 +5,7 @@ import mtrain::ui, mtrain::gfx, glfw;
 
 struct Harness
 {
+	double time;
 	Renderer r;
 	GlyphAtlas atlas;
 	Font font;
@@ -28,18 +29,21 @@ fn void Harness.destroy(&self)
 	self.r.destroy();
 }
 
-<* Starts a frame with the mouse at (x, y); press/release are edge events for this frame. *>
-fn Ui* Harness.begin(&self, float x, float y, bool press = false, bool release = false)
+<* Starts a frame with the mouse at (x, y); press/release are edge events for this frame. Time advances 1/60 s per frame. *>
+fn Ui* Harness.begin(&self, float x, float y, bool press = false, bool release = false, int clicks = 1, int mods = 0)
 {
 	UiInput* in = &self.u.in;
 	in.mx = x;
 	in.my = y;
 	in.pressed = press;
 	in.released = release;
+	in.clicks = press ? clicks : 0;
+	in.press_mods = mods;
 	if (press) in.down = true;
 	if (release) in.down = false;
+	self.time += 1.0 / 60;
 	self.r.begin_frame(1280, 720, 1, gfx::rgba(0, 0, 0));
-	self.u.begin_frame(0, 1.0f / 60);
+	self.u.begin_frame(self.time, 1.0f / 60);
 	return &self.u;
 }
 
@@ -48,8 +52,27 @@ fn void Harness.end(&self)
 	self.u.end_frame();
 	self.r.end_frame();
 	UiInput* in = &self.u.in;
-	in.char_count = 0;
-	in.backspace = in.del = in.left = in.right = in.home = in.end = in.enter = in.escape = false;
+	in.key_count = 0;
+	in.scroll = 0;
+	in.middle_pressed = false;
+	in.clicks = 0;
+}
+
+<* Queues a key press for the current frame. *>
+fn void Harness.key(&self, int key, int mods = 0)
+{
+	UiInput* in = &self.u.in;
+	in.keys[in.key_count++] = { .key = key, .mods = mods };
+}
+
+<* Queues typed characters for the current frame. *>
+fn void Harness.type(&self, String s)
+{
+	UiInput* in = &self.u.in;
+	for (sz i = 0; i < s.len;)
+	{
+		in.keys[in.key_count++] = { .codepoint = gfx::next_codepoint(s, &i) };
+	}
 }
 
 fn void button_click_on_release() @test
@@ -118,24 +141,18 @@ fn void text_input_editing() @test
 	h.begin(100, 20, press: true).text_input("Name", &text);
 	h.end();
 	Ui* u = h.begin(100, 20, release: true);
-	u.in.chars[0] = 'h';
-	u.in.chars[1] = 0xE9; // é (two UTF-8 bytes)
-	u.in.chars[2] = 'x';
-	u.in.char_count = 3;
+	h.type("héx"); // é is two UTF-8 bytes
 	assert(u.text_input("Name", &text));
 	h.end();
 	assert(text.str_view() == "héx");
 	u = h.begin(500, 500);
-	u.in.backspace = true;
+	h.key(glfw::KEY_BACKSPACE);
 	u.text_input("Name", &text);
 	h.end();
 	assert(text.str_view() == "hé");
 	u = h.begin(500, 500);
-	u.in.left = true;
-	u.text_input("Name", &text);
-	h.end();
-	u = h.begin(500, 500);
-	u.in.backspace = true; // removes "h", caret was before "é"
+	h.key(glfw::KEY_LEFT);
+	h.key(glfw::KEY_BACKSPACE); // removes "h", caret was before "é"
 	u.text_input("Name", &text);
 	h.end();
 	assert(text.str_view() == "é", "got %s", text.str_view());
@@ -143,8 +160,7 @@ fn void text_input_editing() @test
 	h.begin(600, 600, press: true).text_input("Name", &text);
 	h.end();
 	u = h.begin(600, 600, release: true);
-	u.in.chars[0] = 'z';
-	u.in.char_count = 1;
+	h.type("z");
 	assert(!u.text_input("Name", &text));
 	h.end();
 	assert(text.str_view() == "é");
@@ -155,22 +171,52 @@ fn void events_are_scaled_to_logical_units() @test
 	Harness h;
 	h.init();
 	defer h.destroy();
-	InputEvent[4] evs = {
-		{ .kind = MOUSE_BUTTON, .key = glfw::MOUSE_BUTTON_LEFT, .action = (int)glfw::PRESS, .x = 200, .y = 100 },
+	InputEvent[5] evs = {
+		{ .kind = MOUSE_BUTTON, .key = glfw::MOUSE_BUTTON_LEFT, .action = (int)glfw::PRESS, .mods = glfw::MOD_SHIFT, .x = 200, .y = 100, .time = 1.0 },
 		{ .kind = CHAR, .codepoint = 'a' },
-		{ .kind = KEY, .key = glfw::KEY_BACKSPACE, .action = (int)glfw::REPEAT },
+		{ .kind = KEY, .key = glfw::KEY_BACKSPACE, .action = (int)glfw::REPEAT, .mods = glfw::MOD_CONTROL | 0x10 /* caps lock */ },
 		{ .kind = SCROLL, .y = -2 },
+		{ .kind = MOUSE_BUTTON, .key = glfw::MOUSE_BUTTON_MIDDLE, .action = (int)glfw::PRESS, .x = 200, .y = 100 },
 	};
 	h.u.feed_events(&evs, 2.0f, 200, 100);
 	UiInput* in = &h.u.in;
 	assert(in.mx == 100 && in.my == 50);
 	assert(in.pressed && in.down && !in.released);
-	assert(in.char_count == 1 && in.chars[0] == 'a');
-	assert(in.backspace);
+	assert(in.press_mods == glfw::MOD_SHIFT && in.clicks == 1);
+	assert(in.key_count == 2 && in.keys[0].key == 0 && in.keys[0].codepoint == 'a', "chars and keys keep their order");
+	assert(in.keys[1].key == glfw::KEY_BACKSPACE && in.keys[1].mods == glfw::MOD_CONTROL, "lock bits are masked");
+	assert(h.u.key_pressed(glfw::KEY_BACKSPACE, glfw::MOD_CONTROL) && !h.u.key_pressed(glfw::KEY_BACKSPACE));
 	assert(in.scroll == -2);
+	assert(in.middle_pressed);
 	InputEvent[1] up = { { .kind = MOUSE_BUTTON, .key = glfw::MOUSE_BUTTON_LEFT, .action = (int)glfw::RELEASE, .x = 200, .y = 100 } };
 	h.u.feed_events(&up, 2.0f, 200, 100);
-	assert(!in.pressed && !in.down && in.released && in.char_count == 0 && !in.backspace);
+	assert(!in.pressed && !in.down && in.released && in.key_count == 0 && !in.middle_pressed);
+}
+
+fn void double_and_triple_clicks() @test
+{
+	Harness h;
+	h.init();
+	defer h.destroy();
+	InputEvent press = { .kind = MOUSE_BUTTON, .key = glfw::MOUSE_BUTTON_LEFT, .action = (int)glfw::PRESS, .x = 10, .y = 10 };
+	int[5] expect = { 1, 2, 3, 1, 2 };
+	foreach (i, want : expect)
+	{
+		press.time = 5.0 + i * 0.2;
+		InputEvent[1] evs = { press };
+		h.u.feed_events(&evs, 1, 10, 10);
+		assert(h.u.in.clicks == want, "click %d: %d", i, h.u.in.clicks);
+	}
+	// Too slow, or too far away: a new single click.
+	press.time = 10.0;
+	InputEvent[1] slow = { press };
+	h.u.feed_events(&slow, 1, 10, 10);
+	assert(h.u.in.clicks == 1);
+	press.time = 10.1;
+	press.x = 40;
+	InputEvent[1] far = { press };
+	h.u.feed_events(&far, 1, 40, 10);
+	assert(h.u.in.clicks == 1);
 }
 
 fn void layout_rows_and_columns() @test
