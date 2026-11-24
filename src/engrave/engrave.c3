@@ -15,21 +15,29 @@ module mtrain::engrave;
 import mtrain::score;
 import std::math, std::collections::list, std::sort;
 
-const float STAFF_DISTANCE = 11;   // top line to top line of consecutive staves
-const float SPACE_QUARTER = 3.6;   // ideal space after a quarter note
-const float MIN_SPACE = 1.4;
-const float COLUMN_PAD = 0.3;      // minimum gap between the right extent of a column and the next one's left
-const float MEASURE_PAD = 1.0;     // after a barline / before the first column
+// Layout values follow MuseScore's defaults (D143), measured from its SVG/MusicXML output of the same piece.
+const float STAFF_GAP = 6.5;       // between the bottom line of a staff and the top line of the next (minimum)
+const float STAFF_CLEARANCE = 0.5; // autoplace: what hangs below a staff keeps this far from what rises above the next
+const float SPACE_QUARTER = 4.75;  // ideal space after a quarter note ...
+const float SPACE_EXPONENT = 0.6;  // ... times (length in quarters)^0.6 (x1.5 per doubling)
+const float MIN_SPACE = 2.2;       // shortest notes still get this much
+const float COLUMN_PAD = 0.5;      // minimum gap between the right extent of a column and the next one's left
+const float MEASURE_PAD = 1.3;     // barline to the first note
+const float BAR_PAD = 1.5;         // last note's right extent to the barline
+const float HEADER_PAD = 1.75;     // opening signatures to the first note
 const float STEM_LENGTH = 3.5;
 const float BEAM_MIN_STEM = 2.6;   // shortest stem under a single beam
 const float BEAM_MAX_RISE = 1.0;   // steepest a beam may rise over its whole length
 const float HOOK_LENGTH = 1.1;
-const float ACC_GAP = 0.15;        // accidental to notehead
-const float DOT_GAP = 0.35;
+const float ACC_GAP = 0.25;        // accidental to notehead
+const float ACC_ACC_GAP = 0.22;    // between accidental columns
+const float DOT_GAP = 0.5;         // notehead to the first dot
+const float DOT_DOT = 0.65;        // dot to dot
 
 struct EngraveOptions
 {
 	bool measure_numbers;
+	float staff_distance; // top line to top line; 0 = automatic (STAFF_GAP, widened so nothing collides)
 }
 
 struct Chord
@@ -102,6 +110,7 @@ struct TieOcc
 	bool up_stem;
 	bool upper_half; // in the upper half of its chord
 	int chord_size;
+	char staff;
 }
 
 struct Engraver
@@ -145,12 +154,26 @@ fn void Engraver.free(&self)
 	self.ties.free();
 }
 
-<* Engraves the whole score into out (which is initialised here; free it with out.free()). *>
+<*
+ Engraves the whole score into out (which is initialised here; free it with out.free()). With an automatic staff
+ distance the score is engraved twice: the first pass measures how far the staves must be apart (like
+ MuseScore's autoplace, one distance for the whole system).
+*>
 fn void engrave(Engraving* out, Score* s, EngraveOptions opt = {})
 {
+	if (opt.staff_distance <= 0 && s.staves > 1)
+	{
+		EngraveOptions first = opt;
+		first.staff_distance = 4 + STAFF_GAP;
+		engrave(out, s, first);
+		float need = out.needed_staff_distance(STAFF_CLEARANCE);
+		out.free();
+		opt.staff_distance = math::max(4 + STAFF_GAP, need);
+	}
+	if (opt.staff_distance <= 0) opt.staff_distance = 4 + STAFF_GAP;
 	out.init();
 	out.staves = math::clamp((int)s.staves, 1, 4);
-	for (int i = 0; i < 4; i++) out.staff_y[i] = (float)i * STAFF_DISTANCE;
+	for (int i = 0; i < 4; i++) out.staff_y[i] = (float)i * opt.staff_distance;
 	if (s.measures.len() == 0)
 	{
 		out.finish();
@@ -176,12 +199,13 @@ fn void Engraver.run(&self)
 	self.time_symbol = s.measures[0].time_symbol;
 	// System start: brace and line, then clefs, key and time signature.
 	float bottom = self.system_bottom();
+	out.cur_staff = 0;
 	if (out.staves > 1) out.glyph(BRACE, -1.0f, bottom, -1, bottom / 4);
 	out.bar(0, 0, 0, bottom, THIN_BARLINE_THICKNESS);
 	float x = 0.8f;
-	x = self.clefs(x, false) + 0.8f;
-	x = self.key_signature(x, {}, self.key) + 0.6f;
-	x = self.time_signature(x, self.time, self.time_symbol) + 0.4f;
+	x = self.clefs(x, false) + 1.0f;
+	x = self.key_signature(x, {}, self.key) + 1.0f;
+	x = self.time_signature(x, self.time, self.time_symbol) + HEADER_PAD - MEASURE_PAD;
 	List{int} order = s.play_order(mem);
 	defer order.free();
 	long play_tick = 0;
@@ -277,6 +301,7 @@ fn float Engraver.clefs(&self, float x, bool change, int mask = 0xF)
 	for (int st = 1; st <= self.out.staves; st++)
 	{
 		if (!(mask & (1 << (st - 1)))) continue;
+		self.out.cur_staff = st;
 		ClefChange c = self.clef[st - 1];
 		Sym g = clef_sym(c, change);
 		// A clef's origin is on the line it marks.
@@ -308,6 +333,7 @@ fn float Engraver.key_signature(&self, float x, KeySig old, KeySig key)
 	float right = x;
 	for (int st = 1; st <= self.out.staves; st++)
 	{
+		self.out.cur_staff = st;
 		float top = self.staff_top(st);
 		float off = key_offset(self.clef[st - 1]);
 		float cx = x;
@@ -363,6 +389,7 @@ fn float Engraver.time_signature(&self, float x, TimeSig t, char symbol)
 	float w = 0;
 	for (int st = 1; st <= self.out.staves; st++)
 	{
+		self.out.cur_staff = st;
 		float top = self.staff_top(st);
 		if (symbol == 'c' || symbol == '|')
 		{
@@ -522,6 +549,7 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 	out.measures.push({ .measure = mi, .play_tick = play_tick, .length = m.length, .x = x });
 
 	// Repeat start: heavy-light barline and dots at the start (unless the previous barline drew it).
+	out.cur_staff = 0;
 	if (m.repeat_forward && first)
 	{
 		x = self.repeat_sign(x, true) + 0.2f;
@@ -684,7 +712,7 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 	if (self.cols.len())
 	{
 		Col* lastc = &self.cols[^1];
-		bar_x = math::max(lastc.x + space_for(end - lastc.tick, s.ppq), lastc.x + lastc.right + MEASURE_PAD);
+		bar_x = math::max(lastc.x + space_for(end - lastc.tick, s.ppq), lastc.x + lastc.right + BAR_PAD);
 	}
 	else
 	{
@@ -704,6 +732,7 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 		if (ci < 0) continue;
 		Col* col = &self.cols[ci];
 		Sym g = clef_sym(*cc, true);
+		out.cur_staff = cc.staff;
 		float y = self.staff_top(cc.staff) + (float)(5 - cc.line);
 		out.glyph(g, col.x - col.left - col.pre + 0.1f, y);
 		self.clef[math::clamp((int)cc.staff, 1, 4) - 1] = *cc;
@@ -729,17 +758,19 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 		{
 			rx = self.cols[r.col].x;
 		}
+		out.cur_staff = r.staff;
 		out.glyph(r.sym, rx, r.y);
 		for (int d = 0; d < r.dots; d++)
 		{
 			float dy = r.y;
 			if (float_is_line(r.y - self.staff_top(r.staff))) dy -= 0.5f;
-			out.glyph(AUGMENTATION_DOT, rx + r.sym.width() + DOT_GAP + (float)d * 0.5f, dy);
+			out.glyph(AUGMENTATION_DOT, rx + r.sym.width() + DOT_GAP + (float)d * DOT_DOT, dy);
 		}
 	}
 	self.draw_tuplets();
 
-	// Measure-level marks.
+	// Measure-level marks (above the top staff).
+	out.cur_staff = 1;
 	float top = 0;
 	if (self.opt.measure_numbers && m.number.len)
 	{
@@ -752,6 +783,7 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 	if (jump.len) out.text(jump, bar_x - 0.6f * (float)jump.len - 0.4f, -2.6f, 1.4f, 0.6f * (float)jump.len);
 
 	// Barline.
+	out.cur_staff = 0;
 	float after = self.barline(bar_x, m, last, next_repeat_forward);
 	out.measures[box].w = bar_x - x;
 	return after;
@@ -780,7 +812,7 @@ fn int Engraver.col_index(&self, long tick)
 fn float space_for(long dur, int ppq)
 {
 	if (dur <= 0) return MIN_SPACE;
-	return math::max(MIN_SPACE, SPACE_QUARTER * (float)math::sqrt((double)dur / ppq));
+	return math::max(MIN_SPACE, SPACE_QUARTER * (float)math::pow((double)dur / ppq, (double)SPACE_EXPONENT));
 }
 
 fn bool float_is_line(float rel_y)
@@ -860,7 +892,7 @@ fn void Engraver.column_extents(&self, sz ci, Col* col)
 				if (dsp > 0) cr = math::max(cr, 2 * c.head_w - STEM_THICKNESS);
 			}
 			// Dots and up-stem flags stick out to the right.
-			if (c.dots) cr += DOT_GAP + (float)c.dots * 0.5f;
+			if (c.dots) cr += DOT_GAP + (float)c.dots * DOT_DOT;
 			if (c.flags > 0 && c.group < 0 && c.up && !c.stemless) cr = math::max(cr, c.head_w + 1.0f);
 			notes_left = math::max(notes_left, cl);
 			notes_right = math::max(notes_right, cr);
@@ -938,14 +970,14 @@ fn void Engraver.column_extents(&self, sz ci, Col* col)
 	foreach (&r : self.rests)
 	{
 		if (r.whole_measure || r.col != ci) continue;
-		right = math::max(right, r.sym.width() + (r.dots ? DOT_GAP + (float)r.dots * 0.5f : 0));
+		right = math::max(right, r.sym.width() + (r.dots ? DOT_GAP + (float)r.dots * DOT_DOT : 0));
 	}
 	col.left = left;
 	col.right = right;
 }
 
 <* Width taken by an accidental column (the widest accidental, about one sharp). *>
-fn float acc_left_w(float[16][8] ys, int c) => Sym.ACCIDENTAL_SHARP.width() + 0.1f;
+fn float acc_left_w(float[16][8] ys, int c) => Sym.ACCIDENTAL_SHARP.width() + ACC_ACC_GAP;
 
 // ---------------------------------------------------------------------------------------------
 // Drawing chords
@@ -955,6 +987,7 @@ fn void Engraver.draw_chord(&self, Chord* c, long play_tick)
 	Score* s = self.s;
 	Engraving* out = self.out;
 	Sym head = notehead(c.type);
+	out.cur_staff = c.staff;
 	float top_staff = self.staff_top(c.staff);
 	float min_y = 1e9;
 	float max_y = -1e9;
@@ -989,7 +1022,7 @@ fn void Engraver.draw_chord(&self, Chord* c, long play_tick)
 		{
 			float dy = inf.y;
 			if (float_is_line(inf.y - top_staff)) dy += (!c.up && !c.stemless && c.voice != 1) ? 0.5f : -0.5f;
-			out.glyph(AUGMENTATION_DOT, c.x + c.head_w + (c.up ? c.head_w - STEM_THICKNESS : 0) * (has_right_disp(self, c) ? 1 : 0) + DOT_GAP + (float)d * 0.5f, dy, ni);
+			out.glyph(AUGMENTATION_DOT, c.x + c.head_w + (c.up ? c.head_w - STEM_THICKNESS : 0) * (has_right_disp(self, c) ? 1 : 0) + DOT_GAP + (float)d * DOT_DOT, dy, ni);
 		}
 		// Ties start here or end here.
 		Note* n = &s.notes[ni];
@@ -998,7 +1031,7 @@ fn void Engraver.draw_chord(&self, Chord* c, long play_tick)
 		{
 			self.ties.push({ .note = ni, .x = hx, .y = inf.y, .head_w = c.head_w, .up_stem = c.up && !c.stemless,
 			                 .upper_half = k * 2 < c.count - 1 || (c.count == 1 && inf.y < top_staff + 2),
-			                 .chord_size = c.count });
+			                 .chord_size = c.count, .staff = c.staff });
 		}
 	}
 	// Ledger lines above and below the staff.
@@ -1042,6 +1075,7 @@ fn void Engraver.draw_stem_and_flag(&self, Chord* c)
 {
 	if (c.stemless) return;
 	Engraving* out = self.out;
+	out.cur_staff = c.staff;
 	int note = self.cn[c.start];
 	out.bar(c.stem_x, c.stem_base, c.stem_x, c.stem_tip, STEM_THICKNESS, note);
 	if (c.group >= 0 || c.flags == 0) return;
@@ -1189,6 +1223,7 @@ fn void Engraver.draw_beams(&self)
 		if (count < 2) continue;
 		Chord* first = &self.chords[mem_idx[0]];
 		Chord* last = &self.chords[mem_idx[count - 1]];
+		out.cur_staff = first.staff;
 		bool up = first.up;
 		float dir = up ? -1 : 1; // stems go up = towards smaller y
 		float x0 = first.stem_x;
@@ -1295,6 +1330,7 @@ fn void Engraver.draw_tie(&self, TieOcc t, float x2, float y2)
 	if (xb < xa + 0.5f) xb = xa + 0.5f;
 	float len = xb - xa;
 	float h = math::min(1.0f, 0.35f + 0.08f * len);
+	self.out.cur_staff = t.staff;
 	self.out.tie(xa, t.y + dir * 0.35f, xb, y2 + dir * 0.35f, dir * h);
 }
 
@@ -1324,6 +1360,7 @@ fn void Engraver.draw_tuplets(&self)
 			if (d.tup_stop) break;
 		}
 		Chord* e = &self.chords[last];
+		out.cur_staff = c.staff;
 		int number = c.tup_actual ? c.tup_actual : 3;
 		bool above = c.up || c.stemless;
 		float y = above ? min_y - 1.2f : max_y + 1.2f;
@@ -1420,6 +1457,7 @@ fn void Engraver.repeat_dots(&self, float x)
 	for (int st = 1; st <= self.out.staves; st++)
 	{
 		float top = self.staff_top(st);
+		self.out.cur_staff = 0;
 		self.out.glyph(REPEAT_DOT, x, top + 1.5f);
 		self.out.glyph(REPEAT_DOT, x, top + 2.5f);
 	}
