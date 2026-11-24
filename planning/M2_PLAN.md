@@ -15,7 +15,7 @@ Not in milestone 2: page view (D08, later), edit mode (D82, next milestone, D136
 scored modes and judging (D10/D44/D51/D52), results screen (D79), run history and stats (D13), calibration
 wizard (D72), difficulty rating (D73).
 
-## Build order (D142: thin slice first)
+## Build order (D142: thin slice first; D147 moves step 4 before step 2)
 
 Each step ends usable and tested (unit tests + layout snapshot tests, D36; self-test screenshots).
 
@@ -58,6 +58,12 @@ Each step ends usable and tested (unit tests + layout snapshot tests, D36; self-
   `test/data/engrave/*.txt`, rewrite with `MTRAIN_UPDATE_SNAPSHOTS=1`). The whole Liszt Rhapsody No. 2 as
   converted by MuseScore (462 measures, ~26 000 symbols) engraves in about 0.1 s. Details and known gaps:
   PV74–PV78.
+- **MuseScore look (D143–D148, 2026-11-24):** Leland replaces Bravura; spacing, gaps and thicknesses measured from
+  MuseScore's output; autoplaced staff distance; MuseScore-style rest placement with several voices; clef changes
+  before the barline; paper colour option; Edwin for tuplet/bar numbers and text (D150); staff distance fits the
+  widest passage (D149). Whole piece now ~0.19 s (two passes for the staff distance). PV79–PV87.
+- **Next (D147):** the MIDI→sheet converter (step 4) moves ahead of the play screen (step 2), because the owner's
+  pieces are MIDI files and they only read well once quantized into note values, rests, voices and spelling.
 
 ## To propose to the owner when the step is built
 
@@ -73,7 +79,7 @@ Each step ends usable and tested (unit tests + layout snapshot tests, D36; self-
 - The MusicXML importer drops rests and has no clefs, beams, stem directions, printed accidentals, barline
   styles or tuplet start/stop; the score model already has note types, dots, tuplet ratios, voices, staff,
   fingering, ornaments and articulations.
-- Bravura.json provides engravingDefaults (staff line 0.13, stem 0.12, beam 0.5 / spacing 0.25, leger line 0.16
+- (Superseded by D148: Leland replaced Bravura; same SMuFL metadata format.) Bravura.json provides engravingDefaults (staff line 0.13, stem 0.12, beam 0.5 / spacing 0.25, leger line 0.16
   + extension 0.4, barlines 0.16 / 0.5, tie mid 0.22), glyph bounding boxes and anchors (e.g. noteheadBlack
   stemUpSE 1.18,0.168 / stemDownNW 0,-0.168). Plan: a committed script generates a small C3 table of the glyphs
   mtrain uses instead of parsing the 1.2 MB JSON at runtime.

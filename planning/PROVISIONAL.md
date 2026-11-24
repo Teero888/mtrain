@@ -356,3 +356,49 @@ New provisional choices continue at PV70.
   two voices at the same position aren't shifted apart; beams can't cross barlines or staves (cross-staff is step
   3); the staff distance doesn't grow for passages with many ledger lines between the staves; nothing keeps the
   clef and key visible at the left edge after scrolling.
+
+## Milestone 2 step 1: MuseScore look (D143–D148, 2026-11-24)
+
+Values were measured from MuseScore 4.7.7's own SVG and MusicXML output of the Liszt Rhapsody No. 2 (staff space
+= the distance between staff lines), so they follow MuseScore's defaults (D143) rather than taste.
+- **PV79 Font and layout values (replace PV74's Bravura data and PV75's numbers):** the glyph table is now
+  generated from Leland's metadata (`scripts/gen_smufl_meta.py`, D148), with Leland's engraving defaults (staff
+  line 0.11, stem 0.10, beam 0.5 / gap 0.25, leger line 0.16 extending 0.33, barlines 0.18 / 0.55, ties
+  0.05–0.21). Spacing: ideal space after a note 4.75 × (length in quarters)^0.6 (×1.5 per doubling; MuseScore's
+  medians: 16th 2.2, 8th 3.1, quarter 4.75), at least 2.2; columns at least 0.5 apart; 1.3 from a barline to the
+  first note, 1.5 from the last note to the barline, 1.75 after the opening time signature. Accidentals 0.25
+  before the notehead (0.22 between accidental columns); dots 0.5 after the notehead and 0.65 apart.
+- **PV80 Staff distance (autoplace, like MuseScore):** the score is engraved twice; the first pass measures, per
+  1-staff-space slice, how far what hangs below the top staff and what rises above the bottom staff need the
+  staves apart (0.5 clearance); the staves get the largest of these, at least MuseScore's default gap of 6.5 (10.5
+  top line to top line). One distance for the whole piece. Asked as D149 because one passage sets it for the
+  whole piece (Liszt: bar 38 needs 17.0; 90 % of the bars need at most 12.0): owner chose to fit every bar.
+- **PV81 Rests with several voices (MuseScore-like; replaces the ±2 offset of PV76):** only rests that overlap
+  another voice in time on the same staff move. A rest goes below what lower-numbered voices drew and above what
+  higher-numbered voices drew: the top voice's rests start 1 space up and step up a whole space at a time until
+  0.3 clear of the other voices' noteheads, stems, beams, flags, accidentals and earlier rests; the bottom
+  voice's likewise downwards; a middle voice's rest takes the nearest clear place within 4 spaces, else stays
+  (MuseScore also lets those touch). Whole and half rests outside the staff use the ledger-line glyphs. Rests
+  positioned by the file (display-step) stay where the file puts them. Fixture `test/data/engrave/voices.musicxml`.
+- **PV82 Clef change at a bar start:** drawn small before the previous barline, as MuseScore does (was: after it).
+- **PV83 Bar numbers:** lifted above notes and stems that reach higher at the start of the bar (0.5 clear).
+- **PV84 Big symbols:** glyphs drawn above 96 device pixels per em use a second distance field rasterised at 4×
+  (256 px per em), cached with the others (glyph cache version 3). Without it the brace's thin middle tip broke
+  up; big symbols at high zoom are also sharper.
+- **PV85 Paper colours (D144):** Settings toggle "Sheet music on paper (dark ink)", `[display] sheet_colors =
+  dark|paper`, default dark. Paper is warm white (248, 246, 240) with near-black ink (20, 20, 24), drawn as a
+  rounded card in the sheet area.
+- **PV86 Sheet size:** computed from a nominal grand staff (two staves 6.5 apart = a third of the screen at size
+  1), so a single-staff piece and staves pushed apart by autoplace keep the same staff size instead of shrinking
+  or growing.
+- **PV87 Text in the notation (D150, Edwin; sizes in staff spaces per em, measured from MuseScore where it
+  shows them):** bar numbers italic 2.0 with the baseline 1.9 above the top staff (MuseScore: digits 1.45 high);
+  tuplet numbers italic 2.0, 0.5 from the notes or beam (0.4 below), a bracket runs through the number's middle;
+  volta line 6.2 above the staff with 1.9 hooks, its number roman 2.2; D.C. / D.S. / Fine / To Coda italic 2.2,
+  right-aligned before the barline, baseline 1.9 above the staff (not measured: none in the test piece); segno
+  and coda moved up to clear the larger bar numbers. The generator now also writes `src/engrave/text_metrics.c3`
+  (Edwin's character widths, cap height, descender; needs fontTools) so the engraver centres text exactly.
+  Leland's tuplet digit glyphs are no longer used (numbers above 9 used to lose their first digit).
+- **Still open after this:** notes of two voices at the same position aren't shifted apart (rare in the test
+  pieces so far); articulations (staccato etc.) come with step 3.
+

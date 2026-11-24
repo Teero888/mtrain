@@ -85,7 +85,7 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D31 | Third-party code | **Committed into the repo** (`lib/`) with licences; GLFW, FluidSynth, ALSA linked from the system |
 | D32 | UI font | **Nunito** |
 | D33 | Notation v1 scope | Basics **+ voices & tuplets + grace notes & ornaments + expression marks + ottava, cross-staff, fingering** |
-| D34 | Music font | **Bravura** (SMuFL) |
+| D34 | Music font | ~~Bravura~~ (SMuFL) → **Leland**, see D148 |
 | D35 | Sustain pedal | **Shown and judged** against the score's pedal marks |
 | D36 | Testing | **C3 unit tests + layout snapshot tests** |
 | D37 | Dear ImGui build | **Debug builds only** (imgui + cimgui compiled to a static lib by a script) |
@@ -194,6 +194,14 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D140 | Wait mode + hands separately | **In tempo after your chord:** after you complete a chord the music runs on at the set tempo (playing the other hand) and stops at your next chord |
 | D141 | Loop selection by mouse | **Drag across bars** on the sheet or a bar-number strip; the range is shaded, its edges draggable; right-click or the options panel saves it as a segment |
 | D142 | M2 build order | **Thin slice first:** (1) core notation on the scroll view, (2) play screen with Wait + Listen on MusicXML, (3) the rest of D33, (4) MIDI converter, (5) practice tools, (6) main menu + carousel — see `planning/M2_PLAN.md` |
+| D143 | Engraving style | **MuseScore is the reference:** the engraver should look and read like MuseScore's default engraving (owner: "i think musescore does the visualization very well") |
+| D144 | Sheet colours | **Setting, dark default:** light notation on the dark background by default; a "paper" option with dark ink on a light background |
+| D145 | Bar numbers | **Every bar** (small, above the top staff) |
+| D146 | Left edge while scrolling | **No sticky clef/key**; clefs and key signatures only where they are written |
+| D147 | Converter timing | **Next, before the play screen:** the MIDI→sheet converter (step 4) is built right after the MuseScore-look work (D143), before step 2 |
+| D148 | Music font | **Leland** (MuseScore's SMuFL font, OFL) replaces Bravura (D34) for notation, for the MuseScore look (D143) |
+| D149 | Staff distance | **Fit every bar:** one distance for the whole piece, as large as its widest passage needs (autoplace, PV80); nothing overlaps between the staves |
+| D150 | Text in the notation | **Edwin** (MuseScore's text font, OFL) bundled: italic tuplet and bar numbers, roman for text such as D.C./Fine, bold for later tempo/expression text |
 
 ---
 
@@ -544,6 +552,29 @@ test hub is replaced by the main menu in milestone 2); PV43 = D120; PV47 was res
   every onset.
 - **D141 Loop by mouse:** **Drag across bars (rec)** · Keys and options panel only.
 - **D142 Order:** **Thin slice first (rec)** · Engraver complete first · Converter early.
+
+### Round 31 (2026-11-24): first look at the engraving
+Owner's feedback on the first screenshot: "the rounded corners are a bit cut off otherwise it looks decent. its not
+perfectly readable yet though." (The cut-off corners were the focus ring; fixed.)
+- **D143 What makes it hard to read** (multi-select: Too cramped · Stems and beams too heavy · Symbols too small ·
+  Hard to tell notes apart). **Owner's own answer:** "i think musescore does the visualization very well", with a
+  screenshot of MuseScore's rendering of the same bars → MuseScore's engraving is the reference.
+- **D144 Colours:** Light on dark (current) · Paper look · **Setting, dark default**.
+- **D145 Bar numbers:** **Every bar (current)** · Every 5th bar · None.
+- **D146 Left edge:** Sticky clef + key (rec) · **No**.
+
+### Round 32 (2026-11-24)
+Owner: "i think the our renderer /reader might be wrong? it shows different notes than musescore when the midi
+file is loaded" (with screenshots of mtrain and MuseScore). Checked: same pitches at the same times; the
+differences are spelling (the MIDI file says 4 sharps, MuseScore chose 5 flats) and rhythm (MIDI stores played
+lengths; quantization, rests and staccato come with the converter).
+- **D147 Converter:** **Next, before the play screen (rec)** · Keep the order · Converter first, then MuseScore look.
+- **D148 Music font:** **Switch to Leland (rec)** · Keep Bravura · Both, setting.
+
+### Round 33 (2026-11-24): after matching MuseScore's measurements
+- **D149 Staff distance** (Liszt: half the bars fit 10.5, 90 % fit 12, 95 % fit 13.2, bar 38 needs 17):
+  **Fit every bar (rec)** · Fit 95 % of the bars · MuseScore default, fixed · Follow the music.
+- **D150 Text font:** **Bundle Edwin (rec)** · Edwin for tuplets only · Keep as is.
 
 ---
 
