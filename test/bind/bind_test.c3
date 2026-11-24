@@ -38,6 +38,8 @@ fn void defaults_follow_the_decisions() @test
 	Trigger* prev_bar = &b.triggers[Action.PREV_BAR.ordinal][0];
 	assert(prev_bar.key == glfw::KEY_LEFT && prev_bar.mods == glfw::MOD_SHIFT);
 	assert(b.triggers[Action.SET_SEGMENT_START.ordinal][0].key == glfw::KEY_LEFT_BRACKET);
+	Trigger* fps = &b.triggers[Action.TOGGLE_FPS.ordinal][0];
+	assert(fps.key == glfw::KEY_F && fps.mods == glfw::MOD_CONTROL | glfw::MOD_SHIFT, "D109: Ctrl+Shift+F");
 	foreach (a : Action::values)
 	{
 		foreach (&t : b.triggers[a.ordinal]) assert(b.conflicts(a, t) == 0, "default %s conflicts", a.name);

@@ -43,7 +43,8 @@ Command-line options:
 Default keys: Esc back, F11 borderless fullscreen, F12 debug overlay; everything is rebindable on the
 Bindings screen. The whole UI works without a mouse: arrows, h/j/k/l or Ctrl+B/N/P/F move between widgets,
 Tab/Shift+Tab go in order, Enter/Space activate (Enter starts editing a text field), ←/→ change sliders,
-Ctrl+S/Ctrl+R search the screen's items. Hold Shift while dragging a slider or scrollbar to move 10× slower. To import pieces, use **Browse…** on the Library screen (the in-app file browser: type to
+Ctrl+S/Ctrl+R search the screen's items. Hold Shift while dragging a slider or scrollbar to move 10× slower.
+Ctrl+Shift+F (or Settings → Show FPS) shows the FPS and a frame-time graph in the top-right corner. To import pieces, use **Browse…** on the Library screen (the in-app file browser: type to
 filter, ↑/↓ and Shift to select, Enter to open or import, Backspace for the parent folder, Ctrl+H hidden files,
 Ctrl+L to type a path), type a path, or drop MIDI/MusicXML files onto the window.
 

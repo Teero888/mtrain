@@ -111,12 +111,14 @@ fn bool Ui.toggle(&self, String label, bool* value, float w = 0)
  Horizontal slider; Shift drags 10x slower (D95); with the keyboard focus, left/right change it by step
  (0 = 1 % of the range). fmt formats the value shown on the right (e.g. "%.0f%%"). Returns true while changed.
 *>
-fn bool Ui.slider(&self, String label, float* value, float min, float max, String fmt = "%.2f", float step = 0)
+fn bool Ui.slider(&self, String label, float* value, float min, float max, String fmt = "%.2f", float step = 0,
+                  String value_text = "")
 {
 	ulong id = self.id(label);
 	gfx::Rect r = self.next_rect(0, self.theme.widget_h);
 	float label_w = math::min(r.w * 0.35f, 220.0f);
-	float value_w = 80;
+	// One value column width for all sliders so their tracks line up ("160 (auto)", "Unlimited" fit).
+	float value_w = math::max(100.0f, value_text.len ? self.font.measure(value_text, self.theme.text_size) + 8 : 0);
 	gfx::Rect track = { r.x + label_w, r.y + r.h / 2 - 3, r.w - label_w - value_w - 16, 6 };
 	gfx::Rect hit = { track.x - 10, r.y, track.w + 20, r.h };
 	bool over = self.mouse_over(hit);
@@ -167,8 +169,8 @@ fn bool Ui.slider(&self, String label, float* value, float min, float max, Strin
 	self.r.circle(track.x + track.w * t, track.y + 3, 9 + 2 * hover, self.theme.text);
 	@pool()
 	{
-		self.text_in(self.font, string::tformat(fmt, *value), { r.right() - value_w, r.y, value_w, r.h },
-		             self.theme.text_size, self.theme.text_dim, 1);
+		String shown = value_text.len ? value_text : string::tformat(fmt, *value);
+		self.text_in(self.font, shown, { r.right() - value_w, r.y, value_w, r.h }, self.theme.text_size, self.theme.text_dim, 1);
 	};
 	self.nav_ring(id, r, self.theme.radius);
 	return changed;

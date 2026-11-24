@@ -32,6 +32,7 @@ struct Settings
 	int fps_cap;             // -1 = auto (monitor refresh + 100, D30), 0 = unlimited, > 0 = fixed
 	bool vsync;              // D30: off by default
 	float ui_scale;          // D61: multiplier on the monitor content scale
+	bool show_fps;           // D108/D109: FPS and frame-time graph in the top-right corner
 	// [audio]
 	String audio_backend;    // default | alsa | pulse | jack
 	String soundfont;        // "auto" = first installed of the D57 list, or a path
@@ -131,6 +132,7 @@ fn void Settings.apply_doc(&self, IniDoc* doc)
 	}
 	if (try v = doc.get_bool("display", "vsync")) self.vsync = v;
 	if (try v = doc.get_float("display", "ui_scale")) self.ui_scale = (float)math::clamp(v, 0.5, 3.0);
+	if (try v = doc.get_bool("display", "show_fps")) self.show_fps = v;
 	if (try v = doc.get("audio", "backend")) replace(&self.audio_backend, v);
 	if (try v = doc.get("audio", "soundfont")) replace(&self.soundfont, v);
 	if (try v = doc.get_float("audio", "master_volume")) self.master_volume = (float)math::clamp(v, 0.0, 2.0);
@@ -166,6 +168,7 @@ fn void Settings.to_doc(&self, IniDoc* doc)
 	if (self.fps_cap < 0) { doc.set("display", "fps_cap", "auto"); } else { doc.set_int("display", "fps_cap", self.fps_cap); }
 	doc.set_bool("display", "vsync", self.vsync);
 	doc.set_float("display", "ui_scale", self.ui_scale);
+	doc.set_bool("display", "show_fps", self.show_fps);
 	doc.set_comment("audio", "backend: default | alsa | pulse | jack   soundfont: auto or a path to an .sf2");
 	doc.set("audio", "backend", self.audio_backend);
 	doc.set("audio", "soundfont", self.soundfont);

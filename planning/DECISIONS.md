@@ -155,6 +155,10 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D103 | Focus ring | **Shown after key/MIDI navigation, hidden on mouse use** (like focus-visible) |
 | D104 | Ctrl+S / Ctrl+R | **Emacs isearch:** Ctrl+S starts an incremental search that hides nothing; typed letters move to the next entry containing them; Ctrl+S / Ctrl+R next / previous match (wrapping); Enter activates the match; Esc ends the search |
 | D105 | Search scope | **Every list/screen** with focusable items (file browser, library, bindings, settings, ...), scrolling the match into view |
+| D106 | FPS cap control | **One slider, 30–1000 fps in steps of 10, its right end = Unlimited**; the auto switch is removed |
+| D107 | FPS cap default | **Follows the monitor:** `fps_cap = auto` (refresh + 100) until the slider is moved; shown as e.g. "160 (auto)"; Defaults returns to auto |
+| D108 | Show FPS | Top-right corner: **FPS number + frame-time graph, not averaged** (owner: averaging "removes information") |
+| D109 | Show FPS toggle | **Settings switch (off by default) + bindable global action, default Ctrl+Shift+F** |
 
 ---
 
@@ -445,6 +449,15 @@ constantly changes. The whole UI should also be keyboard friendly and work witho
 - **D103 Focus ring:** **After key/MIDI use (rec)** · Always.
 - **D104 Ctrl+S / Ctrl+R:** **Emacs isearch (rec)** · Next/previous match of the filter.
 - **D105 Search scope:** **Every list (rec)** · File browser only.
+
+### Round 26 (2026-11-24)
+Owner: "the fps cap is supposed to be a normal slider, where the default is the monitors refreshrate + 100. And
+we also want a show fps feature which displays the fps of the application in the top right corner".
+- **D106 Range:** **30–1000 + Unlimited (rec)** · 30–1000, no unlimited · 60–500 + Unlimited.
+- **D107 Default:** **Follows the monitor (rec)** · Plain number.
+- **D108 Display:** FPS number, averaged over 0.5 s (rec) · FPS + frame time · **FPS + frame-time graph**, with the
+  owner's change: "don't average the fps, it removes information".
+- **D109 Toggle:** **Switch + key Ctrl+Shift+F (rec)** · Switch + bindable, no key · Settings switch only.
 
 ---
 

@@ -161,3 +161,14 @@ fn void browser_preview_in_background() @test
 	b.close();
 	assert(!b.loader.started);
 }
+
+fn void fps_cap_slider_mapping() @test
+{
+	// D107: auto shows refresh + 100; D106: 30..1000 in tens, the right end is unlimited (0).
+	assert(app::fps_slider_value(-1, 60) == 160 && app::fps_slider_value(-1, 144) == 244);
+	assert(app::fps_slider_value(0, 60) == app::FPS_UNLIMITED);
+	assert(app::fps_slider_value(5000, 60) == app::FPS_MAX && app::fps_slider_value(10, 60) == app::FPS_MIN);
+	assert(app::fps_cap_from_slider(163.4f) == 160 && app::fps_cap_from_slider(30) == 30);
+	assert(app::fps_cap_from_slider(1000) == 1000 && app::fps_cap_from_slider(app::FPS_UNLIMITED) == 0);
+	assert(app::fps_cap_from_slider(app::fps_slider_value(250, 60)) == 250, "round trip");
+}

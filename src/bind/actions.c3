@@ -17,6 +17,7 @@ enum Action : char (String name, String default_keys, Context context)
 	PAUSE_BACK { "pause_back", "key:Escape", GLOBAL },
 	TOGGLE_DEBUG_OVERLAY { "debug_overlay", "key:F12", GLOBAL },
 	TOGGLE_FULLSCREEN { "fullscreen", "key:F11", GLOBAL },
+	TOGGLE_FPS { "show_fps", "key:Ctrl+Shift+F", GLOBAL }, // D109
 	// Menu navigation (D98, D99): arrows, vim h/j/k/l, Emacs Ctrl+B/N/P/F
 	NAV_UP { "nav_up", "key:Up, key:K, key:Ctrl+P", MENU },
 	NAV_DOWN { "nav_down", "key:Down, key:J, key:Ctrl+N", MENU },

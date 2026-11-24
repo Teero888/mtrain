@@ -282,3 +282,16 @@ Format: **choice**, then alternatives considered and why this was picked.
   shows "I-search: text" ("Failing I-search" in red when nothing matches; the focus then stays). Enter ends it
   and activates the match, Esc ends it and keeps the focus there, a mouse click ends it, any other non-text key
   ends it and then does its usual job. Ctrl+S on an empty search repeats the last search (as in Emacs).
+
+## Layout check, FPS cap slider, FPS display (2026-11-24, D106–D109)
+
+- **PV68 Layout heights:** lists are sized with `Ui.fill_h(reserve)` (the height left in the panel minus the footer
+  below) instead of guessed numbers. The Bindings screen's guess (panel height − 170) ignored the panel title, so
+  its buttons sat in the bottom padding (owner's report). Panels count content that reaches into their padding,
+  and `scripts/selftest.sh` fails with "layout: content overflows N panel(s)" (checked: the old Bindings height
+  makes it fail).
+- **PV69 FPS details:** slider keyboard step 10; all sliders now share a 100-unit value column so their tracks
+  line up. FPS display: a pill 8 units from the top-right corner showing the last frame's FPS (1000 / frame
+  time, not averaged, D108) and one 1-unit bar per frame for the last 120 frames; the graph is twice the target
+  frame time high (target = the cap, or the refresh rate when unlimited), the middle line marks the target, and
+  frames longer than 1.5 × the target are red. It is drawn over everything except the ImGui overlay.

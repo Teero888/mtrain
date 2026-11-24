@@ -119,7 +119,7 @@ fn void slider_drag_sets_value() @test
 	// Compute the track geometry like the widget does (full width 1280).
 	float label_w = 220;
 	float track_x = label_w;
-	float track_w = 1280 - label_w - 80 - 16;
+	float track_w = 1280 - label_w - 100 - 16;
 	h.begin(track_x + track_w * 0.25f, 20, press: true).slider("Tempo", &v, 0, 100);
 	h.end();
 	assert(v > 24.9f && v < 25.1f, "v = %f", v);
@@ -140,7 +140,7 @@ fn void slider_shift_drags_slower() @test
 	defer h.destroy();
 	float v = 50;
 	float x0 = 220;
-	float w = 1280 - 220 - 80 - 16;
+	float w = 1280 - 220 - 100 - 16;
 	// D95: Shift+click does not jump; Shift-dragging half the track moves a tenth of that.
 	h.begin(x0 + w * 0.25f, 20, press: true, mods: glfw::MOD_SHIFT).slider("Tempo", &v, 0, 100);
 	h.end();

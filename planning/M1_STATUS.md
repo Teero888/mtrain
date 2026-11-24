@@ -76,3 +76,11 @@ dialog. Built the same day:
   search, binding contexts), a keyboard-only Xvfb session (hub → library → browser → Ctrl+L path → Ctrl+S
   search → import → back → settings → UI scale by keys → search "vsync" + Enter) and a mouse drag of the UI
   scale slider (no rescale until release). Details for review: PV65–PV67.
+
+## Follow-up 2026-11-24 (3): owner reports
+
+- Focus ring was clipped on the left in lists: scroll content is inset by 8 units (PV66).
+- Bindings buttons sat in the panel's bottom padding: guessed list heights replaced by `fill_h`, and the
+  self-tests now fail on any panel overflow (PV68).
+- FPS cap is one slider (30–1000, Unlimited, "auto" until moved); Show FPS (Settings switch, Ctrl+Shift+F) draws
+  the per-frame FPS and a frame-time graph top right (D106–D109, PV69).

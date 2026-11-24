@@ -11,10 +11,28 @@ struct SettingsScreenState
 	double status_time;
 	DString[11] color_text; // theme colour hex fields
 	bool color_text_init;
-	bool fps_auto;
-	float fps_value;
 	float ui_scale_edit; // D97: the slider's value; applied when the mouse lets go
 	float ui_scale_seen; // settings.ui_scale as last seen here (detects changes from elsewhere)
+}
+
+// D106: the FPS cap slider runs from 30 to 1000 in steps of 10; one more step to the right is "Unlimited".
+const float FPS_MIN = 30;
+const float FPS_MAX = 1000;
+const float FPS_UNLIMITED = 1010;
+
+<* Slider position for a cap setting (-1 = auto = refresh + 100, D107; 0 = unlimited). *>
+fn float fps_slider_value(int cap, int refresh)
+{
+	if (cap == 0) return FPS_UNLIMITED;
+	int v = cap < 0 ? refresh + 100 : cap;
+	return math::clamp((float)v, FPS_MIN, FPS_MAX);
+}
+
+<* Cap setting for a slider position: multiples of 10, or 0 (unlimited) at the right end. *>
+fn int fps_cap_from_slider(float v)
+{
+	if (v > FPS_MAX + 5) return 0;
+	return (int)math::clamp(math::round(v / 10) * 10, FPS_MIN, FPS_MAX);
 }
 
 <* FPS cap and vsync from the settings (D30). *>
@@ -70,8 +88,6 @@ fn void App.reset_color_fields(&self)
 	}
 	st.color_text_init = true;
 	st.ui_scale_edit = st.ui_scale_seen = self.settings.ui_scale;
-	st.fps_auto = self.settings.fps_cap < 0;
-	st.fps_value = st.fps_auto ? (float)self.fps_cap : (float)self.settings.fps_cap;
 }
 
 fn void App.draw_settings(&self)
@@ -108,16 +124,18 @@ fn void App.draw_settings(&self)
 		changed = true;
 	}
 	st.ui_scale_seen = s.ui_scale;
-	if (u.toggle(i18n::tr("settings.fps_auto"), &st.fps_auto))
+	// D106/D107: one slider; "auto" (refresh + 100) stays in the settings until the slider is moved.
+	int refresh = self.win.refresh_rate();
+	float fps = fps_slider_value(s.fps_cap, refresh);
+	String fps_text = s.fps_cap == 0 ? i18n::tr("settings.unlimited")
+	                : s.fps_cap < 0 ? string::tformat(i18n::tr("settings.fps_auto_value"), refresh + 100)
+	                : string::tformat("%d", s.fps_cap);
+	if (u.slider(i18n::tr("settings.fps_cap"), &fps, FPS_MIN, FPS_UNLIMITED, "", 10, fps_text))
 	{
-		s.fps_cap = st.fps_auto ? -1 : (int)st.fps_value;
+		s.fps_cap = fps_cap_from_slider(fps);
 		changed = true;
 	}
-	if (!st.fps_auto && u.slider(i18n::tr("settings.fps_cap"), &st.fps_value, 0, 1000, "%.0f", 10))
-	{
-		s.fps_cap = (int)st.fps_value;
-		changed = true;
-	}
+	u.toggle(i18n::tr("settings.show_fps"), &s.show_fps);
 	if (u.toggle(i18n::tr("settings.vsync"), &s.vsync)) changed = true;
 	bool borderless = self.win.borderless;
 	if (u.toggle(i18n::tr("settings.borderless"), &borderless))

@@ -278,6 +278,7 @@ fn void App.main_loop(&self)
 			self.r.begin_frame(self.win.fb_w, self.win.fb_h, scale, self.ui.theme.bg_bottom);
 			self.ui.begin_frame(now, self.dt);
 			self.draw_screen();
+			self.draw_fps();
 			self.ui.end_frame();
 			self.frame++;
 			last = self.opt.frames > 0 && self.frame >= self.opt.frames;
@@ -326,6 +327,8 @@ fn void App.run_actions(&self)
 		{
 			case TOGGLE_DEBUG_OVERLAY: // D58: debug overlay (debug builds)
 				if (debug::AVAILABLE) self.overlay_open = !self.overlay_open;
+			case TOGGLE_FPS: // D109
+				self.settings.show_fps = !self.settings.show_fps;
 			case TOGGLE_FULLSCREEN:
 				self.win.set_borderless(!self.win.borderless);
 				self.settings.window_mode = self.win.borderless ? BORDERLESS : WINDOWED;
@@ -464,6 +467,43 @@ fn void App.draw_ui_test(&self)
 	}
 	u.end_scroll(list_rect);
 	u.end_panel();
+}
+
+<*
+ D108: the FPS of the last frame (not averaged) and a graph of the last 120 frame times, top right. The graph's
+ height is twice the target frame time (the cap, or the refresh rate when unlimited); the line marks the
+ target and frames over 1.5x the target are red.
+*>
+fn void App.draw_fps(&self)
+{
+	if (!self.settings.show_fps) return;
+	Ui* u = &self.ui;
+	int n = (int)self.frame_ms.len;
+	float last_ms = self.frame_ms[(self.frame_ms_pos + n - 1) % n];
+	String text = last_ms > 0 ? string::tformat("%d fps", (int)math::round(1000 / last_ms)) : "- fps";
+	float size = 15;
+	float text_w = self.fonts.regular.measure("0000 fps", size);
+	int bars = 120;
+	float graph_w = (float)bars;
+	float graph_h = 20;
+	float h = 30;
+	float w = 12 + text_w + 10 + graph_w + 12;
+	gfx::Rect box = { self.r.view_w - w - 8, 8, w, h };
+	self.r.rounded_rect(box, h / 2, u.theme.panel.with_alpha(0.9f));
+	self.r.rounded_rect(box, h / 2, u.theme.border, 1);
+	u.text_in(&self.fonts.regular, text, { box.x + 12, box.y, text_w, h }, size, u.theme.text, 1);
+	float target_ms = 1000.0f / (float)(self.fps_cap > 0 ? self.fps_cap : self.win.refresh_rate());
+	float scale_ms = 2 * target_ms;
+	gfx::Rect g = { box.x + 12 + text_w + 10, box.y + (h - graph_h) / 2, graph_w, graph_h };
+	for (int i = 0; i < bars; i++)
+	{
+		float ms = self.frame_ms[(self.frame_ms_pos + n - bars + i) % n]; // oldest on the left
+		if (ms <= 0) continue;
+		float bh = math::min(1.0f, ms / scale_ms) * graph_h;
+		Color c = ms > 1.5f * target_ms ? u.theme.bad : u.theme.accent2.with_alpha(0.8f);
+		self.r.rect({ g.x + i, g.bottom() - bh, 1, bh }, c);
+	}
+	self.r.rect({ g.x, g.bottom() - graph_h / 2, graph_w, 1 }, u.theme.text_dim.with_alpha(0.5f));
 }
 
 fn void App.draw_overlay(&self)

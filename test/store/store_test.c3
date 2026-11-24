@@ -45,10 +45,12 @@ fn void settings_roundtrip_and_fallbacks() @test
 	s.load(dir); // no file yet: defaults
 	defer s.free_strings();
 	assert(s.fps_cap == -1 && !s.vsync && s.ui_sounds && s.auto_save_pb, "D30/D57/D56 defaults");
+	assert(!s.show_fps, "D109: FPS display off by default");
 	assert(s.ramp_min == 40 && s.ramp_max == 100, "D53 defaults");
 	assert(s.difficulty == 5);
 	s.ui_scale = 1.25f;
 	s.fps_cap = 0;
+	s.show_fps = true;
 	s.window_mode = BORDERLESS;
 	s.colors.accent = gfx::rgba(1, 2, 3);
 	s.set_source_disabled("Launchkey MK4 49:Launchkey MK4 49 DAW In", true);
@@ -58,7 +60,7 @@ fn void settings_roundtrip_and_fallbacks() @test
 	Settings t;
 	t.load(dir);
 	defer t.free_strings();
-	assert(t.ui_scale == 1.25f && t.fps_cap == 0 && t.window_mode == BORDERLESS);
+	assert(t.ui_scale == 1.25f && t.fps_cap == 0 && t.window_mode == BORDERLESS && t.show_fps);
 	assert(t.colors.accent.r == 1 && t.colors.accent.g == 2 && t.colors.accent.b == 3);
 	assert(t.source_disabled("Racing Pedal:Sustain"));
 	assert(!t.source_disabled("Launchkey MK4 49:Launchkey MK4 49 DAW In"));
