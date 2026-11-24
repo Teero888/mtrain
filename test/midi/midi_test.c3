@@ -48,6 +48,22 @@ fn bool wait_event(Midi* m, MidiEvent* out, long timeout_ms = 1000)
 	return false;
 }
 
+<* Like wait_event, but ignores events from other sources (real devices are auto-connected too). *>
+fn bool wait_event_from(Midi* m, TestClient* from, MidiEvent* out, long timeout_ms = 1000)
+{
+	long end = (long)clock::now() + timeout_ms * 1_000_000;
+	while ((long)clock::now() < end)
+	{
+		if (m.poll_event(out))
+		{
+			if (out.src_client == from.client && out.src_port == from.port) return true;
+			continue;
+		}
+		thread::sleep_ms(1);
+	}
+	return false;
+}
+
 fn bool wait_ports_changed(Midi* m, long timeout_ms = 1000)
 {
 	long end = (long)clock::now() + timeout_ms * 1_000_000;
@@ -116,10 +132,10 @@ fn void hotplug_and_manual_disconnect() @test
 	m.set_connected(p, false);
 	kb.send(midi::EV_NOTEON, { 0, 61, 90, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
 	MidiEvent ev;
-	assert(!wait_event(m, &ev, 150), "no events after disconnect");
+	assert(!wait_event_from(m, &kb, &ev, 150), "no events after disconnect");
 	m.set_connected(p, true);
 	kb.send(midi::EV_NOTEON, { 0, 62, 90, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
-	assert(wait_event(m, &ev) && ev.data1 == 62);
+	assert(wait_event_from(m, &kb, &ev) && ev.data1 == 62);
 	// Unplug.
 	kb.close();
 	assert(wait_ports_changed(m), "announce on client exit");
