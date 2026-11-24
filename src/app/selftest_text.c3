@@ -41,8 +41,8 @@ fn void draw_text_test(Renderer* r, Fonts* fonts)
 	x += r.glyph(&fonts.music, 0xE050, x, base - space, em, white) + 16;          // gClef
 	x += r.glyph(&fonts.music, 0xE262, x, base - 4 * space, em, white) + 4;       // accidentalSharp (F5)
 	x += r.glyph(&fonts.music, 0xE262, x, base - 2.5f * space, em, white) + 24;   // accidentalSharp (C5)
-	x += r.glyph(&fonts.music, 0xE084, x, base - 3 * space, em, white);           // timeSig4
-	r.glyph(&fonts.music, 0xE084, x - fonts.music.factor(em) * 0, base - space, em, white);
+	r.glyph(&fonts.music, 0xE084, x, base - 3 * space, em, white);                // timeSig4 over timeSig4
+	x += r.glyph(&fonts.music, 0xE084, x, base - space, em, white);
 	x += 60;
 	uint[8] heads = { 0xE0A2, 0xE0A3, 0xE0A4, 0xE0A4, 0xE0A4, 0xE0A3, 0xE0A4, 0xE0A2 };
 	float[8] steps = { 0, 1, 2, 3, 4, 5, 6, 7 };
