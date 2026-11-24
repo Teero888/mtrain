@@ -157,3 +157,29 @@ fn void capture_and_persist() @test
 	c.remove(NEXT_SEGMENT, 0);
 	assert(c.triggers[Action.NEXT_SEGMENT.ordinal].len() == 1);
 }
+
+fn bool note_blocked(ulong[32]* bits, int channel, int note)
+{
+	int bit = channel * 128 + note;
+	return ((*bits)[bit / 64] >> (bit % 64)) & 1 != 0;
+}
+
+fn void bound_notes_follow_the_context() @test
+{
+	Bindings b;
+	b.init();
+	defer b.free();
+	b.set_from_string(NAV_DOWN, "midi:*:ch1:note:48");  // menu action
+	b.set_from_string(RESTART, "midi:*:ch1:note:50");   // play action
+	b.set_from_string(PAUSE_BACK, "midi:*:*:note:52");  // global action
+	ulong[32] bits;
+	b.bound_notes(&bits);
+	assert(note_blocked(&bits, 0, 48) && !note_blocked(&bits, 0, 50) && note_blocked(&bits, 5, 52), "D114: menus");
+	MidiEvent restart = { .kind = NOTE_ON, .channel = 0, .data1 = 50, .data2 = 90 };
+	assert(!b.handle_midi(&restart, "dev"), "a key bound to a play action counts as playing in menus");
+	b.context = PLAY;
+	b.bound_notes(&bits);
+	assert(!note_blocked(&bits, 0, 48) && note_blocked(&bits, 0, 50) && note_blocked(&bits, 0, 52), "D114: playing");
+	MidiEvent nav = { .kind = NOTE_ON, .channel = 0, .data1 = 48, .data2 = 90 };
+	assert(!b.handle_midi(&nav, "dev"), "the navigation key plays normally while playing");
+}

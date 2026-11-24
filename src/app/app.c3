@@ -360,6 +360,14 @@ fn void App.run_actions(&self)
 	self.bindings.fired.clear();
 }
 
+<* D100/D114: switches between menu and play bindings; the silenced notes follow the active actions. *>
+fn void App.set_binding_context(&self, bind::Context c)
+{
+	if (self.bindings.context == c) return;
+	self.bindings.context = c;
+	self.update_blocked_notes();
+}
+
 fn void App.update_blocked_notes(&self)
 {
 	if (!self.midi) return;

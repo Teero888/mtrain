@@ -26,6 +26,11 @@ fn void App.capture_key(&self, InputEvent* ev)
 {
 	BindingsScreenState* st = &self.bindings_screen;
 	if (ev.action != (int)glfw::PRESS || bind::is_modifier_key(ev.key)) return;
+	if (ev.key == glfw::KEY_ESCAPE)
+	{
+		st.capturing = -1; // D115: Esc (with any modifiers) cancels; bind Esc via bindings.ini or MIDI
+		return;
+	}
 	Trigger t = { .kind = KEY, .key = ev.key, .mods = ev.mods & bind::MOD_MASK };
 	self.bindings.add((Action)st.capturing, t);
 	st.capturing = -1;

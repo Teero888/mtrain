@@ -423,6 +423,7 @@ fn void Bindings.bound_notes(&self, ulong[32]* bits)
 	*bits = {};
 	foreach (a : Action::values)
 	{
+		if (!self.active(a)) continue; // D114: a note bound to a menu action plays normally while playing
 		foreach (&t : self.triggers[a.ordinal])
 		{
 			if (t.kind != MIDI_NOTE) continue;
