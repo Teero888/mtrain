@@ -144,39 +144,3 @@ fn bool Ui.selectable(&self, String label, bool selected, float h = 0)
 	self.text_in(self.font, display_text(label), { r.x + 16, r.y, r.w - 16, r.h }, self.theme.text_size, self.theme.text);
 	return clicked;
 }
-
-<* A vertical scroll area. Everything until end_scroll() is clipped to r and scrolled by the mouse wheel. *>
-fn void Ui.begin_scroll(&self, String label, gfx::Rect r)
-{
-	ulong id = self.id(label);
-	float offset = self.scroll.get(id) ?? 0;
-	if (self.mouse_over(r) && self.in.scroll != 0) offset -= self.in.scroll * 60;
-	offset = math::max(offset, 0.0f);
-	self.scroll[id] = offset;
-	self.r.push_clip(r);
-	self.push_layout({ r.x, r.y - offset, r.w - 10, 1e9 });
-	Layout* l = self.layout();
-	l.scroll_id = id;
-	l.area.h = r.h; // remembered for clamping in end_scroll
-	l.content_bottom = r.y - offset;
-}
-
-fn void Ui.end_scroll(&self, gfx::Rect r)
-{
-	Layout l = self.pop_layout();
-	self.r.pop_clip();
-	float content_h = l.content_bottom - l.area.y;
-	float max_offset = math::max(0.0f, content_h - r.h);
-	float offset = math::min(self.scroll.get(l.scroll_id) ?? 0, max_offset);
-	self.scroll[l.scroll_id] = offset;
-	if (max_offset > 0)
-	{
-		float bar_h = math::max(30.0f, r.h * r.h / content_h);
-		float bar_y = r.y + (r.h - bar_h) * (offset / max_offset);
-		self.r.rounded_rect({ r.right() - 6, bar_y, 4, bar_h }, 2, self.theme.text_dim.with_alpha(0.6f));
-	}
-	// The parent continues below the scroll area.
-	Layout* p = self.layout();
-	p.y = math::max(p.y, r.bottom() + self.theme.spacing);
-	p.content_bottom = math::max(p.content_bottom, r.bottom());
-}

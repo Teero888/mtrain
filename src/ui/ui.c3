@@ -99,7 +99,7 @@ struct Ui
 	double time;
 	float dt;
 	HashMap{ulong, float} anim;
-	HashMap{ulong, float} scroll;
+	HashMap{ulong, ScrollState} scrolls;
 	List{Layout} layouts;
 	List{ulong} ids;
 	// Multi-click detection (D92 double/triple click).
@@ -141,7 +141,7 @@ fn void Ui.init(&self, Renderer* r, Font* regular, Font* semibold, Font* bold)
 	self.font_bold = bold;
 	self.theme = default_theme();
 	self.anim.init(mem);
-	self.scroll.init(mem);
+	self.scrolls.init(mem);
 	self.layouts.init(mem);
 	self.ids.init(mem);
 	self.histories.init(mem);
@@ -152,7 +152,7 @@ fn void Ui.init(&self, Renderer* r, Font* regular, Font* semibold, Font* bold)
 fn void Ui.destroy(&self)
 {
 	self.anim.free();
-	self.scroll.free();
+	self.scrolls.free();
 	self.layouts.free();
 	self.ids.free();
 	self.histories.@each(; ulong id, TextHistory h) { h.free(); };
