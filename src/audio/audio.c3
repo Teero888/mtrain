@@ -12,7 +12,7 @@ import std::io, std::atomic, std::math, std::time::clock;
 // csrc/audio_shim.c
 alias MtAudio = void;
 alias MtAudioCallback = fn void(void* user, float* out, uint frames, uint channels);
-extern fn MtAudio* mt_audio_open(uint sample_rate, uint period_frames, MtAudioCallback cb, void* user, CInt backend);
+extern fn MtAudio* mt_audio_open(uint sample_rate, uint period_frames, uint periods, MtAudioCallback cb, void* user, CInt backend);
 extern fn CInt mt_audio_start(MtAudio* a);
 extern fn void mt_audio_stop(MtAudio* a);
 extern fn void mt_audio_close(MtAudio* a);
@@ -23,7 +23,13 @@ extern fn ZString mt_audio_backend_name(MtAudio* a);
 extern fn ZString mt_audio_device_name(MtAudio* a);
 
 const uint DEFAULT_SAMPLE_RATE = 48000;
-const uint DEFAULT_PERIOD = 256; // ~5.3 ms at 48 kHz
+// D110: 2 x 128 frames = 256 (5.3 ms at 48 kHz), the smallest buffer PipeWire's PulseAudio layer actually runs
+// at (its minimum quantum for these streams is 256); smaller requests are granted but cannot lower the delay.
+// miniaudio's old default here was 3 x 256 = 768 frames (16 ms), still used if the device refuses ours.
+const uint DEFAULT_PERIOD = 128;
+const uint DEFAULT_PERIODS = 2;
+const uint FALLBACK_PERIOD = 256;
+const uint FALLBACK_PERIODS = 3;
 const uint MAX_BLOCK = 4096;     // frames processed per mixer step
 
 faultdef AUDIO_OPEN_FAILED, AUDIO_START_FAILED;
@@ -112,10 +118,16 @@ struct Audio
 }
 
 <* Opens the output device (null_backend: silent device) and starts the stream. *>
-fn void? Audio.init(&self, Backend backend = DEFAULT, uint sample_rate = DEFAULT_SAMPLE_RATE, uint period = DEFAULT_PERIOD)
+fn void? Audio.init(&self, Backend backend = DEFAULT, uint sample_rate = DEFAULT_SAMPLE_RATE, uint period = DEFAULT_PERIOD,
+                    uint periods = DEFAULT_PERIODS)
 {
 	self.init_offline(sample_rate)!;
-	self.device = mt_audio_open(sample_rate, period, &audio_callback, self, backend.ordinal);
+	self.device = mt_audio_open(sample_rate, period, periods, &audio_callback, self, backend.ordinal);
+	if (!self.device && (period != FALLBACK_PERIOD || periods != FALLBACK_PERIODS))
+	{
+		io::eprintfn("audio: a %d x %d frame buffer was refused, using %d x %d", period, periods, FALLBACK_PERIOD, FALLBACK_PERIODS);
+		self.device = mt_audio_open(sample_rate, FALLBACK_PERIOD, FALLBACK_PERIODS, &audio_callback, self, backend.ordinal);
+	}
 	if (!self.device)
 	{
 		self.synth.destroy();

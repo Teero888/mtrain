@@ -17,6 +17,9 @@ struct Options
 	String audio_backend; // --audio-backend default|alsa|pulse|jack
 	String inspect;       // --inspect <file>: print an import summary and exit
 	String browse;        // --browse <dir>: open the file browser there at startup (screenshots)
+	int audio_period;     // --audio-period N, --audio-periods N: buffer experiments (0 = default)
+	int audio_periods;
+	bool audio_stress;    // --audio-stress: keep the synth busy with big chords, print callback timing at exit
 }
 
 fn Options parse_args(String[] args)
@@ -37,6 +40,9 @@ fn Options parse_args(String[] args)
 			case "--audio-backend": if (has_next) o.audio_backend = args[++i];
 			case "--inspect": if (has_next) o.inspect = args[++i];
 			case "--browse": if (has_next) o.browse = args[++i];
+			case "--audio-period": if (has_next) o.audio_period = args[++i].to_int() ?? 0;
+			case "--audio-periods": if (has_next) o.audio_periods = args[++i].to_int() ?? 0;
+			case "--audio-stress": o.audio_stress = true;
 			case "--size":
 				if (has_next)
 				{
@@ -113,6 +119,8 @@ struct App
 	float test_slider;
 	DString test_text;
 	int test_selected;
+	double stress_last;     // --audio-stress
+	int stress_n;
 }
 
 fn int run(String[] args)
@@ -169,7 +177,9 @@ fn void? App.init(&self)
 		if (b.name == wanted) backend = b;
 	}
 	if (self.opt.null_audio) backend = NULL;
-	if (catch err = self.audio.init(backend))
+	uint period = self.opt.audio_period > 0 ? (uint)self.opt.audio_period : audio::DEFAULT_PERIOD;
+	uint periods = self.opt.audio_periods > 0 ? (uint)self.opt.audio_periods : audio::DEFAULT_PERIODS;
+	if (catch err = self.audio.init(backend, audio::DEFAULT_SAMPLE_RATE, period, periods))
 	{
 		io::eprintfn("audio unavailable: %s", err);
 		free(self.audio);
@@ -177,6 +187,8 @@ fn void? App.init(&self)
 	}
 	else
 	{
+		io::printfn("audio: %s, %s, %d Hz, %d x %d frames (%.1f ms)", self.audio.backend_name(), self.audio.device_name(),
+		            self.audio.sample_rate, self.audio.period, self.audio.periods, self.audio.buffer_latency_ms());
 		String sf = self.settings.soundfont == "auto" ? audio::default_soundfont() : self.settings.soundfont;
 		if (sf.len > 0) self.audio.synth.load_async(sf);
 		self.apply_audio_settings();
@@ -210,6 +222,11 @@ fn void? App.init(&self)
 
 fn void App.destroy(&self)
 {
+	if (self.opt.audio_stress && self.audio)
+	{
+		io::printfn("audio stress: %d callbacks, longest %.3f ms of a %.2f ms period", self.audio.callbacks.load(),
+		            self.audio.callback_ns_max.load() / 1e6, self.audio.period * 1000.0 / self.audio.sample_rate);
+	}
 	// Order matters: the MIDI thread feeds the audio engine, so stop it first, then the audio device.
 	if (self.midi)
 	{
@@ -265,6 +282,7 @@ fn void App.main_loop(&self)
 
 		self.handle_global_keys();
 		self.update_midi();
+		if (self.opt.audio_stress) self.audio_stress_step(now);
 		self.run_actions();
 		self.handle_dropped_files();
 		self.ui.input_blocked = debug::wants_mouse() || debug::wants_keyboard();
@@ -366,6 +384,16 @@ fn void App.set_binding_context(&self, bind::Context c)
 	if (self.bindings.context == c) return;
 	self.bindings.context = c;
 	self.update_blocked_notes();
+}
+
+<* --audio-stress: a new 12-note chord spread over the keyboard every 150 ms, held with the pedal (dev tool). *>
+fn void App.audio_stress_step(&self, double now)
+{
+	if (!self.audio || !self.audio.synth.ready() || now - self.stress_last < 0.15) return;
+	self.stress_last = now;
+	self.stress_n++;
+	self.audio.control(0, 64, 127);
+	for (int i = 0; i < 12; i++) self.audio.note_on(0, (char)(24 + (self.stress_n * 7 + i * 6) % 72), (char)(70 + i * 3));
 }
 
 fn void App.update_blocked_notes(&self)

@@ -25,8 +25,9 @@ static void data_callback(ma_device* device, void* output, const void* input, ma
 }
 
 // backend: 0 = miniaudio's default order, 1 = null (silent; tests), 2 = ALSA, 3 = PulseAudio, 4 = JACK.
-MtAudio* mt_audio_open(unsigned int sample_rate, unsigned int period_frames, MtAudioCallback cb, void* user,
-                       int backend)
+// periods: buffer size in periods (0 = miniaudio's default of 3).
+MtAudio* mt_audio_open(unsigned int sample_rate, unsigned int period_frames, unsigned int periods, MtAudioCallback cb,
+                       void* user, int backend)
 {
 	MtAudio* a = (MtAudio*)calloc(1, sizeof(MtAudio));
 	if (!a) return 0;
@@ -51,6 +52,7 @@ MtAudio* mt_audio_open(unsigned int sample_rate, unsigned int period_frames, MtA
 	cfg.playback.channels = 2;
 	cfg.sampleRate = sample_rate;
 	cfg.periodSizeInFrames = period_frames;
+	cfg.periods = periods;
 	cfg.performanceProfile = ma_performance_profile_low_latency;
 	cfg.noPreSilencedOutputBuffer = MA_FALSE;
 	cfg.dataCallback = data_callback;
