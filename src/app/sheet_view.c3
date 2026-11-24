@@ -151,7 +151,7 @@ fn void App.draw_sheet_test(&self)
 	float sp = h / 3 / staff_h * self.settings.sheet_zoom;
 	float playhead = w / 3;
 	float oy = h / 2 - staff_h / 2 * sp;
-	gfx::Rect area = { 0, 60, w, h - 100 };
+	gfx::Rect area = { 12, 64, w - 24, h - 112 }; // inset so the focus ring's rounded corners fit on screen
 	// Input: wheel scrolls, Ctrl+wheel zooms, drag scrolls, left/right (navigation) jump a measure.
 	ulong id = u.id("##sheet");
 	u.nav_item(id, area, "sheet");
