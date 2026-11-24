@@ -87,6 +87,7 @@ struct SheetTestState
 	bool dragging;
 	float drag_mx;
 	double engrave_ms;
+	bool approximate;   // D155: a MIDI recording without a beat grid
 }
 
 fn void SheetTestState.free(&self)
@@ -114,6 +115,7 @@ fn void App.sheet_load(&self, String path)
 	defer s.free();
 	long t0 = (long)clock::now();
 	engrave::engrave(&st.eng, &s, { .measure_numbers = true });
+	st.approximate = s.approximate_notation();
 	st.engrave_ms = (double)((long)clock::now() - t0) / 1e6;
 	st.loaded = true;
 	if (self.opt.sheet_measure > 0)
@@ -226,6 +228,7 @@ fn void App.draw_sheet_test(&self)
 		int shown = 0;
 		foreach (m : e.measures) if (m.x <= st.scroll) shown = m.measure + 1;
 		u.text_in(&self.fonts.bold, i18n::tr("screen.sheet"), { 40, 16, 400, 34 }, 26, u.theme.text);
+		if (st.approximate) u.text_in(&self.fonts.regular, i18n::tr("sheet.approximate"), { 260, 22, w - 300, 24 }, 16, u.theme.bad);
 		u.text_in(&self.fonts.regular, string::tformat(i18n::tr("sheet.info"), e.measures.len(), e.items.len(),
 		          st.engrave_ms, shown, self.settings.sheet_zoom), { 40, h - 40, w - 300, 24 }, 14, u.theme.text_dim);
 	};

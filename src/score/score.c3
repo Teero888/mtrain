@@ -237,7 +237,13 @@ struct Score
 	bool has_accidentals; // the file prints its own accidentals (MusicXML); else the engraver computes them
 	bool has_beams;       // the file gives beam groups
 	bool has_stems;       // the file gives stem directions
+	float loose_beats;    // converted MIDI: share of beats needing very fine grids or fitting none (D155)
 }
+
+<* D155: a free performance (no beat grid in the file): the converted notation is only approximate. *>
+const float LOOSE_PERFORMANCE = 0.4f;
+
+fn bool Score.approximate_notation(&self) => self.source == MIDI && self.loose_beats >= LOOSE_PERFORMANCE;
 
 fn void Score.init(&self, SourceFormat source, int ppq)
 {

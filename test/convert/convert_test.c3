@@ -270,3 +270,18 @@ fn void converted_layout_snapshot() @test
 	engrave_test::check_snapshot(&e, "converted");
 }
 
+<* D155: a free performance (no beat grid) is flagged, sequenced music is not. *>
+fn void recordings_without_a_beat_grid_are_flagged() @test
+{
+	Score rec = midi_score(4, 4, 8);
+	defer rec.free();
+	for (int i = 0; i < 110; i++) play(&rec, (double)i * 0.283, 0.25, 60 + (i * 7) % 12);
+	convert(&rec);
+	assert(rec.approximate_notation(), "performance: %.2f loose", rec.loose_beats);
+	Score seq = midi_score(4, 4, 8);
+	defer seq.free();
+	for (int i = 0; i < 128; i++) play(&seq, (double)i / 4, 0.2, 60 + (i * 7) % 12);
+	convert(&seq);
+	assert(!seq.approximate_notation(), "sequenced 16ths: %.2f loose", seq.loose_beats);
+}
+

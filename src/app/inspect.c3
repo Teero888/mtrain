@@ -31,6 +31,7 @@ fn int inspect_file(String path)
 			if (clefs.len() < 400) clefs.appendf(" m%d/st%d:%s", s.measure_at(c.tick) + 1, c.staff, c.sign == G ? "G" : "F");
 		}
 		io::printfn("clefs:     %d rests %d%s", s.clefs.len(), s.rests.len(), clefs.str_view());
+		if (s.source == MIDI) io::printfn("loose:     %.1f%% of the beats need finer than 16ths/sextuplets or fit no grid", s.loose_beats * 100);
 	};
 	List{int} order = s.play_order(mem);
 	defer order.free();

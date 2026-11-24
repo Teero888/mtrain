@@ -74,6 +74,8 @@ struct Conv
 	List{Src} src;
 	List{Beat} beats;
 	long end;      // end of the last measure
+	int beats_played; // beats with onsets ...
+	int beats_loose;  // ... and those needing more than 16ths / sextuplets, or fitting no grid within the tolerance
 }
 
 <*
@@ -115,6 +117,7 @@ fn void to_sheet(Score* s, bool key_known)
 	}
 	c.build_beats();
 	for (char st = 1; st <= 2; st++) c.quantize(st);
+	s.loose_beats = c.beats_played ? (float)c.beats_loose / c.beats_played : 0;
 	if (!key_known) detect_key(s, c.src.array_view());
 	spell_all(&c);
 	for (char st = 1; st <= 2; st++) c.voices(st);
@@ -282,7 +285,12 @@ fn int Conv.choose_grid(&self, Beat* b, Cluster[] cs)
 		long step = b.len / g;
 		long err = self.grid_error(b, g, cs);
 		if (err < 0) continue;
-		if (err <= math::min(tol, step / GRID_TOL_DIV)) return g;
+		if (err <= math::min(tol, step / GRID_TOL_DIV))
+		{
+			self.beats_played++;
+			if (b.len / g < (long)self.s.ppq / 6) self.beats_loose++; // finer than sextuplet 16ths
+			return g;
+		}
 		// Played loosely: the coarsest grid that keeps the notes apart and moves none by more than a quarter step.
 		if (fallback == 0 && err * 4 <= step) fallback = g;
 	}
@@ -292,9 +300,16 @@ fn int Conv.choose_grid(&self, Beat* b, Cluster[] cs)
 		{
 			if (b.len % g != 0) continue;
 			long err = self.grid_error(b, g, cs);
-			if (err >= 0 && err <= math::min(tol, b.len / g / GRID_TOL_DIV)) return g;
+			if (err >= 0 && err <= math::min(tol, b.len / g / GRID_TOL_DIV))
+			{
+				self.beats_played++;
+				self.beats_loose++;
+				return g;
+			}
 		}
 	}
+	self.beats_played++;
+	self.beats_loose++;
 	return fallback ? fallback : finest;
 }
 
