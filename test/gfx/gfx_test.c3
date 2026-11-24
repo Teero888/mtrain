@@ -75,3 +75,23 @@ fn void png_encode_roundtrip() @test
 		assert(raw[y * 9 + 1 : 8] == px[y * 8 : 8]);
 	}
 }
+
+fn void nunito_is_kerned() @test
+{
+	// D116: Nunito kerns through GPOS pair adjustments, which stb_truetype 1.28 reads (AV = -55/1000 em).
+	gfx::headless = true;
+	GlyphAtlas atlas;
+	atlas.init();
+	defer atlas.destroy();
+	Font f;
+	f.load("Nunito-Regular", "resources/fonts/Nunito-Regular.ttf", &atlas)!!;
+	defer f.destroy();
+	float size = 100;
+	float av = f.measure("AV", size);
+	float apart = f.measure("A", size) + f.measure("V", size);
+	float d = av - (apart - 5.5f);
+	assert(d < 0.01f && d > -0.01f, "AV %f vs A + V %f", av, apart);
+	assert(f.measure("To", size) < f.measure("T", size) + f.measure("o", size), "To is tightened");
+	// Caret placement uses the same kerned positions: the boundary after "A" in "AV" is at A's advance.
+	assert(f.index_at("AV", size, f.measure("A", size) - 1) == 1);
+}
