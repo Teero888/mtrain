@@ -1,4 +1,4 @@
-width 57.65 top -3.61 bottom 9.55 measures 3 columns 8
+width 57.65 top -4.74 bottom 9.55 measures 3 columns 8
 measure 0 tick 0 x 7.52 w 20.30
 measure 1 tick 8 x 27.82 w 12.21
 measure 2 tick 16 x 40.04 w 15.70
@@ -22,7 +22,7 @@ glyph NOTEHEAD_BLACK 18.32 0.50
 glyph REST_QUARTER 23.07 5.00
 glyph REST_QUARTER 23.07 1.00
 bar 27.82 0.00 27.82 4.00 0.18
-text "2" 28.02 -2.40 1.20
+text "2" 28.02 -4.74 1.20
 bar 28.79 5.00 30.94 5.00 0.16
 bar 28.79 -2.00 30.94 -2.00 0.16
 bar 28.79 -1.00 30.94 -1.00 0.16

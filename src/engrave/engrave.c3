@@ -789,7 +789,19 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 	float top = 0;
 	if (self.opt.measure_numbers && m.number.len)
 	{
-		out.text(m.number, x + 0.2f, -2.4f, 1.2f, 0.7f * (float)m.number.len);
+		// Above the top staff; lifted over notes that reach higher there (MuseScore's autoplace).
+		float w = 0.7f * (float)m.number.len;
+		float ny = -2.4f;
+		for (sz i = first_item; i < out.items.len(); i++)
+		{
+			Item* it = &out.items[i];
+			if (it.staff != 1 || it.kind == TEXT || it.max_x < x || it.min_x > x + 0.2f + w + 1.0f) continue;
+			float iy0;
+			float iy1;
+			it.vext(&iy0, &iy1);
+			ny = math::min(ny, iy0 - 0.5f - 1.2f);
+		}
+		out.text(m.number, x + 0.2f, ny, 1.2f, w);
 	}
 	if (m.segno) out.glyph(SEGNO, content_x, -3.0f);
 	if (m.coda) out.glyph(CODA, content_x, -3.0f);
