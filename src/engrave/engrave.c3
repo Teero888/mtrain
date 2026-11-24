@@ -241,7 +241,8 @@ fn void Engraver.run(&self)
 			if (changed) x = self.clefs(x + 0.4f, true, changed) + 0.4f;
 		}
 		bool next_repeat_forward = k + 1 < order.len() && s.measures[order[k + 1]].repeat_forward;
-		x = self.measure(mi, play_tick, x, k == 0, k + 1 == order.len(), next_repeat_forward);
+		long next_tick = k + 1 < order.len() ? s.measures[order[k + 1]].tick : -1;
+		x = self.measure(mi, play_tick, x, k == 0, k + 1 == order.len(), next_repeat_forward, next_tick);
 		play_tick += m.length;
 	}
 	self.close_volta(x);
@@ -532,8 +533,12 @@ fn int Engraver.col_for(&self, long tick)
 
 fn int compare_cols(Col* a, Col* b) @private => a.tick < b.tick ? -1 : (a.tick > b.tick ? 1 : 0);
 
-<* Lays out measure mi starting at x; returns the x after its barline. *>
-fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bool last, bool next_repeat_forward)
+<*
+ Lays out measure mi starting at x; returns the x after its barline. next_tick is where the next measure in
+ playing order starts (-1 = none): a clef change there is drawn before this barline, as MuseScore does.
+*>
+fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bool last, bool next_repeat_forward,
+                          long next_tick = -1)
 {
 	Score* s = self.s;
 	Engraving* out = self.out;
@@ -782,6 +787,21 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 	String jump = m.da_capo ? "D.C." : (m.dal_segno ? "D.S." : (m.fine ? "Fine" : (m.to_coda ? "To Coda" : "")));
 	if (jump.len) out.text(jump, bar_x - 0.6f * (float)jump.len - 0.4f, -2.6f, 1.4f, 0.6f * (float)jump.len);
 
+	// Clef changes at the start of the next measure go before this barline (MuseScore's convention).
+	if (next_tick >= 0)
+	{
+		int changed = 0;
+		for (int st = 1; st <= out.staves; st++)
+		{
+			ClefChange c = s.clef_at(st, next_tick);
+			if (!same_clef(c, self.clef[st - 1]))
+			{
+				self.clef[st - 1] = c;
+				changed |= 1 << (st - 1);
+			}
+		}
+		if (changed) bar_x = self.clefs(bar_x - 0.5f, true, changed) + 0.5f;
+	}
 	// Barline.
 	out.cur_staff = 0;
 	float after = self.barline(bar_x, m, last, next_repeat_forward);
