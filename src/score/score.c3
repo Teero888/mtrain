@@ -27,6 +27,71 @@ enum NoteType : char
 	MAXIMA, LONG, BREVE, WHOLE, HALF, QUARTER, EIGHTH, N16TH, N32ND, N64TH, N128TH, N256TH,
 }
 
+<* Accidental as printed (MusicXML <accidental>); NONE = none printed (or not known, e.g. MIDI). *>
+enum Accidental : char
+{
+	NONE,
+	SHARP,
+	FLAT,
+	NATURAL,
+	DOUBLE_SHARP,
+	DOUBLE_FLAT,
+	NATURAL_SHARP,
+	NATURAL_FLAT,
+}
+
+<* Stem direction from the file (D128 hints); AUTO = the engraver decides. *>
+enum StemDir : char
+{
+	AUTO,
+	UP,
+	DOWN,
+	NONE, // no stem drawn
+}
+
+<* One beam level of a note (MusicXML <beam number="n">). *>
+enum BeamState : char
+{
+	NONE,
+	BEGIN,
+	CONTINUE,
+	END,
+	FORWARD_HOOK,
+	BACKWARD_HOOK,
+}
+
+const int MAX_BEAMS = 6;
+
+enum ClefSign : char
+{
+	G,
+	F,
+	C,
+	PERCUSSION,
+}
+
+<* A clef from tick on (the clef at tick 0 is the initial clef). *>
+struct ClefChange
+{
+	long tick;
+	char staff;          // 1-based
+	ClefSign sign;
+	char line;           // staff line from the bottom (G clef: 2, F clef: 4, C clef: 3)
+	ichar octave_change; // -1 = 8vb, 1 = 8va
+}
+
+<* Barline at the end of a measure. *>
+enum BarStyle : char
+{
+	REGULAR,
+	DOUBLE,      // light-light
+	FINAL,       // light-heavy
+	HEAVY_LIGHT,
+	HEAVY,
+	DASHED,
+	NONE,
+}
+
 // Ornament / articulation bits (D33 notation v1).
 const uint ORN_TRILL = 1 << 0;
 const uint ORN_TURN = 1 << 1;
@@ -66,6 +131,33 @@ struct Note
 	uint ornaments;
 	uint articulations;
 	int measure;        // index into Score.measures
+	// Notation hints from the file (D128); zero for MIDI imports.
+	Accidental accidental;   // printed accidental
+	bool accidental_cautionary;
+	StemDir stem;
+	BeamState[MAX_BEAMS] beams; // level 1..MAX_BEAMS
+	bool tuplet_start;
+	bool tuplet_stop;
+	char tuplet_bracket;     // 0 = engraver decides, 1 = bracket, 2 = no bracket
+}
+
+struct Rest
+{
+	long tick;
+	long duration;
+	char staff;
+	char voice;
+	NoteType type;
+	char dots;
+	bool whole_measure;      // MusicXML <rest measure="yes"/>
+	bool has_position;       // display-step/octave given (where voices put their rests)
+	char display_step;       // 0..6
+	char display_octave;
+	char tuplet_actual;
+	char tuplet_normal;
+	bool tuplet_start;
+	bool tuplet_stop;
+	int measure;
 }
 
 struct TimeSig
@@ -95,6 +187,10 @@ struct Measure
 	String number;      // as written ("1", "12a"); owned
 	TimeSig time;
 	KeySig key;
+	bool new_key;         // the file sets a key in this measure (printed even if unchanged)
+	bool new_time;
+	char time_symbol;     // 0 = numbers, 'c' = common time, '|' = cut time
+	BarStyle bar_style;   // barline at the end
 	bool repeat_forward;  // |:  at the start
 	bool repeat_backward; // :|  at the end
 	char repeat_times;    // how often the repeated section is played in total (default 2)
@@ -131,6 +227,12 @@ struct Score
 	List{Measure} measures;
 	List{TempoChange} tempos;
 	List{PedalEvent} pedals;
+	List{Rest} rests;
+	List{ClefChange} clefs;
+	char staves;          // 2 for piano
+	bool has_accidentals; // the file prints its own accidentals (MusicXML); else the engraver computes them
+	bool has_beams;       // the file gives beam groups
+	bool has_stems;       // the file gives stem directions
 }
 
 fn void Score.init(&self, SourceFormat source, int ppq)
@@ -140,6 +242,9 @@ fn void Score.init(&self, SourceFormat source, int ppq)
 	self.measures.init(mem);
 	self.tempos.init(mem);
 	self.pedals.init(mem);
+	self.rests.init(mem);
+	self.clefs.init(mem);
+	self.staves = 2;
 	self.title = "".copy(mem);
 	self.composer = "".copy(mem);
 }
@@ -155,6 +260,8 @@ fn void Score.free(&self)
 	self.measures.free();
 	self.tempos.free();
 	self.pedals.free();
+	self.rests.free();
+	self.clefs.free();
 	free(self.title);
 	free(self.composer);
 }
@@ -179,6 +286,17 @@ fn int compare_notes(Note* a, Note* b) @private
 }
 
 fn int compare_tempo(TempoChange* a, TempoChange* b) @private => a.tick < b.tick ? -1 : (a.tick > b.tick ? 1 : 0);
+fn int compare_rest(Rest* a, Rest* b) @private
+{
+	if (a.tick != b.tick) return a.tick < b.tick ? -1 : 1;
+	if (a.staff != b.staff) return (int)a.staff - (int)b.staff;
+	return (int)a.voice - (int)b.voice;
+}
+fn int compare_clef(ClefChange* a, ClefChange* b) @private
+{
+	if (a.tick != b.tick) return a.tick < b.tick ? -1 : 1;
+	return (int)a.staff - (int)b.staff;
+}
 <* Same tick: releases before presses (a "change" is up then down). Must be a consistent ordering. *>
 fn int compare_pedal(PedalEvent* a, PedalEvent* b) @private
 {
@@ -193,6 +311,8 @@ fn void Score.sort(&self)
 	sort::quicksort(self.notes.array_view(), &compare_notes);
 	sort::quicksort(self.tempos.array_view(), &compare_tempo);
 	sort::quicksort(self.pedals.array_view(), &compare_pedal);
+	sort::quicksort(self.rests.array_view(), &compare_rest);
+	sort::quicksort(self.clefs.array_view(), &compare_clef);
 	if (self.tempos.len() == 0 || self.tempos[0].tick > 0) self.tempos.push_front({ 0, 500_000 }); // 120 bpm
 }
 
@@ -258,6 +378,19 @@ fn int Score.measure_at(&self, long tick)
 fn void Score.assign_measures(&self)
 {
 	foreach (&n : self.notes) n.measure = math::max(self.measure_at(n.tick), 0);
+	foreach (&r : self.rests) r.measure = math::max(self.measure_at(r.tick), 0);
+}
+
+<* The clef of a staff at a tick (the last change at or before it); G clef / F clef by default. *>
+fn ClefChange Score.clef_at(&self, int staff, long tick)
+{
+	ClefChange c = staff <= 1 ? { .staff = 1, .sign = G, .line = 2 } : { .staff = (char)staff, .sign = F, .line = 4 };
+	foreach (&cc : self.clefs)
+	{
+		if (cc.tick > tick) break;
+		if (cc.staff == staff) c = *cc;
+	}
+	return c;
 }
 
 <*

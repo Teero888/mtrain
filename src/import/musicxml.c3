@@ -69,6 +69,21 @@ fn NoteType parse_type(String s) @private
 }
 
 <* MIDI velocity for a dynamic marking (provisional mapping). *>
+fn Accidental parse_accidental(String s) @private
+{
+	switch (s.trim())
+	{
+		case "sharp": return SHARP;
+		case "flat": return FLAT;
+		case "natural": return NATURAL;
+		case "double-sharp": case "sharp-sharp": return DOUBLE_SHARP;
+		case "flat-flat": case "double-flat": return DOUBLE_FLAT;
+		case "natural-sharp": return NATURAL_SHARP;
+		case "natural-flat": return NATURAL_FLAT;
+		default: return NONE;
+	}
+}
+
 fn int dynamic_velocity(String name) @private
 {
 	switch (name)
@@ -155,13 +170,41 @@ fn void? import_musicxml(Score* score, String text)
 						scale = ppq / divisions;
 					}
 					XmlNode* k = child(e, "key");
-					if (k) key = { (ichar)child_int(k, "fifths"), child_text(k, "mode") == "minor" };
+					if (k)
+					{
+						key = { (ichar)child_int(k, "fifths"), child_text(k, "mode") == "minor" };
+						meas.new_key = true;
+					}
 					XmlNode* t = child(e, "time");
 					if (t)
 					{
 						int beats = child_text(t, "beats").to_int() ?? 4; // "3+2" style beats fall back to 4
 						int beat_type = child_int(t, "beat-type", 4);
 						time = { (char)math::clamp(beats, 1, 64), (char)math::clamp(beat_type, 1, 64) };
+						meas.new_time = true;
+						switch (attr(t, "symbol"))
+						{
+							case "common": meas.time_symbol = 'c';
+							case "cut": meas.time_symbol = '|';
+						}
+					}
+					int staves = child_int(e, "staves");
+					if (staves > 0) score.staves = (char)math::clamp(staves, 1, 4);
+					foreach (c : e.children)
+					{
+						if (c.kind != START_ELEMENT || c.name != "clef") continue;
+						ClefChange cc = { .tick = cursor, .staff = (char)math::clamp(attr(c, "number").to_int() ?? 1, 1, 4),
+						                  .line = (char)child_int(c, "line", 0),
+						                  .octave_change = (ichar)math::clamp(child_int(c, "clef-octave-change"), -2, 2) };
+						switch (child_text(c, "sign"))
+						{
+							case "G": cc.sign = G;
+							case "F": cc.sign = F;
+							case "C": cc.sign = C;
+							default: cc.sign = PERCUSSION;
+						}
+						if (cc.line == 0) cc.line = cc.sign == G ? 2 : (cc.sign == F ? 4 : 3);
+						score.clefs.push(cc);
 					}
 				case "note":
 					import_note(score, e, &cursor, &last_onset, scale, velocity, (int)score.measures.len());
@@ -175,6 +218,18 @@ fn void? import_musicxml(Score* score, String text)
 				case "sound":
 					import_sound(score, e, &meas, cursor, &velocity);
 				case "barline":
+					if (attr(e, "location", "right") == "right")
+					{
+						switch (child_text(e, "bar-style"))
+						{
+							case "light-light": meas.bar_style = DOUBLE;
+							case "light-heavy": meas.bar_style = FINAL;
+							case "heavy-light": meas.bar_style = HEAVY_LIGHT;
+							case "heavy": case "heavy-heavy": meas.bar_style = HEAVY;
+							case "dashed": case "dotted": meas.bar_style = DASHED;
+							case "none": meas.bar_style = NONE;
+						}
+					}
 					XmlNode* rep = child(e, "repeat");
 					if (rep)
 					{
@@ -236,6 +291,45 @@ fn void import_note(Score* score, XmlNode* e, long* cursor, long* last_onset, lo
 	long dur = is_grace ? 0 : child_int(e, "duration") * scale;
 	long onset = is_chord ? *last_onset : *cursor;
 	XmlNode* pitch = child(e, "pitch");
+	if (is_rest && !is_chord)
+	{
+		XmlNode* rest = child(e, "rest");
+		Rest r = {
+			.tick = onset,
+			.duration = dur,
+			.staff = (char)child_int(e, "staff", 1),
+			.voice = (char)child_int(e, "voice", 1),
+			.type = parse_type(child_text(e, "type")),
+			.whole_measure = attr(rest, "measure") == "yes",
+			.measure = measure_index,
+		};
+		String ds = child_text(rest, "display-step");
+		if (ds.len)
+		{
+			r.has_position = true;
+			r.display_step = (char)("CDEFGAB".index_of_char(ds[0]) ?? 0);
+			r.display_octave = (char)child_int(rest, "display-octave", 4);
+		}
+		foreach (c : e.children)
+		{
+			if (c.kind != START_ELEMENT) continue;
+			switch (c.name)
+			{
+				case "dot": r.dots++;
+				case "time-modification":
+					r.tuplet_actual = (char)child_int(c, "actual-notes");
+					r.tuplet_normal = (char)child_int(c, "normal-notes");
+				case "notations":
+					foreach (t : c.children)
+					{
+						if (t.kind != START_ELEMENT || t.name != "tuplet") continue;
+						if (attr(t, "type") == "start") r.tuplet_start = true;
+						if (attr(t, "type") == "stop") r.tuplet_stop = true;
+					}
+			}
+		}
+		score.rests.push(r);
+	}
 	if (!is_rest && pitch)
 	{
 		const String STEP_NAMES = "CDEFGAB";
@@ -272,6 +366,30 @@ fn void import_note(Score* score, XmlNode* e, long* cursor, long* last_onset, lo
 				case "time-modification":
 					n.tuplet_actual = (char)child_int(c, "actual-notes");
 					n.tuplet_normal = (char)child_int(c, "normal-notes");
+				case "accidental":
+					score.has_accidentals = true;
+					n.accidental = parse_accidental(c.text() ?? "");
+					n.accidental_cautionary = attr(c, "cautionary") == "yes" || attr(c, "parentheses") == "yes";
+				case "stem":
+					score.has_stems = true;
+					switch (c.text() ?? "")
+					{
+						case "up": n.stem = UP;
+						case "down": n.stem = DOWN;
+						case "none": n.stem = NONE;
+					}
+				case "beam":
+					score.has_beams = true;
+					int level = attr(c, "number", "1").to_int() ?? 1;
+					if (level < 1 || level > score::MAX_BEAMS) break;
+					switch ((c.text() ?? "").trim())
+					{
+						case "begin": n.beams[level - 1] = BEGIN;
+						case "continue": n.beams[level - 1] = CONTINUE;
+						case "end": n.beams[level - 1] = END;
+						case "forward hook": n.beams[level - 1] = FORWARD_HOOK;
+						case "backward hook": n.beams[level - 1] = BACKWARD_HOOK;
+					}
 			}
 		}
 		XmlNode* notations = child(e, "notations");
@@ -295,6 +413,11 @@ fn void import_notations(Note* n, XmlNode* notations) @private
 			case "tied":
 				if (attr(c, "type") == "start") n.tie_start = true;
 				if (attr(c, "type") == "stop") n.tie_stop = true;
+			case "tuplet":
+				if (attr(c, "type") == "start") n.tuplet_start = true;
+				if (attr(c, "type") == "stop") n.tuplet_stop = true;
+				if (attr(c, "bracket") == "yes") n.tuplet_bracket = 1;
+				if (attr(c, "bracket") == "no") n.tuplet_bracket = 2;
 			case "arpeggiate": n.ornaments |= score::ORN_ARPEGGIO;
 			case "fermata": n.articulations |= score::ART_FERMATA;
 			case "ornaments":
