@@ -33,6 +33,7 @@ const float ACC_GAP = 0.25;        // accidental to notehead
 const float ACC_ACC_GAP = 0.22;    // between accidental columns
 const float DOT_GAP = 0.5;         // notehead to the first dot
 const float DOT_DOT = 0.65;        // dot to dot
+const float REST_CLEAR = 0.3;      // a rest keeps this far from the symbols of other voices (MuseScore-like)
 
 struct EngraveOptions
 {
@@ -200,6 +201,7 @@ fn void Engraver.run(&self)
 	// System start: brace and line, then clefs, key and time signature.
 	float bottom = self.system_bottom();
 	out.cur_staff = 0;
+	out.cur_voice = 0;
 	if (out.staves > 1) out.glyph(BRACE, -1.0f, bottom, -1, bottom / 4);
 	out.bar(0, 0, 0, bottom, THIN_BARLINE_THICKNESS);
 	float x = 0.8f;
@@ -303,6 +305,7 @@ fn float Engraver.clefs(&self, float x, bool change, int mask = 0xF)
 	{
 		if (!(mask & (1 << (st - 1)))) continue;
 		self.out.cur_staff = st;
+		self.out.cur_voice = 0;
 		ClefChange c = self.clef[st - 1];
 		Sym g = clef_sym(c, change);
 		// A clef's origin is on the line it marks.
@@ -335,6 +338,7 @@ fn float Engraver.key_signature(&self, float x, KeySig old, KeySig key)
 	for (int st = 1; st <= self.out.staves; st++)
 	{
 		self.out.cur_staff = st;
+		self.out.cur_voice = 0;
 		float top = self.staff_top(st);
 		float off = key_offset(self.clef[st - 1]);
 		float cx = x;
@@ -391,6 +395,7 @@ fn float Engraver.time_signature(&self, float x, TimeSig t, char symbol)
 	for (int st = 1; st <= self.out.staves; st++)
 	{
 		self.out.cur_staff = st;
+		self.out.cur_voice = 0;
 		float top = self.staff_top(st);
 		if (symbol == 'c' || symbol == '|')
 		{
@@ -551,10 +556,12 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 	self.cols.clear();
 	float bottom = self.system_bottom();
 	int box = (int)out.measures.len();
+	sz first_item = out.items.len();
 	out.measures.push({ .measure = mi, .play_tick = play_tick, .length = m.length, .x = x });
 
 	// Repeat start: heavy-light barline and dots at the start (unless the previous barline drew it).
 	out.cur_staff = 0;
+	out.cur_voice = 0;
 	if (m.repeat_forward && first)
 	{
 		x = self.repeat_sign(x, true) + 0.2f;
@@ -672,7 +679,6 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 		else
 		{
 			y = t == WHOLE ? top + 1 : top + 2;
-			if (multi[st - 1]) y += r.voice == lowest_voice[st - 1] ? -2 : 2;
 		}
 		RestItem ri = { .rest = (int)i, .sym = rest_sym(t), .y = y, .staff = (char)st, .voice = r.voice,
 		                .whole_measure = whole_measure, .dots = whole_measure ? 0 : dots,
@@ -738,6 +744,7 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 		Col* col = &self.cols[ci];
 		Sym g = clef_sym(*cc, true);
 		out.cur_staff = cc.staff;
+		out.cur_voice = 0;
 		float y = self.staff_top(cc.staff) + (float)(5 - cc.line);
 		out.glyph(g, col.x - col.left - col.pre + 0.1f, y);
 		self.clef[math::clamp((int)cc.staff, 1, 4) - 1] = *cc;
@@ -763,7 +770,9 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 		{
 			rx = self.cols[r.col].x;
 		}
+		if (!s.rests[r.rest].has_position) self.place_rest(r, rx, m, first_item);
 		out.cur_staff = r.staff;
+		out.cur_voice = r.voice;
 		out.glyph(r.sym, rx, r.y);
 		for (int d = 0; d < r.dots; d++)
 		{
@@ -776,6 +785,7 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 
 	// Measure-level marks (above the top staff).
 	out.cur_staff = 1;
+	out.cur_voice = 0;
 	float top = 0;
 	if (self.opt.measure_numbers && m.number.len)
 	{
@@ -804,9 +814,119 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 	}
 	// Barline.
 	out.cur_staff = 0;
+	out.cur_voice = 0;
 	float after = self.barline(bar_x, m, last, next_repeat_forward);
 	out.measures[box].w = bar_x - x;
 	return after;
+}
+
+<*
+ MuseScore-style rest placement when other voices sound at the same time on the staff. A rest goes below what
+ lower-numbered voices drew and above what higher-numbered voices drew: the top voice's rests start one staff
+ space up and move up a whole space at a time until they keep REST_CLEAR from the other voices' symbols
+ (noteheads, stems, beams, flags, accidentals, rests placed earlier); the bottom voice's likewise downwards. A
+ middle voice's rest takes the nearest clear place within 4 spaces of the normal one, or stays there. Whole and
+ half rests outside the staff get a ledger line.
+*>
+fn void Engraver.place_rest(&self, RestItem* r, float rx, Measure* m, sz first_item)
+{
+	Score* s = self.s;
+	Rest* src = &s.rests[r.rest];
+	long t0 = r.whole_measure ? m.tick : src.tick;
+	long t1 = r.whole_measure ? m.tick + m.length : src.tick + math::max(src.duration, 1L);
+	int others = self.other_voices(r.staff, r.voice, t0, t1);
+	if (!others) return;
+	if (others == ABOVE || others == BELOW)
+	{
+		// Bottom voice: down until clear; top voice: up until clear.
+		float dir = others == ABOVE ? 1.0f : -1.0f;
+		r.y += dir;
+		for (int step = 0; step < 16 && self.rest_hits(r, rx, first_item); step++) r.y += dir;
+	}
+	else
+	{
+		// Middle voice: the nearest clear place within 4 spaces, first away from what it touches; else stay.
+		int hit = self.rest_hits(r, rx, first_item);
+		if (hit)
+		{
+			float base = r.y;
+			float pref = hit == BELOW ? -1.0f : 1.0f;
+			bool found = false;
+			for (int k = 1; k <= 4 && !found; k++)
+			{
+				foreach (d : (float[2]){ pref, -pref })
+				{
+					r.y = base + d * (float)k;
+					if (!self.rest_hits(r, rx, first_item))
+					{
+						found = true;
+						break;
+					}
+				}
+			}
+			if (!found) r.y = base;
+		}
+	}
+	float top = self.staff_top(r.staff);
+	bool outside = r.y < top - 0.01f || r.y > top + 4.01f;
+	if (outside && r.sym == REST_WHOLE) r.sym = REST_WHOLE_LEGER;
+	if (outside && r.sym == REST_HALF) r.sym = REST_HALF_LEGER;
+}
+
+// Bits for other voices relative to a rest's voice: lower-numbered voices are drawn above it, higher below.
+const int ABOVE = 1;
+const int BELOW = 2;
+
+<* Which other voices (ABOVE/BELOW bits) the rest at (rx, r.y) comes closer than REST_CLEAR to. *>
+fn int Engraver.rest_hits(&self, RestItem* r, float rx, sz first_item)
+{
+	Engraving* out = self.out;
+	float x0 = rx + r.sym.x0 - REST_CLEAR;
+	float x1 = rx + r.sym.x1 + REST_CLEAR;
+	float y0 = r.y - r.sym.y1 - REST_CLEAR;
+	float y1 = r.y - r.sym.y0 + REST_CLEAR;
+	int hit = 0;
+	for (sz i = first_item; i < out.items.len(); i++)
+	{
+		Item* it = &out.items[i];
+		if (it.staff != r.staff || it.voice == r.voice || it.voice == 0 || it.kind == TEXT) continue;
+		if (it.max_x < x0 || it.min_x > x1) continue;
+		float iy0;
+		float iy1;
+		it.vext(&iy0, &iy1);
+		if (iy1 < y0 || iy0 > y1) continue;
+		if (it.kind == BAR && it.x != it.x2)
+		{
+			// A beam (possibly sloped): only its height over the rest's x range counts.
+			float lo = math::min(it.x, it.x2);
+			float hi = math::max(it.x, it.x2);
+			float ya = it.y + (it.y2 - it.y) * (math::clamp(x0, lo, hi) - it.x) / (it.x2 - it.x);
+			float yb = it.y + (it.y2 - it.y) * (math::clamp(x1, lo, hi) - it.x) / (it.x2 - it.x);
+			if (math::max(ya, yb) + it.thick / 2 < y0 || math::min(ya, yb) - it.thick / 2 > y1) continue;
+		}
+		hit |= it.voice < r.voice ? ABOVE : BELOW;
+	}
+	return hit;
+}
+
+<* Which other voices (ABOVE/BELOW bits) have a note or rest on the staff overlapping [t0, t1). *>
+fn int Engraver.other_voices(&self, char staff, char voice, long t0, long t1)
+{
+	Score* s = self.s;
+	int found = 0;
+	foreach (&c : self.chords)
+	{
+		if (c.staff != staff || c.voice == voice) continue;
+		long d = math::max(s.notes[c.first_note].duration, 1L);
+		if (c.tick < t1 && c.tick + d > t0) found |= c.voice < voice ? ABOVE : BELOW;
+	}
+	foreach (&o : self.rests)
+	{
+		if (o.staff != staff || o.voice == voice) continue;
+		Rest* r = &s.rests[o.rest];
+		if (r.tick < t1 && r.tick + math::max(r.duration, 1L) > t0) found |= o.voice < voice ? ABOVE : BELOW;
+	}
+	return found;
 }
 
 fn void Engraver.note_voice(&self, char staff, char voice, char[4]* lowest, bool[4]* multi)
@@ -1008,6 +1128,7 @@ fn void Engraver.draw_chord(&self, Chord* c, long play_tick)
 	Engraving* out = self.out;
 	Sym head = notehead(c.type);
 	out.cur_staff = c.staff;
+	out.cur_voice = c.voice;
 	float top_staff = self.staff_top(c.staff);
 	float min_y = 1e9;
 	float max_y = -1e9;
@@ -1096,6 +1217,7 @@ fn void Engraver.draw_stem_and_flag(&self, Chord* c)
 	if (c.stemless) return;
 	Engraving* out = self.out;
 	out.cur_staff = c.staff;
+	out.cur_voice = c.voice;
 	int note = self.cn[c.start];
 	out.bar(c.stem_x, c.stem_base, c.stem_x, c.stem_tip, STEM_THICKNESS, note);
 	if (c.group >= 0 || c.flags == 0) return;
@@ -1244,6 +1366,7 @@ fn void Engraver.draw_beams(&self)
 		Chord* first = &self.chords[mem_idx[0]];
 		Chord* last = &self.chords[mem_idx[count - 1]];
 		out.cur_staff = first.staff;
+		out.cur_voice = first.voice;
 		bool up = first.up;
 		float dir = up ? -1 : 1; // stems go up = towards smaller y
 		float x0 = first.stem_x;
@@ -1381,6 +1504,7 @@ fn void Engraver.draw_tuplets(&self)
 		}
 		Chord* e = &self.chords[last];
 		out.cur_staff = c.staff;
+		out.cur_voice = c.voice;
 		int number = c.tup_actual ? c.tup_actual : 3;
 		bool above = c.up || c.stemless;
 		float y = above ? min_y - 1.2f : max_y + 1.2f;
@@ -1478,6 +1602,7 @@ fn void Engraver.repeat_dots(&self, float x)
 	{
 		float top = self.staff_top(st);
 		self.out.cur_staff = 0;
+		self.out.cur_voice = 0;
 		self.out.glyph(REPEAT_DOT, x, top + 1.5f);
 		self.out.glyph(REPEAT_DOT, x, top + 2.5f);
 	}

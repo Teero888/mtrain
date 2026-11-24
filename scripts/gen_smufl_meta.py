@@ -68,6 +68,8 @@ GLYPHS = [
     ("REST_DOUBLE_WHOLE", "restDoubleWhole", 0xE4E2),
     ("REST_WHOLE", "restWhole", 0xE4E3),
     ("REST_HALF", "restHalf", 0xE4E4),
+    ("REST_WHOLE_LEGER", "restWholeLegerLine", 0xE4F4),
+    ("REST_HALF_LEGER", "restHalfLegerLine", 0xE4F5),
     ("REST_QUARTER", "restQuarter", 0xE4E5),
     ("REST_8TH", "rest8th", 0xE4E6),
     ("REST_16TH", "rest16th", 0xE4E7),

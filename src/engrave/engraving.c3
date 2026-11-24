@@ -29,6 +29,7 @@ struct Item
 	int text;
 	float min_x, max_x; // horizontal extent, for culling
 	char staff;    // 1-based staff the item belongs to, 0 = the whole system (barlines, brace)
+	char voice;    // voice of the notes/rests it belongs to, 0 = none
 }
 
 <* Vertical extent of an item. *>
@@ -90,7 +91,8 @@ struct Engraving
 	float max_item_w;     // widest item (culling margin)
 	float[4] staff_y;     // top line of each staff
 	int staves;
-	int cur_staff;        // staff tag for items added next (set by the engraver)
+	int cur_staff;        // staff and voice tags for items added next (set by the engraver)
+	int cur_voice;
 }
 
 fn void Engraving.init(&self)
@@ -229,19 +231,22 @@ fn String Engraving.dump(&self, Allocator allocator)
 fn void Engraving.glyph(&self, Sym s, float x, float y, int note = -1, float scale = 1)
 {
 	self.items.push({ .kind = GLYPH, .sym = s, .scale = scale, .x = x, .y = y, .note = note,
-	                  .min_x = x + s.x0 * scale, .max_x = x + s.x1 * scale, .staff = (char)self.cur_staff });
+	                  .min_x = x + s.x0 * scale, .max_x = x + s.x1 * scale, .staff = (char)self.cur_staff,
+	                  .voice = (char)self.cur_voice });
 }
 
 fn void Engraving.bar(&self, float x, float y, float x2, float y2, float thick, int note = -1)
 {
 	self.items.push({ .kind = BAR, .x = x, .y = y, .x2 = x2, .y2 = y2, .thick = thick, .note = note,
-	                  .min_x = math::min(x, x2) - thick, .max_x = math::max(x, x2) + thick, .staff = (char)self.cur_staff });
+	                  .min_x = math::min(x, x2) - thick, .max_x = math::max(x, x2) + thick, .staff = (char)self.cur_staff,
+	                  .voice = (char)self.cur_voice });
 }
 
 fn void Engraving.tie(&self, float x, float y, float x2, float y2, float bend)
 {
 	self.items.push({ .kind = TIE, .x = x, .y = y, .x2 = x2, .y2 = y2, .bend = bend, .note = -1,
-	                  .min_x = math::min(x, x2), .max_x = math::max(x, x2), .staff = (char)self.cur_staff });
+	                  .min_x = math::min(x, x2), .max_x = math::max(x, x2), .staff = (char)self.cur_staff,
+	                  .voice = (char)self.cur_voice });
 }
 
 fn void Engraving.text(&self, String s, float x, float y, float size, float approx_w)

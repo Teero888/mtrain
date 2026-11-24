@@ -62,6 +62,8 @@ enum Sym : char (uint cp, float x0, float y0, float x1, float y1, float up_x, fl
 	REST_DOUBLE_WHOLE { 0xE4E2, 0.001f, -0.044f, 0.501f, 1.048f, 0f, 0f, 0f, 0f },
 	REST_WHOLE { 0xE4E3, 0f, -0.524f, 1.3f, 0.02f, 0f, 0f, 0f, 0f },
 	REST_HALF { 0xE4E4, 0f, -0.016f, 1.3f, 0.528f, 0f, 0f, 0f, 0f },
+	REST_WHOLE_LEGER { 0xE4F4, -0.556f, -0.488f, 1.856f, 0.056f, 0f, 0f, 0f, 0f },
+	REST_HALF_LEGER { 0xE4F5, -0.556f, -0.056f, 1.856f, 0.488f, 0f, 0f, 0f, 0f },
 	REST_QUARTER { 0xE4E5, 0f, -1.325f, 0.94f, 1.605f, 0f, 0f, 0f, 0f },
 	REST_8TH { 0xE4E6, 0f, -1.022f, 1.104f, 0.814f, 0f, 0f, 0f, 0f },
 	REST_16TH { 0xE4E7, 0.004f, -2.029f, 1.376f, 0.815f, 0f, 0f, 0f, 0f },
