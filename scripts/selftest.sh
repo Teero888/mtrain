@@ -27,6 +27,16 @@ for screen in hub renderer text ui midi audio settings bindings library; do
 		fail=1
 	fi
 done
+# The engraved sheet music (milestone 2) of the computed-notation fixture.
+log=build/shots/sheet.log
+if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \
+   xvfb-run -a -s "-screen 0 1280x720x24" "$bin" --selftest sheet --sheet test/data/engrave/computed.musicxml --frames 60 \
+   --screenshot build/shots/sheet.png >"$log" 2>&1 && ! grep -q '^layout:' "$log"; then
+	echo "ok    sheet"
+else
+	echo "FAIL  sheet (see $log)"
+	fail=1
+fi
 # The file browser (D87), opened on test/data so the preview shows the MusicXML fixture.
 log=build/shots/browser.log
 if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \

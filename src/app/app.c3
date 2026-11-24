@@ -20,6 +20,8 @@ struct Options
 	int audio_period;     // --audio-period N, --audio-periods N: buffer experiments (0 = default)
 	int audio_periods;
 	bool audio_stress;    // --audio-stress: keep the synth busy with big chords, print callback timing at exit
+	String sheet;         // --sheet <file>: the sheet test screen shows this file
+	int sheet_measure;    // --sheet-measure N: start the sheet test screen at measure N
 }
 
 fn Options parse_args(String[] args)
@@ -43,6 +45,8 @@ fn Options parse_args(String[] args)
 			case "--audio-period": if (has_next) o.audio_period = args[++i].to_int() ?? 0;
 			case "--audio-periods": if (has_next) o.audio_periods = args[++i].to_int() ?? 0;
 			case "--audio-stress": o.audio_stress = true;
+			case "--sheet": if (has_next) o.sheet = args[++i];
+			case "--sheet-measure": if (has_next) o.sheet_measure = args[++i].to_int() ?? 0;
 			case "--size":
 				if (has_next)
 				{
@@ -74,6 +78,7 @@ enum Screen : char (String name, String title)
 	SETTINGS { "settings", "Settings & storage" },
 	BINDINGS { "bindings", "Bindings" },
 	LIBRARY { "library", "Library & import" },
+	SHEET_TEST { "sheet", "Sheet music" },
 }
 
 fn String Screen.label(self) => i18n::tr(string::tformat("screen.%s", self.name));
@@ -91,6 +96,7 @@ struct App
 	Library library;        // step h, ~/.local/share/mtrain/songs
 	LibraryScreenState library_screen;
 	FileBrowser browser;    // D87 in-app file browser (modal)
+	SheetTestState sheet_test; // milestone 2 step 1
 	Window* win;
 	Renderer r;
 	Fonts fonts;
@@ -244,6 +250,7 @@ fn void App.destroy(&self)
 	self.midi_log.free();
 	if (self.browser.is_open) self.sync_browser_settings();
 	self.browser.free();
+	self.sheet_test.free();
 	// Settings changed through hot keys or screens (F11, MIDI sources, ...) persist across runs.
 	if (catch err = self.settings.save(self.config_dir)) io::eprintfn("saving settings failed: %s", err);
 	if (catch err = self.bindings.save(self.config_dir)) io::eprintfn("saving bindings failed: %s", err);
@@ -433,6 +440,7 @@ fn void App.draw_screen(&self)
 		case SETTINGS: self.draw_settings();
 		case BINDINGS: self.draw_bindings();
 		case LIBRARY: self.draw_library();
+		case SHEET_TEST: self.draw_sheet_test();
 	}
 	if (self.screen != HUB)
 	{
