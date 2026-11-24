@@ -19,7 +19,7 @@ fn int inspect_file(String path)
 	io::printfn("title:     %s", s.title);
 	io::printfn("composer:  %s", s.composer);
 	io::printfn("format:    %s, %d ticks per quarter", s.source.name, s.ppq);
-	io::printfn("notes:     %d (right %d, left %d), range %d-%d", s.notes.len(), s.count_hand(RIGHT), s.count_hand(LEFT), lo, hi);
+	io::printfn("notes:     %d (right %d, left %d), range %d-%d", s.played_count(), s.count_hand(RIGHT), s.count_hand(LEFT), lo, hi);
 	io::printfn("measures:  %d, tempo changes %d, pedal events %d", s.measures.len(), s.tempos.len(), s.pedals.len());
 	io::printfn("duration:  %.1f s", s.duration_seconds());
 	List{int} order = s.play_order(mem);

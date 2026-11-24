@@ -394,6 +394,8 @@ fn void import_note(Score* score, XmlNode* e, long* cursor, long* last_onset, lo
 		}
 		XmlNode* notations = child(e, "notations");
 		if (notations) import_notations(&n, notations);
+		n.perf_tick = n.tick; // D151: a MusicXML file is played as written
+		n.perf_duration = n.duration;
 		score.notes.push(n);
 	}
 	if (!is_chord)

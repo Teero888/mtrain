@@ -174,7 +174,7 @@ fn String? Library.add_file(&self, String source_path)
 		doc.set("piece", "original_name", name);
 		doc.set("piece", "original_path", source_path);
 		doc.set_int("piece", "imported", (long)time::now().to_seconds());
-		doc.set_int("piece", "notes", (long)s.notes.len());
+		doc.set_int("piece", "notes", (long)s.played_count());
 		doc.set_int("piece", "right_notes", s.count_hand(RIGHT));
 		doc.set_int("piece", "left_notes", s.count_hand(LEFT));
 		doc.set_int("piece", "measures", (long)s.measures.len());

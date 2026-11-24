@@ -139,6 +139,10 @@ struct Note
 	bool tuplet_start;
 	bool tuplet_stop;
 	char tuplet_bracket;     // 0 = engraver decides, 1 = bracket, 2 = no bracket
+	// D151: when and how long the note is played in the file. MusicXML: the written tick/duration. Converted
+	// MIDI: the original timing on the first piece of a tied chain, perf_duration 0 on the continuations.
+	long perf_tick;
+	long perf_duration;
 }
 
 struct Rest
@@ -355,10 +359,22 @@ fn void Score.pitch_range(&self, int* lo, int* hi)
 	if (*lo > *hi) { *lo = 60; *hi = 60; }
 }
 
+<* Notes played by a hand (continuations of tied notes don't count). *>
 fn int Score.count_hand(&self, Hand h)
 {
 	int c = 0;
-	foreach (&n : self.notes) if (n.hand == h) c++;
+	foreach (&n : self.notes) if (n.hand == h && !n.tie_stop) c++;
+	return c;
+}
+
+<* A converted continuation piece of a tied note: its sound belongs to the chain's first piece (D151). *>
+fn bool Note.is_continuation(&self) => self.tie_stop && self.perf_duration == 0;
+
+<* Notes played (continuations of tied notes don't count). *>
+fn int Score.played_count(&self)
+{
+	int c = 0;
+	foreach (&n : self.notes) if (!n.tie_stop) c++;
 	return c;
 }
 
@@ -413,6 +429,7 @@ fn List{Note} Score.sounding_notes(&self, Allocator allocator)
 				if (p.midi == n.midi && p.staff == n.staff && p.tick + p.duration == n.tick)
 				{
 					p.duration += n.duration;
+					p.perf_duration += n.perf_duration;
 					merged = true;
 					break;
 				}

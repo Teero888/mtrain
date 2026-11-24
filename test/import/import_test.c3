@@ -100,7 +100,7 @@ fn void musicxml_features() @test
 	assert(s.title == "Importer Test" && s.composer == "Test Composer");
 	assert(s.ppq == 6, "lcm of divisions 2 and 3, got %d", s.ppq);
 	assert(s.notes.len() == 12, "notes %d", s.notes.len());
-	assert(s.count_hand(LEFT) == 2 && s.count_hand(RIGHT) == 10);
+	assert(s.count_hand(LEFT) == 1 && s.count_hand(RIGHT) == 10, "played notes: the tied C3 counts once");
 	assert(s.measures.len() == 4 && s.measures[0].length == 18 && s.measures[1].tick == 18);
 	assert(s.measures[0].time.beats == 3 && s.measures[0].key.fifths == -3 && s.measures[0].key.minor);
 	// Measure 1: E-flat/G chord with fingering and staccato, a grace note, a dotted trilled C.

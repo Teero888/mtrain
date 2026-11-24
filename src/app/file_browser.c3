@@ -1050,7 +1050,7 @@ fn void App.browser_preview(&self, gfx::Rect area)
 			if (s.title.len) u.label(s.title, u.theme.text, 20);
 			if (s.composer.len) u.label(s.composer, u.theme.text_dim, 16);
 			double dur = s.duration_seconds();
-			u.label(string::tformat(i18n::tr("browser.notes"), s.source.name, s.notes.len(), s.count_hand(RIGHT), s.count_hand(LEFT)),
+			u.label(string::tformat(i18n::tr("browser.notes"), s.source.name, s.played_count(), s.count_hand(RIGHT), s.count_hand(LEFT)),
 			        u.theme.text_dim, 14);
 			u.label(string::tformat(i18n::tr("browser.length"), s.measures.len(), (int)dur / 60, (int)dur % 60), u.theme.text_dim, 14);
 			u.space(4);

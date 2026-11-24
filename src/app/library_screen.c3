@@ -171,11 +171,14 @@ fn void draw_piano_roll(Renderer* r, Ui* u, Score* s, gfx::Rect area, double t0,
 		r.text(u.font, midi_name(p), area.x + 4, y, 12, u.theme.text_dim);
 	}
 	double t1 = t0 + seconds;
+	// As played (D151): the file's own timing; continuations of tied notes are part of their first piece.
 	foreach (&n : s.notes)
 	{
-		double ns = s.tick_to_seconds(n.tick);
-		if (ns > t1) break;
-		double ne = s.tick_to_seconds(n.tick + math::max(n.duration, (long)s.ppq / 16));
+		if (n.is_continuation()) continue;
+		double ns = s.tick_to_seconds(n.perf_tick);
+		if (s.tick_to_seconds(n.tick) > t1 + 1) break; // notes are sorted by written tick, close to the played one
+		if (ns > t1) continue;
+		double ne = s.tick_to_seconds(n.perf_tick + math::max(n.perf_duration, (long)s.ppq / 16));
 		if (ne < t0) continue;
 		float x0 = area.x + (float)((ns - t0) / seconds) * area.w;
 		float x1 = area.x + (float)((ne - t0) / seconds) * area.w;
