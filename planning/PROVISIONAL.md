@@ -6,6 +6,10 @@ final decision.** Confirm, change or reject them; confirmed items move into `DEC
 
 Format: **choice**, then alternatives considered and why this was picked.
 
+**Review status (round 27, 2026-11-24):** PV01–PV69 were reviewed. All are confirmed as written except
+PV15 → D116, PV18 → D117, PV31 → D118, PV33 → D110, PV50 → D114, PV52 → D115, PV61 → D119 (see DECISIONS.md).
+New provisional choices continue at PV70.
+
 ## Dependencies and layout
 
 - **PV01 Dependency versions:** miniaudio 0.11.26, stb_truetype v1.28 (nothings/stb commit 6b5799b),

@@ -27,9 +27,10 @@ It was written for future AI agents (and humans) starting without any chat histo
 5. **Shell is zsh:** unquoted variables are not word-split, and unmatched globs are errors (quote patterns
    like `--include='*.rs'`).
 6. Pending items in section 4 are **not decided**. Ask before relying on them.
-7. **Current state:** milestone 1 is implemented, plus the D87–D94 follow-up (text selection, scrollbars, file
-   browser) — see `planning/M1_STATUS.md`. Choices made while the owner
-   was away are in `planning/PROVISIONAL.md`; they are **not** decisions until the owner confirms them.
+7. **Current state:** milestone 1 is implemented, plus the follow-ups D87–D109 — see `planning/M1_STATUS.md`.
+   Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
+   owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
+   stay in PROVISIONAL.md; changed ones became D114–D119).
 
 ---
 
@@ -159,6 +160,17 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D107 | FPS cap default | **Follows the monitor:** `fps_cap = auto` (refresh + 100) until the slider is moved; shown as e.g. "160 (auto)"; Defaults returns to auto |
 | D108 | Show FPS | Top-right corner: **FPS number + frame-time graph, not averaged** (owner: averaging "removes information") |
 | D109 | Show FPS toggle | **Settings switch (off by default) + bindable global action, default Ctrl+Shift+F** |
+| D110 | Audio latency (PV33) | **Per-app low latency:** mtrain asks PipeWire for a smaller buffer for itself (no system config change), measured; falls back to the old ~16 ms if that fails |
+| D111 | Memory (Salamander) | **Keep Salamander** as the default piano (~1.45 GB RAM) |
+| D112 | F11 (PV22) | **Keep F11** as the default borderless-fullscreen key (rebindable) |
+| D113 | GLFW binding (D75, PV02) | **Confirmed:** official `c3lang/glfw`, bundled static library removed so the system libglfw is linked |
+| D114 | Bound piano keys (PV50) | **Silent where active:** a bound note is silenced (and never counts as played) only while its action's context is active; GLOBAL actions always. Bound controllers still reach the synth |
+| D115 | Binding capture (PV52) | **Esc cancels** a capture (Esc itself can be bound via bindings.ini or a MIDI control) |
+| D116 | Kerning (PV15) | **Add GPOS pair kerning now** (own parser, no new dependency) |
+| D117 | Fallback fonts (PV18) | **Bundled + system:** bundle Noto Sans Symbols 2 for the UI's symbols; for anything still missing ask fontconfig for an installed font with the character (Linux; other platforms later) |
+| D118 | System MIDI messages (PV31) | **SysEx bindable:** actions can be bound to a specific SysEx message; clock, active sensing and other system messages are still dropped |
+| D119 | GLFW binding bug (PV61) | **Not reported** upstream; our own correct declaration stays |
+| D120 | Saving settings (PV43) | **Confirmed:** Save button + always on exit |
 
 ---
 
@@ -458,6 +470,23 @@ we also want a show fps feature which displays the fps of the application in the
 - **D108 Display:** FPS number, averaged over 0.5 s (rec) · FPS + frame time · **FPS + frame-time graph**, with the
   owner's change: "don't average the fps, it removes information".
 - **D109 Toggle:** **Switch + key Ctrl+Shift+F (rec)** · Switch + bindable, no key · Settings switch only.
+
+### Round 27 (2026-11-24): milestone-1 open items and review of the provisional choices
+Open items: **D110** latency: **Per-app low latency (rec)** · Tune PipeWire system-wide · Prefer the ALSA backend ·
+Keep 16 ms. **D111** RAM: **Keep Salamander (rec)** · Smaller default SoundFont · Lighter piano later. **D112** F11:
+**Keep F11 (rec)** · No default key · Alt+Enter. **D113** GLFW: **Confirm (rec)** · Own minimal binding.
+
+Provisional choices (`PROVISIONAL.md`) were asked in groups ("tick what you confirm as is"; unticked ones got a
+follow-up). **Confirmed as written (they are decisions now, details stay in PROVISIONAL.md):** PV01, PV03–PV14,
+PV16, PV17, PV19–PV30, PV32, PV34–PV46, PV48, PV49, PV51, PV53–PV60, PV62–PV69; PV02 = D113; PV22 with D112 (the
+test hub is replaced by the main menu in milestone 2); PV43 = D120; PV47 was resolved by D98–D100.
+**Changed:**
+- **D114 (PV50) bound keys:** Silent everywhere (rec) · **Silent where active** · Only on its device.
+- **D115 (PV52) Esc during capture:** **Esc cancels (rec)** · Esc cancels, Shift+Esc binds · Keep: Esc is captured.
+- **D116 (PV15) kerning:** **Add GPOS kerning now (rec)** · Later · Keep without kerning.
+- **D117 (PV18) fallback font:** **Bundled + system (rec)** · Bundled only · System only (fontconfig).
+- **D118 (PV31) system MIDI messages:** Show in the monitor only (rec) · **Make SysEx bindable** · Keep dropping.
+- **D119 (PV61) report the binding bug:** Draft it, you post (rec) · Post it with gh · **Don't report**.
 
 ---
 
