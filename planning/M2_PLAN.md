@@ -1,0 +1,60 @@
+# Milestone 2 plan: sheet music first (D121–D142)
+
+Decided 2026-11-24 in rounds 29–30 of `DECISIONS.md`. This file is the working plan; decisions stay in
+DECISIONS.md, small choices made while building go to PROVISIONAL.md (PV74 onwards) for review.
+
+## Goal
+
+Practise pieces from **sheet music**: a horizontal scroll view of the grand staff (D125) with a fixed playhead
+(D129), engraved by our own engraver (D09) with the full notation scope of D33 (D126), for MusicXML files and
+for MIDI files through our MIDI→sheet converter (D127, D24). A play screen with **Wait mode** and **Listen
+mode** and the practice tools (D132), reached through an osu!-like main menu (D124) and the song-select
+carousel (D80, D122).
+
+Not in milestone 2: page view (D08, later), edit mode (D82, next milestone, D136), falling blocks (D123),
+scored modes and judging (D10/D44/D51/D52), results screen (D79), run history and stats (D13), calibration
+wizard (D72), difficulty rating (D73).
+
+## Build order (D142: thin slice first)
+
+Each step ends usable and tested (unit tests + layout snapshot tests, D36; self-test screenshots).
+
+1. **Core notation on the scroll view (MusicXML).**
+   - Score model for notation: rests, beams (from the file, D128), stem directions, printed accidentals,
+     clef changes, key/time signature changes per measure, barline types; importer extended accordingly.
+   - Engraver core: horizontal spacing (duration-based, collision-aware), grand staff with brace and connected
+     barlines, clefs, key and time signatures, noteheads, ledger lines, accidentals, dots, stems, flags,
+     beams, ties, rests, multiple voices per staff, tuplets with brackets/numbers, barlines, repeat signs,
+     voltas, D.C./D.S./Coda/Fine text — laid out in playing order with repeats written out (D39).
+   - Scroll view: fixed playhead at about a third of the width, smooth gliding, staff size setting and zoom keys
+     (D138), culling of off-screen measures.
+   - Layout snapshot tests: engraving positions dumped as text and compared (D36).
+2. **Play screen with Wait + Listen (MusicXML).**
+   - Listen mode: FluidSynth plays the score on the audio clock (D46); the sheet follows.
+   - Wait mode (D28): the chord to play is highlighted (pink right / blue left hand, D130), the keyboard strip
+     under the staves shows its keys and the keys pressed; completing the chord (all notes held together, any
+     order) glides on; wrong notes show as red ghost noteheads and red keys, never blocking (D131).
+   - Tempo % (D26 steady by default, rubato toggle per piece), metronome, count-in (D20).
+   - Pause menu: Continue / Restart / Options / Quit (D139); options panel before starting (D137).
+   - Binding context switches to PLAY while playing (D100, D114).
+3. **Rest of D33:** grace notes and ornaments (trill, turns, mordents, arpeggio, tremolo), expression marks
+   (dynamics, hairpins, slurs, articulations, fermatas), pedal marks (D35, shown), ottava lines, cross-staff
+   notes and beams, fingering.
+4. **MIDI→sheet converter (D24):** measures from time signatures; adaptive per-beat quantization including
+   triplets/sextuplets (D133); up to two voices per staff (D134); context-aware spelling with key detection
+   when the file has none (D135); beaming by our own rules (no hints in MIDI); hands from D23.
+5. **Practice tools:** loop a bar range with count-in each pass (D12), set by keys at the playhead (D86) or by
+   dragging across bars (D141); hands separately with the other hand auto-played and greyed (D68), running in
+   tempo after your chord in Wait mode (D140); saved segments per piece with the D70/D86 keys.
+6. **Main menu + song select:** main menu Play / Import / Settings / Bindings / Quit with Settings → Diagnostics
+   (MIDI monitor, audio test) and debug-only test screens (D124); osu!-style carousel with search, sort and
+   filters (D80; stars, grades and mastery appear once those exist).
+
+## To propose to the owner when the step is built
+
+- Spacing details (minimum distances, duration-to-space curve), staff size default, playhead position.
+- Count-in length and whether the metronome runs in Wait mode.
+- Bar numbers in the scroll view; how repeats/voltas look when written out.
+- Quantization tolerance, voice-separation and key-detection details for the converter.
+- Carousel card contents and the sort/filter set available before stats exist.
+- Whether converted MIDI scores are cached per piece.

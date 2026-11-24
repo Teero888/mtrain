@@ -27,7 +27,8 @@ It was written for future AI agents (and humans) starting without any chat histo
 5. **Shell is zsh:** unquoted variables are not word-split, and unmatched globs are errors (quote patterns
    like `--include='*.rs'`).
 6. Pending items in section 4 are **not decided**. Ask before relying on them.
-7. **Current state:** milestone 1 is implemented, plus the follow-ups D87–D109 — see `planning/M1_STATUS.md`.
+7. **Current state:** milestone 1 is implemented, plus the follow-ups D87–D120 — see `planning/M1_STATUS.md`.
+   Milestone 2 is planned (D121–D142) — see `planning/M2_PLAN.md`.
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -171,6 +172,28 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D118 | System MIDI messages (PV31) | **SysEx bindable:** actions can be bound to a specific SysEx message; clock, active sensing and other system messages are still dropped |
 | D119 | GLFW binding bug (PV61) | **Not reported** upstream; our own correct declaration stays |
 | D120 | Saving settings (PV43) | **Confirmed:** Save button + always on exit |
+| D121 | Milestone 2 scope | **Sheet music first:** the engraver (scroll view), MusicXML + MIDI→sheet converter, a play screen with Wait and Listen modes and the practice tools, main menu, song select. Falling blocks, scoring, results and stats come later |
+| D122 | Song select | **osu!-style carousel now** (D80) |
+| D123 | Falling-blocks layout | **Both orientations, switchable:** keyboard at the bottom (blocks fall) and keyboard on the left (notes move right-to-left); built after milestone 2 |
+| D124 | Main menu | **osu!-like:** Play (song select), Import, Settings, Bindings, Quit; MIDI monitor and audio test under Settings → Diagnostics for everyone; renderer/text/UI test screens in debug builds only |
+| D125 | Sheet layout order (D08) | **Horizontal scroll first** (playing order, repeats written out, D39); page view in a later milestone |
+| D126 | Notation scope in M2 | **Full D33 scope** |
+| D127 | Sheet sources in M2 | **MusicXML and MIDI:** the D24 MIDI→sheet converter is part of milestone 2 |
+| D128 | MusicXML layout hints | **Notation hints yes, positions no:** use the file's beams, stem directions, printed accidentals and voices; compute all spacing and positions ourselves |
+| D129 | Scroll behaviour | **Fixed playhead** (about a third of the width); the music glides under it (in Wait mode to the next chord when it is played) |
+| D130 | Wait mode display | **Sheet + keyboard strip:** the chord to play highlighted on the sheet (pink right / blue left hand) and a slim on-screen keyboard under the staves showing its keys and the keys pressed |
+| D131 | Wrong notes (D28) | **Red ghost notehead** at the played pitch on the sheet (with accidental if needed), fading; the key also lights red on the strip |
+| D132 | M2 practice features | **All:** Listen mode · tempo % + metronome + count-in · loop a bar range + hands separately (D68) · saved segments with the D70/D86 keys |
+| D133 | Converter: rhythm | **Adaptive per beat:** for each beat the simplest grid that fits its notes within a tolerance (4th, 8th, 16th, 32nd, triplets/sextuplets) |
+| D134 | Converter: voices | **Up to 2 voices per staff** (automatic separation) |
+| D135 | Converter: spelling | **Context-aware** (key + melodic/harmonic neighbours, line-of-fifths); key detected from the notes when the file has none |
+| D136 | Edit mode (D24/D82) | **Next milestone** |
+| D137 | Starting a piece | **Options panel, then start:** mode, tempo %, hands, segment/loop; remembered per piece (Enter twice repeats the last setup) |
+| D138 | Sheet size | **Setting + zoom keys:** staff size in Settings (default: grand staff ≈ a third of the screen height), Ctrl+wheel and Ctrl+= / Ctrl+- (bindable) in the play screen |
+| D139 | Pause menu | **Continue / Restart / Options / Quit** (to song select); the music stops while it is open; navigable (D100) |
+| D140 | Wait mode + hands separately | **In tempo after your chord:** after you complete a chord the music runs on at the set tempo (playing the other hand) and stops at your next chord |
+| D141 | Loop selection by mouse | **Drag across bars** on the sheet or a bar-number strip; the range is shaded, its edges draggable; right-click or the options panel saves it as a segment |
+| D142 | M2 build order | **Thin slice first:** (1) core notation on the scroll view, (2) play screen with Wait + Listen on MusicXML, (3) the rest of D33, (4) MIDI converter, (5) practice tools, (6) main menu + carousel — see `planning/M2_PLAN.md` |
 
 ---
 
@@ -492,6 +515,35 @@ test hub is replaced by the main menu in milestone 2); PV43 = D120; PV47 was res
 - **D117 correction:** the question had said Noto Sans Symbols 2 covers arrows and ♪; it doesn't (they are in Noto
   Sans Symbols). Options: **Both (rec)** (Symbols + Symbols 2, ~880 KB) · Symbols 2 only · Symbols only.
 - **D116:** found while building it that kerning already worked (see the D116 row); no question needed.
+
+### Round 29 (2026-11-24): milestone 2
+- **D121 Scope:** Playable blocks, no scoring (rec) · Full blocks game · **Sheet music first**.
+- **D122 Song select:** Simple list now (rec) · **Carousel now (D80)**.
+- **D123 Blocks layout:** Keyboard at the bottom (rec) · Keyboard on the left · **Both, switchable**.
+- **D124 Main menu:** **osu!-like main menu (rec)** · Song select as start · Keep the hub. Follow-up: **Play / Import /
+  Settings / Bindings + Diagnostics (rec)** · Developer menu, always · Developer menu, debug only.
+- **D125 Layout:** **Horizontal scroll first (rec)** · Page view first · Both in M2.
+- **D126 Notation scope:** Core notation (rec) · **Full D33 scope** · Minimal first.
+- **D127 Sources:** MusicXML now, MIDI later (rec) · **Both: converter in M2** · MIDI roughly now.
+- **D128 Hints:** **Notation hints yes, positions no (rec)** · Own decisions only · Follow file positions.
+- **D129 Scrolling:** **Fixed playhead (rec)** · Moving cursor, screen jumps.
+- **D130 Wait display:** **Sheet + keyboard strip (rec)** · Sheet only · Sheet + keyboard, toggle.
+- **D131 Wrong notes:** **Red ghost on the sheet (rec)** · Keyboard strip only · Both + counter.
+- **D132 Features (multi-select):** **Listen mode** · **Tempo + metronome + count-in** · **Loop range + hands
+  separately** · **Saved segments + keys** (all chosen).
+- **D133 Quantize:** **Adaptive per beat (rec)** · Fixed grid setting · Ticks as they are.
+- **D134 Voices:** **Up to 2 voices per staff (rec)** · Up to 4 voices · One voice per staff.
+- **D135 Spelling:** **Context-aware spelling (rec)** · Key signature only.
+- **D136 Edit mode:** **Next milestone (rec)** · In milestone 2.
+
+### Round 30 (2026-11-24): milestone 2, continued
+- **D137 Start:** **Options panel, then start (rec)** · Start immediately.
+- **D138 Zoom:** **Setting + zoom keys (rec)** · Setting only · Fit to window.
+- **D139 Pause:** **Continue/Restart/Options/Quit (rec)** · osu!: Continue/Retry/Quit.
+- **D140 Other hand in Wait mode:** **In tempo after your chord (rec)** · Only together with yours · Step through
+  every onset.
+- **D141 Loop by mouse:** **Drag across bars (rec)** · Keys and options panel only.
+- **D142 Order:** **Thin slice first (rec)** · Engraver complete first · Converter early.
 
 ---
 
