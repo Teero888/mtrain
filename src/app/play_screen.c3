@@ -47,6 +47,7 @@ struct PlayScreen
 	double lead_until; // ... until then (UI clock)
 	Engraving head;  // D246: the line start in front of a segment's first bar
 	bool has_head;
+	int[] target_head; // D219: each judged note's notehead in eng.heads (-1 none), owned (play_judge.c3)
 	// Setup, remembered per piece (D137/D158)
 	HandMode[2] hands;
 	float tempo_pct;
@@ -104,6 +105,7 @@ fn void PlayScreen.free(&self)
 {
 	if (self.has_session) self.ses.free();
 	if (self.has_head) self.head.free();
+	if (self.target_head.ptr) free(self.target_head);
 	if (self.loaded)
 	{
 		self.tl.free();
@@ -345,6 +347,8 @@ fn void App.play_start_run(&self)
 	if (p.has_head) engrave::engrave_line_start(&p.head, &p.score, &p.eng, p.tl.bars[p.seg_a].measure);
 	self.play_new_session(self.run_from());
 	p.ses.set_end(self.run_to());
+	p.ses.offset = self.settings.audio_offset_ms / 1000.0; // D19
+	self.play_map_heads();
 	self.play_lead_in();
 }
 
@@ -460,6 +464,9 @@ fn void App.play_set_hand(&self, Hand h, HandMode m)
 	PlayScreen* p = &self.play_screen;
 	if (self.screen == PLAY) return;
 	p.hands[h.ordinal] = m;
+	// D252: Play and Wait never together.
+	Hand o = h == RIGHT ? Hand.LEFT : Hand.RIGHT;
+	if ((m == PLAY && p.hands[o.ordinal] == WAIT) || (m == WAIT && p.hands[o.ordinal] == PLAY)) p.hands[o.ordinal] = LISTEN;
 	self.play_segment_follow();
 }
 
@@ -524,7 +531,12 @@ fn void App.play_midi(&self, MidiEvent* ev)
 {
 	PlayScreen* p = &self.play_screen;
 	if (!p.has_session || ev.data1 >= 128) return;
+	// The press's own time on the audio clock (judging, D46), not when this frame got to it.
 	double now = self.play_now();
+	if (self.audio && self.audio.clock.sample_rate > 0 && ev.time_ns > 0)
+	{
+		now = self.audio.clock.frames_at(ev.time_ns) / (double)self.audio.clock.sample_rate;
+	}
 	if (ev.is_note_on())
 	{
 		if (p.panel != NONE)
@@ -564,6 +576,7 @@ fn void App.draw_play(&self)
 		p.leading = false;
 		p.ses.start(self.play_now(), self.run_from());
 	}
+	if (self.opt.play_bot) self.play_bot_step();
 	RunState before = p.ses.state;
 	p.ses.update(self.play_now());
 	self.play_flush();
@@ -585,6 +598,8 @@ fn void App.draw_play(&self)
 	self.draw_play_sheet(area);
 	if (self.settings.play_keyboard) self.draw_keyboard_strip(strip);
 	self.draw_play_header(w, top);
+	self.draw_hit_error_bar(w / 2, self.settings.play_keyboard ? strip.y - 22 : h - 30);
+	self.draw_score(area, w, top);
 	switch (p.panel)
 	{
 		case NONE: self.draw_run_bar(w);
@@ -721,7 +736,7 @@ fn void App.draw_play_sheet(&self, gfx::Rect area)
 	for (int st = 1; st <= 2; st++)
 	{
 		HandMode m = p.ses.hand(st == 1 ? Hand.RIGHT : Hand.LEFT);
-		if (m == MUTED || (m == LISTEN && p.ses.waiting())) inks[st] = dim;
+		if (m == MUTED || (m == LISTEN && (p.ses.waiting() || p.ses.playing()))) inks[st] = dim;
 	}
 	// D242: only the run's bars; D246: a segment from the middle starts like a new line (drawn left of its first bar).
 	gfx::Rect clip = area;
@@ -759,6 +774,7 @@ fn void App.draw_play_sheet(&self, gfx::Rect area)
 	bool ranged = self.key_range(&lo, &hi);
 	if (ranged) { outside.lo = lo; outside.hi = hi; }
 	draw_engraving_inks(&self.r, &self.fonts, e, ox, oy, sp, x0, x1, inks, ranged ? &outside : null);
+	self.draw_judgements(ox, oy, sp, x0, x1); // D219
 	if (c)
 	{
 		foreach (&hd : e.heads)
@@ -798,7 +814,7 @@ fn gfx::Rect App.play_panel_rect(&self)
 	switch (self.play_screen.panel)
 	{
 		case PAUSE: return centred(w, h, 360, 232);
-		case FINISHED: return centred(w, h, 360, 182);
+		case FINISHED: return centred(w, h, 360, self.play_finished_h());
 		default: return {};
 	}
 }
@@ -829,6 +845,11 @@ fn void App.draw_ghosts(&self, float ox, float oy, float sp)
 		for (float l = top - 1; l >= y - 0.01f; l -= 1) self.r.bar(gx - 0.3f * sp, oy + l * sp, gx + 1.6f * sp, oy + l * sp, 0.16f * sp, col);
 		for (float l = top + 5; l <= y + 0.01f; l += 1) self.r.bar(gx - 0.3f * sp, oy + l * sp, gx + 1.6f * sp, oy + l * sp, 0.16f * sp, col);
 		self.r.glyph(&self.fonts.music, Sym.NOTEHEAD_BLACK.cp, gx, gy, 4 * sp, col);
+		// D52, D251: a wrong note in a scored run is a Miss.
+		if (p.ses.scored() && now - g.born < POPUP_TIME)
+		{
+			self.draw_popup(i18n::tr("judge.miss"), gx + 0.6f * sp, gy, sp, now - g.born, self.judge_colour(MISS));
+		}
 		if (n.alter != key_alter(m.key, n.step))
 		{
 			Sym acc = n.alter > 0 ? Sym.ACCIDENTAL_SHARP : (n.alter < 0 ? Sym.ACCIDENTAL_FLAT : Sym.ACCIDENTAL_NATURAL);
@@ -882,6 +903,19 @@ fn void App.draw_keyboard_strip(&self, gfx::Rect r)
 		}
 	}
 	if (p.ses.running()) self.play_sounding(&fill, &filled);
+	// D208: in a scored run, the keys of the Play hands' notes coming up (about a third of a second ahead).
+	if (p.ses.scored() && p.ses.hits.len() == p.tl.targets.len())
+	{
+		double pos = p.ses.pos;
+		for (sz i = p.tl.target_at(pos - 0.05 * p.ses.tempo); i < p.tl.targets.len(); i++)
+		{
+			Target* t = &p.tl.targets[i];
+			if (t.sec > pos + 0.35 * p.ses.tempo) break;
+			if (p.ses.hits[i].j != NONE || !p.ses.judges(t)) continue;
+			target[t.midi] = hand_colour(u, t.hand);
+			targeted[t.midi] = true;
+		}
+	}
 	for (int k = 0; k < 128; k++)
 	{
 		if (!p.ses.down[k]) continue;
@@ -889,7 +923,7 @@ fn void App.draw_keyboard_strip(&self, gfx::Rect r)
 		{
 			fill[k] = target[k];
 		}
-		else if (p.ses.waiting() && p.ses.running() && !p.ses.held_by_score((char)k))
+		else if ((p.ses.waiting() && p.ses.running() && !p.ses.held_by_score((char)k)) || p.ses.wrong_down[k])
 		{
 			fill[k] = u.theme.bad;
 		}
@@ -1073,11 +1107,18 @@ fn void App.draw_play_pause(&self, float w, float h)
 	u.end_panel();
 }
 
+fn float App.play_finished_h(&self) => self.play_screen.ses.scored() ? 214 : 182;
+
 <* The end of a run (D231): Retry, or Back to song select. (The results screen comes with milestone 3 step 2.) *>
 fn void App.draw_play_finished(&self, float w, float h)
 {
 	Ui* u = &self.ui;
-	u.begin_panel(centred(w, h, 360, 182), i18n::tr("play.finished"));
+	u.begin_panel(centred(w, h, 360, self.play_finished_h()), i18n::tr("play.finished"));
+	Session* ses = &self.play_screen.ses;
+	if (ses.scored())
+	{
+		u.label(string::tformat(i18n::tr("play.result"), ses.tally.accuracy() * 100, ses.tally.max_combo, ses.tally.wrong), u.theme.text_dim, 15);
+	}
 	if (u.button(i18n::tr("play.retry"), 0, true)) self.play_retry();
 	if (u.button(i18n::tr("play.back"))) self.play_leave();
 	u.end_panel();

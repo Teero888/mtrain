@@ -97,6 +97,8 @@ struct Timeline
 	List{ChordKey} keys;
 	List{ChordKey} held;
 	List{BeatAt} beats;     // sorted
+	List{Target} targets;   // the notes to play in tempo, sorted (judge.c3)
+	List{Zone} zones;       // D71: trills and tremolos
 	double length;          // song seconds
 	long end_tick;
 }
@@ -114,6 +116,8 @@ fn void Timeline.init(&self)
 	self.keys.init(mem);
 	self.held.init(mem);
 	self.beats.init(mem);
+	self.targets.init(mem);
+	self.zones.init(mem);
 }
 
 fn void Timeline.free(&self)
@@ -128,6 +132,8 @@ fn void Timeline.free(&self)
 	self.keys.free();
 	self.held.free();
 	self.beats.free();
+	self.targets.free();
+	self.zones.free();
 }
 
 <* Song seconds at a play tick. *>
@@ -458,6 +464,7 @@ fn void Timeline.build(&self, Score* s, bool rubato)
 	{
 		self.wait_bar(s, bar, widx[wfirst[bar.measure]:wfirst[bar.measure + 1] - wfirst[bar.measure]]);
 	}
+	self.build_targets(s);
 
 	// Keys still held by the score at each chord: written notes (ties merged) that started before and end after.
 	List{Held} spans;

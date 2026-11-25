@@ -54,10 +54,8 @@ Each step ends usable and tested (unit tests, self-test screenshots).
 
 ## To propose to the owner when the step is built
 
-- A Play hand's notes outside the keyboard's range (D196): played for you and not judged?
 - What "mode" means for personal bests now: which hands are on Play (right, left, both)?
-- Look and place of the pop-ups, hit-error bar, combo/accuracy.
-- Wrong and extra notes: which hand a wrong key counts against; a key struck twice; keys held over from earlier.
+- The step 1 choices PV191–PV198 (ornament windows, the live view's look and place).
 - runs.csv columns; what counts as practice time (only while running, an idle cutoff?).
 - Calibration: number of taps, outliers, where the wizard is reached.
 
@@ -67,4 +65,8 @@ Each step ends usable and tested (unit tests, self-test screenshots).
   on a sheet preview, segments), then the play screen plays the bars once after a silent lead-in, showing only them;
   Retry, the reduced bar, piano volume, the progress percentage, symbol info while paused; the preview scrolls at
   its edges while marking, no minimap (D248, D249). PV170–PV190.
-- **Next:** step 1.
+- **Step 1 built (2026-11-26, D250–D253):** the Play hand mode (never with Wait), judging per note at the written
+  positions with the D211/D250 windows, wrong notes, ornaments leniently, the live view (tinted notes, labels,
+  hit-error bar, combo, accuracy). PV191–PV198. Left from step 1: pedal judging (D54), and for ornaments (D71)
+  checking that a trill keeps alternating and an arpeggio's order.
+- **Next:** step 2, the results screen.

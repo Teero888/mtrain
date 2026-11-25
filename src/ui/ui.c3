@@ -26,6 +26,7 @@ struct Theme
 	Color key_white, key_black; // the play screen's keyboard strip
 	Color paper, paper_ink;   // D144 paper look of the sheet music
 	Color highlight;          // D184: the symbol whose info is open
+	Color judge_perfect, judge_great, judge_good, judge_meh; // D219: judged notes (a Miss is "bad")
 	float radius;
 	float text_size;
 	float spacing;
@@ -54,6 +55,10 @@ fn Theme default_theme()
 		.paper = gfx::rgba(248, 246, 240),
 		.paper_ink = gfx::rgba(20, 20, 24),
 		.highlight = gfx::rgba(255, 196, 64),
+		.judge_perfect = gfx::rgba(130, 236, 255),
+		.judge_great = gfx::rgba(120, 220, 140),
+		.judge_good = gfx::rgba(240, 216, 96),
+		.judge_meh = gfx::rgba(255, 158, 80),
 		.radius = 12,
 		.text_size = 18,
 		.spacing = 8,
@@ -62,7 +67,7 @@ fn Theme default_theme()
 	};
 }
 
-const int THEME_COLORS = 18;
+const int THEME_COLORS = 22;
 
 <* Colour i of the theme, in the order of store::THEME_KEYS. *>
 fn Color* Theme.color(&self, sz i) => &(&self.bg_top)[i];

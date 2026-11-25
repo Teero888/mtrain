@@ -19,11 +19,13 @@ struct ThemeColors
 {
 	Color bg_top, bg_bottom, panel, panel_hover, accent, accent2, text, text_dim, border, good, bad;
 	Color overlay, well, key_white, key_black, paper, paper_ink, highlight;
+	Color judge_perfect, judge_great, judge_good, judge_meh; // D219 (a Miss is "bad")
 }
 
-const String[18] THEME_KEYS = { "bg_top", "bg_bottom", "panel", "panel_hover", "accent", "accent2", "text",
+const String[22] THEME_KEYS = { "bg_top", "bg_bottom", "panel", "panel_hover", "accent", "accent2", "text",
                                 "text_dim", "border", "good", "bad", "overlay", "well", "key_white", "key_black",
-                                "paper", "paper_ink", "highlight" };
+                                "paper", "paper_ink", "highlight", "judge_perfect", "judge_great", "judge_good",
+                                "judge_meh" };
 
 fn Color* ThemeColors.at(&self, sz i) => &(&self.bg_top)[i];
 
@@ -124,6 +126,10 @@ fn ThemeColors default_colors()
 			.paper = gfx::rgba(248, 246, 240),
 			.paper_ink = gfx::rgba(20, 20, 24),
 			.highlight = gfx::rgba(255, 196, 64),
+			.judge_perfect = gfx::rgba(130, 236, 255),
+			.judge_great = gfx::rgba(120, 220, 140),
+			.judge_good = gfx::rgba(240, 216, 96),
+			.judge_meh = gfx::rgba(255, 158, 80),
 	};
 }
 

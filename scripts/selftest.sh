@@ -93,6 +93,17 @@ else
 	echo "FAIL  play-segment (see $log)"
 	fail=1
 fi
+# A scored run (M3 step 1): the right hand on Play, pressed by --play-bot: tinted notes, labels, the hit-error bar,
+# combo and accuracy (D219).
+log=build/shots/play-judged.log
+if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \
+   xvfb-run -a -s "-screen 0 1280x720x24" "$bin" --selftest play --play test/data/features.musicxml --play-start play \
+   --play-bot --frames 900 --screenshot build/shots/play-judged.png >"$log" 2>&1 && ! grep -q '^layout:' "$log"; then
+	echo "ok    play-judged"
+else
+	echo "FAIL  play-judged (see $log)"
+	fail=1
+fi
 # The run's bar opened with Enter (D212, D229): it stays open with the keyboard focus on its first control.
 log=build/shots/play-bar.log
 if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \

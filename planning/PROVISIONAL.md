@@ -891,3 +891,33 @@ parts of PV177-PV179 no longer apply.)
 - The minimap is gone (D248, PV106's top strip): the title line starts 8 px from the top and the run's bar slides
   down from the top edge, its arrow tab there too.
 
+## Milestone 3 step 1: Play mode, judging, live view (D208, D211, D219, D250-D253; 2026-11-26)
+
+`src/play/judge.c3` (targets, zones, judging in the session), `src/app/play_judge.c3` (live view, --play-bot).
+- **PV191 What is judged (D208, D253):** every key of every Wait-mode step of a Play hand (written notes struck
+  together; tied continuations not), at the step's written position; not the notes outside the player's keyboard
+  (D196, they are played for you) or outside the run. A press takes the nearest open note of its key within ±180 ms
+  (a timed note before an ornament's at the same distance). The hand buttons read Wait / Play / Listen / Muted.
+- **PV192 Ornaments (D71):** grace notes, the steps of turns and mordents and the notes of rolled chords count when
+  their key is pressed from 0.35 s before to 0.6 s after their beat (their order isn't checked yet); a hit scores
+  100 %, a missed one 0 %, and neither counts in nor breaks the combo. While a trill (its note and the one above) or a
+  tremolo lasts (±0.1 s), presses of its notes are neither judged nor wrong; the trill's own note is judged like any
+  other. Not yet: checking that a trill keeps alternating, or an arpeggio's order.
+- **PV193 Accuracy:** the mean over every judged note, wrong press and ornament note, all weighted the same.
+- **PV194 Press times:** the MIDI event's own timestamp on the audio clock (not the frame that handles it), less
+  Settings → Audio offset (D19; set by hand until the calibration wizard, step 4).
+- **PV195 Live view (D219):** judged noteheads tinted (Perfect cyan, Great green, Good yellow, Meh orange, Miss red:
+  four new theme colours, editable in Settings; a Miss uses "Bad"); one label per chord and hand (its worst
+  judgement) above its top notehead, rising and fading over 0.7 s; an ornament's notes get no label; a wrong press
+  shows "Miss" at its red ghost (D131). The hit-error bar is 320 px wide (±180 ms), centred 22 px above the keyboard
+  strip (near the bottom without it), with the windows in the judgement colours, a tick per hit for 4 s (late to the
+  right) and an arrow at the average of the last ten. The combo ("12x") at the bottom left of the sheet, the
+  accuracy (two decimals) under the percentage.
+- **PV196 Keyboard strip in a scored run:** the keys of the Play hands' notes due in about the next third of a second
+  get their hand colour's band; a wrong key held down is red.
+- **PV197 Staves:** with a hand on Play, a Listen hand's staff is dimmed too (as with a waiting hand, D68).
+- **PV198 End of a scored run:** the end panel shows accuracy, max combo and wrong notes (until the results screen,
+  step 2).
+- `--play-start play` (right hand Play, left Listen) and `--play-bot` (presses the notes with made-up errors) for the
+  self-test shot `play-judged`.
+

@@ -22,7 +22,8 @@ struct Options
 	bool audio_stress;    // --audio-stress: keep the synth busy with big chords, print callback timing at exit
 	String sheet;         // --sheet <file>: the sheet test screen shows this file
 	String play;          // --play <file>: open it on the play screen (a file in the library uses its piece.ini)
-	String play_start;    // --play-start wait|listen: start at once, both hands waiting or played (self-tests, development)
+	String play_start;    // --play-start wait|listen|play: start at once, both hands waiting or played, or the right hand on Play (self-tests, development)
+	bool play_bot;        // --play-bot: presses the Play hand's notes with made-up timing errors (self-tests of the live view)
 	String play_info;     // --play-info <what>: open the symbol info of the first such symbol (D178; self-tests)
 	bool play_bar;        // --play-bar: open the control bar as Enter does (D212; self-tests)
 	String pick_color;    // --pick-color <key>: open the colour picker on this theme colour (D188; self-tests)
@@ -55,6 +56,7 @@ fn Options parse_args(String[] args)
 			case "--play-start": if (has_next) o.play_start = args[++i];
 			case "--play-info": if (has_next) o.play_info = args[++i];
 			case "--play-bar": o.play_bar = true;
+			case "--play-bot": o.play_bot = true;
 			case "--pick-color": if (has_next) o.pick_color = args[++i];
 			case "--sheet-measure": if (has_next) o.sheet_measure = args[++i].to_int() ?? 0;
 			case "--size":
@@ -249,6 +251,11 @@ fn void? App.init(&self)
 			self.screen = SONGS; // the setup is song select's (D240)
 			self.play_set_hand(RIGHT, m);
 			self.play_set_hand(LEFT, m);
+			if (self.opt.play_start == "play")
+			{
+				self.play_set_hand(RIGHT, PLAY);
+				self.play_set_hand(LEFT, LISTEN);
+			}
 			self.play_start_run();
 		}
 		if (self.opt.play_info.len)

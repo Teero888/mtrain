@@ -32,7 +32,8 @@ It was written for future AI agents (and humans) starting without any chat histo
    The owner declared milestone 2 complete (D203); bug fixes from it come along the way. Milestone 3 is statistics:
    judging, results screen and run history (D205), after removing the count-in (D204): D208–D211 and D216–D223,
    plan in `planning/M3_PLAN.md`; the keyboard control bar is D212–D215; the play screen's redesign into set up, then
-   play it through is D224–D239, with the setup in song select D240–D249 (built).
+   play it through is D224–D239, with the setup in song select D240–D249 (built); judging rules D250–D253
+   (step 1 built).
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -307,6 +308,10 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D247 | Song select's preview (changes D176) | **Plays the picked bars** (from the segment's start); the piece's start when none are marked |
 | D248 | The play screen's minimap (PV106, D171) | **Removed** (owner: "the top minimap is unnecessary now and can be removed"); the run's bar slides down from the top edge itself |
 | D249 | Marking bars in the sheet preview | **Scrolls at the edges** (owner: "when we try to make a segment and our mouse goes near the edges, it should scroll"): while marking bars or moving the range's edges, the mouse near or past the preview's left or right edge scrolls it that way |
+| D250 | A press 120–180 ms off (D211) | **"Meh", a fourth label:** it hits the note (its small accuracy from the D51 curve) and keeps the combo; only beyond ±180 ms is a Miss |
+| D251 | Wrong notes (D27) | **Every unmatched press:** any press that doesn't hit a not-yet-played note of a Play hand within ±180 ms — a wrong pitch, a key struck twice, a note of a hand you aren't playing |
+| D252 | Play and Wait together (D208) | **Not together:** choosing Play for a hand turns a waiting other hand to Listen, choosing Wait turns a Play hand to Listen; every run with a Play hand is scored |
+| D253 | When notes are judged | **Where they are written:** at the note's position on the sheet, where the playhead reaches it (steady tempo, or the tempo map with rubato), also for MIDI recordings that keep their played timing |
 
 ---
 
@@ -844,6 +849,12 @@ difficulty rating), D207 (no falling blocks, keyboard at the bottom).
 Owner: "when we try to make a segment and our mouse goes near the edges, it should scroll otherwise its hard to make
 longer specific segments before starting. also the top minimap is unnesessary now and can be removed."
 → D248 (minimap removed), D249 (the sheet preview scrolls at its edges while marking).
+
+### Round 57 (2026-11-26): judging rules (M3 step 1)
+- **D250 120–180 ms:** **A fourth label, "Meh" (rec)** · Good up to 180 · Miss from 120.
+- **D251 Wrong notes:** **Every unmatched press (rec)** · Ignore the other hands.
+- **D252 Play + Wait:** **Not together (rec)** · Allowed, not scored.
+- **D253 Note times:** **Where they're written (rec)** · As recorded.
 
 ---
 

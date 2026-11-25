@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 <*
- One run through a piece (M2 step 2). Each hand is waited for, played for you, or muted (D157):
+ One run through a piece (M2 step 2). Each hand is waited for, played by you and judged (D208, judge.c3), played for
+ you, or muted (D157):
 
  - No hand waits: the piece runs in tempo; Listen hands sound (Listen mode).
  - Hands wait, none listens: the music stops at the next chord of the waiting hands until all its keys are down,
@@ -9,6 +10,7 @@
    still holds (D160; a wrong key blocks until released), then glides on (D129).
  - One hand waits, the other listens: after you complete a chord the music runs on in tempo, playing the other
    hand, and stops at your next chord (D140).
+ - A hand on Play (never together with Wait, D252): the music runs in tempo and your notes of that hand are judged.
 
  A run plays from where it starts to its end (D224, D226: a segment or the whole piece, once): at a segment's end
  what still sounds stops and the run is finished; at the piece's end the recording's own releases and pedal run out.
@@ -34,6 +36,7 @@ const char CHANNEL_LEFT = 17;
 enum HandMode : char (String key)
 {
 	WAIT { "wait" },
+	PLAY { "play" },     // D208: in tempo, judged
 	LISTEN { "listen" },
 	MUTED { "muted" },
 }
@@ -107,6 +110,13 @@ struct Session
 	sz next_beat;
 	double scheduled_to;   // song seconds scheduled so far
 	double end;            // D224: where the run ends (song seconds; 0: at the piece's end)
+	// Judging (judge.c3): with a hand on Play and none waiting
+	List{Hit} hits;        // by tl.targets
+	sz judge_from;         // the targets before it are all decided
+	Tally tally;
+	List{ErrMark} errs;    // recent timing errors (the hit-error bar)
+	double offset;         // D19: seconds the player's presses come late by (subtracted before judging)
+	bool[128] wrong_down;  // keys held down that were wrong notes (D251)
 	List{Out} out;
 }
 
@@ -117,12 +127,16 @@ fn void Session.init(&self, Timeline* tl, HandMode right, HandMode left, double 
 	self.hands[Hand.LEFT.ordinal] = left;
 	self.ghosts.init(mem);
 	self.out.init(mem);
+	self.hits.init(mem);
+	self.errs.init(mem);
 }
 
 fn void Session.free(&self)
 {
 	self.ghosts.free();
 	self.out.free();
+	self.hits.free();
+	self.errs.free();
 }
 
 fn HandMode Session.hand(&self, Hand h) => self.hands[h.ordinal];
@@ -177,7 +191,11 @@ fn bool Session.playable(&self, char midi) => midi >= self.range_lo && midi <= s
 fn bool Session.to_play(&self, ChordKey* k) => self.hand(k.hand) == WAIT && self.playable(k.midi);
 
 <* D196: a note mtrain sounds: a listening hand's, or a waiting hand's outside the player's keyboard. *>
-fn bool Session.sounds(&self, PlayNote* n) => self.hand(n.hand) == LISTEN || (self.hand(n.hand) == WAIT && !self.playable(n.midi));
+fn bool Session.sounds(&self, PlayNote* n)
+{
+	HandMode m = self.hand(n.hand);
+	return m == LISTEN || ((m == WAIT || m == PLAY) && !self.playable(n.midi));
+}
 
 <*
  D195: the keys the player's keyboard has (lo..hi); notes outside are played for the player (D196). Takes effect at
@@ -211,6 +229,7 @@ fn void Session.ready(&self, double now, double at = 0)
 	self.chord = self.wait_chord_from(self.start_pos);
 	self.fresh[..] = false;
 	self.ghosts.clear();
+	self.judge_reset();
 }
 
 <* Starts (or restarts) at song position `at`, at once (no count-in, D204). *>
@@ -378,6 +397,7 @@ fn void Session.update(&self, double now)
 				self.pos = p;
 			}
 			self.schedule(now);
+			if (self.scored()) self.judge_misses(now);
 			// A segment ends at its end; the piece a moment after its last bar.
 			if (self.pos >= (self.ends_early() ? self.end : self.tl.length + 0.3)) self.finish(now);
 	}
@@ -389,6 +409,7 @@ fn void Session.update(&self, double now)
 *>
 fn void Session.finish(&self, double now)
 {
+	if (self.scored()) self.judge_misses(now, true);
 	if (self.ends_early())
 	{
 		self.push_pedal(now, false);
@@ -526,6 +547,11 @@ fn void Session.key_down(&self, char midi, double now)
 	if (midi >= 128) return;
 	self.down[midi] = true;
 	self.pressed_at[midi] = now;
+	if (self.scored() && self.running())
+	{
+		self.judge_press(midi, now);
+		return;
+	}
 	if (!self.waiting() || !self.running()) return;
 	if (!self.in_chord(midi))
 	{
@@ -541,6 +567,7 @@ fn void Session.key_up(&self, char midi, double now = 0)
 	if (midi >= 128) return;
 	self.down[midi] = false;
 	self.fresh[midi] = false;
+	self.wrong_down[midi] = false;
 	// Releasing a wrong key (or the previous chord, played legato) can complete the chord.
 	if (self.waiting() && self.running()) self.try_complete(now > 0 ? now : self.now);
 }

@@ -810,3 +810,154 @@ fn void notes_outside_the_keyboard_in_tempo() @test
 	foreach (&o : ses.out) if (o.kind == NOTE_ON && o.a == 100 && o.channel == play::CHANNEL_RIGHT && math::abs(o.at - 3) < 0.02) with_chord = true;
 	assert(with_chord, "it sounds the moment the chord is complete, on the waiting hand's channel");
 }
+
+// ---------------------------------------------------------------------------------------------
+// Judging (milestone 3 step 1)
+
+fn void windows_and_accuracy() @test
+{
+	assert(play::judgement_of(0.035) == PERFECT && play::judgement_of(-0.036) == GREAT);
+	assert(play::judgement_of(0.07) == GREAT && play::judgement_of(0.1) == GOOD && play::judgement_of(-0.12) == GOOD);
+	assert(play::judgement_of(0.15) == MEH && play::judgement_of(0.18) == MEH && play::judgement_of(0.181) == MISS, "D250");
+	assert(play::accuracy_of(0.015) == 1 && play::accuracy_of(-0.01) == 1, "D51 plateau");
+	assert(math::abs(play::accuracy_of(0.0975) - 0.5) < 1e-9, "halfway down the slope");
+	assert(play::accuracy_of(0.18) == 0 && play::accuracy_of(0.3) == 0);
+}
+
+<* Four right-hand quarters at 120 bpm (0, 0.5, 1, 1.5 s), one left-hand note. *>
+fn Score judged_piece()
+{
+	Score s = bars(2);
+	for (int i = 0; i < 4; i++) note(&s, i, 1, 60 + i);
+	note(&s, 0, 2, 48, LEFT);
+	finish(&s);
+	return s;
+}
+
+<* D208, D250, D251: the Play hand's notes judged by timing; a passed note is a Miss; a press that hits nothing is wrong. *>
+fn void play_hand_is_judged() @test
+{
+	Score s = judged_piece();
+	defer s.free();
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	Session ses;
+	ses.init(&t, PLAY, LISTEN, 1, false);
+	defer ses.free();
+	assert(ses.scored() && ses.in_tempo());
+	ses.start(0, 0);
+	ses.key_down(60, 0.010);
+	ses.key_up(60, 0.2);
+	ses.key_down(61, 0.560);
+	ses.key_down(62, 1.150);
+	for (double now = 0; now < 2.2; now += 0.01) ses.update(now);
+	Tally* y = &ses.tally;
+	assert(y.counts[Judgement.PERFECT.ordinal] == 1 && y.counts[Judgement.GREAT.ordinal] == 1);
+	assert(y.counts[Judgement.MEH.ordinal] == 1, "150 ms late: Meh");
+	assert(y.counts[Judgement.MISS.ordinal] == 1, "the fourth note was never played");
+	assert(y.max_combo == 3 && y.combo == 0, "Meh kept the combo, the Miss broke it");
+	double acc = (1 + play::accuracy_of(0.06) + play::accuracy_of(0.15) + 0) / 4;
+	assert(math::abs(y.accuracy() - acc) < 1e-9, "accuracy %f", y.accuracy());
+	assert(ses.errs.len() == 3 && math::abs(ses.errs[1].err - 0.06) < 1e-9);
+	// The left hand (Listen) isn't judged: no Miss for it, and pressing its note is wrong (D251).
+	Session two;
+	two.init(&t, PLAY, LISTEN, 1, false);
+	defer two.free();
+	two.start(0, 0);
+	two.key_down(48, 0.0);
+	two.key_down(60, 0.0);
+	two.key_down(60, 0.02); // the same key again
+	assert(two.tally.wrong == 2 && two.tally.combo == 0 && two.wrong_down[60], "wrong: %d", two.tally.wrong);
+	two.key_up(60, 0.1);
+	assert(!two.wrong_down[60]);
+}
+
+<* Errors are in real time (tempo %), less the player's offset (D19). *>
+fn void judging_tempo_and_offset() @test
+{
+	Score s = judged_piece();
+	defer s.free();
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	Session ses;
+	ses.init(&t, PLAY, MUTED, 0.5, false);
+	defer ses.free();
+	ses.offset = 0.02;
+	ses.start(10, 0);
+	ses.key_down(60, 10.025);       // 25 ms after the note, 20 of them the offset
+	ses.key_down(61, 10 + 1.0 + 0.08); // the second note (0.5 song s) comes a second later at half speed
+	assert(math::abs(ses.errs[0].err - 0.005) < 1e-9 && ses.errs[0].j == PERFECT);
+	assert(math::abs(ses.errs[1].err - 0.06) < 1e-9 && ses.errs[1].j == GREAT, "err %f", ses.errs[1].err);
+}
+
+<* D71: a grace note counts near its beat without timing; a trill's notes while it lasts are not wrong. *>
+fn void ornaments_are_lenient() @test
+{
+	Score s = bars(1);
+	defer s.free();
+	note(&s, 0, 2, 60); // a trill on C over a half note
+	s.notes[^1].ornaments = score::ORN_TRILL;
+	s.notes[^1].step = 0;
+	s.notes[^1].octave = 4;
+	note(&s, 2, 0, 65); // a grace note before the E on beat 3
+	s.notes[^1].grace = true;
+	s.notes[^1].grace_slash = true;
+	note(&s, 2, 1, 64);
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	assert(t.zones.len() == 1 && t.zones[0].a == 60 && t.zones[0].b == 62, "C and D");
+	int lenient = 0;
+	foreach (&g : t.targets) if (g.lenient) lenient++;
+	assert(t.targets.len() == 3 && lenient == 1);
+	Session ses;
+	ses.init(&t, PLAY, MUTED, 1, false);
+	defer ses.free();
+	ses.start(0, 0);
+	ses.key_down(60, 0.0);
+	foreach (k, at : (double[4]){ 0.1, 0.2, 0.3, 0.4 }) ses.key_down(k % 2 ? (char)60 : (char)62, at);
+	assert(ses.tally.wrong == 0, "the trill's notes");
+	ses.key_down(65, 0.85); // the grace note 150 ms early
+	ses.key_down(64, 1.0);
+	ses.key_down(67, 1.1);  // not part of anything
+	for (double now = 0; now < 2.5; now += 0.01) ses.update(now);
+	Tally* y = &ses.tally;
+	assert(y.ornaments_hit == 1 && y.ornaments_missed == 0);
+	assert(y.counts[Judgement.PERFECT.ordinal] == 2 && y.wrong == 1, "wrong %d", y.wrong);
+	assert(y.max_combo == 2, "an ornament's note doesn't count in the combo: %d", y.max_combo);
+}
+
+<* D196: a Play hand's notes outside the keyboard are played for you and not judged; D224: only the run's notes. *>
+fn void judging_range_and_segment() @test
+{
+	Score s = judged_piece();
+	defer s.free();
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	Session ses;
+	ses.init(&t, PLAY, PLAY, 1, false);
+	defer ses.free();
+	ses.set_range(55, 80, 0);
+	ses.set_end(1.0); // the first two beats
+	ses.start(0, 0);
+	bool sounded = false;
+	for (double now = 0; now < 1.5 && ses.state != FINISHED; now += 0.01)
+	{
+		ses.update(now);
+		foreach (&o : ses.out) if (o.kind == NOTE_ON && o.a == 48) sounded = true;
+		ses.out.clear();
+	}
+	assert(sounded, "the left-hand C3 is played for you");
+	assert(ses.tally.counts[Judgement.MISS.ordinal] == 2, "only C4 and C#4 are judged (and missed): %d", ses.tally.counts[Judgement.MISS.ordinal]);
+	// Waiting is never scored.
+	Session w;
+	w.init(&t, WAIT, LISTEN, 1, false);
+	defer w.free();
+	w.start(0, 0);
+	w.key_down(70, 0.1);
+	assert(!w.scored() && w.tally.wrong == 0);
+}

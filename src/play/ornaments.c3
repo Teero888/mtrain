@@ -381,6 +381,34 @@ fn int ornament_steps(Score* s, Note* n, int[5]* seq, int* replace_first)
 	return 0;
 }
 
+<* D71: a trill (the note and the one above) or tremolo (its note, or both notes of a two-note tremolo) of written
+   note n starting at play tick t: presses of its notes while it lasts are part of it. *>
+fn void Timeline.zone_for(&self, Score* s, Note* n, long t, int[] written)
+{
+	if (n.ornaments & score::ORN_TRILL)
+	{
+		self.zones.push({ self.sec_at(t), self.sec_at(t + n.duration), n.midi, (char)s.ornament_neighbour(n.id, true), n.hand });
+		return;
+	}
+	if (!n.tremolo || n.tremolo_type == 2) return;
+	char other = n.midi;
+	long len = n.duration;
+	if (n.tremolo_type == 1)
+	{
+		foreach (k : written)
+		{
+			Note* b = &s.notes[k];
+			if (b.tremolo_type == 2 && b.voice == n.voice && b.staff == n.staff && n.tick + n.duration == b.tick)
+			{
+				other = b.midi;
+				len += b.duration;
+				break;
+			}
+		}
+	}
+	self.zones.push({ self.sec_at(t), self.sec_at(t + len), n.midi, other, n.hand });
+}
+
 <*
  Wait-mode steps of one bar: grace notes (in order, those after a note first), then the chord, then the steps
  of turns and mordents in it. Tied continuations are not played.
@@ -415,6 +443,7 @@ fn void Timeline.wait_bar(&self, Score* s, Bar* bar, int[] written)
 			int replace = -1;
 			int[5] seq;
 			if (!n.grace) ornament_steps(s, n, &seq, &replace);
+			if (!n.grace) self.zone_for(s, n, bar.tick + (n.tick - m.tick), written);
 			self.keys.push({ replace >= 0 ? (char)replace : n.midi, n.hand, written[j - 1] });
 			c.count++;
 			if ((n.ornaments & score::ORN_ARPEGGIO) && !(n.ornaments & score::ORN_NON_ARPEGGIO)) c.rolled = true;
