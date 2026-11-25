@@ -73,7 +73,9 @@ fn Options parse_args(String[] args)
 <* The milestone-1 test screens (D60: every foundation works through a debug/test screen). *>
 enum Screen : char (String name, String title)
 {
-	HUB { "hub", "Hub" },
+	MENU { "menu", "Main menu" },     // D124/D174
+	SONGS { "songs", "Song select" }, // D80/D122
+	HUB { "hub", "Hub" },             // developer hub with the test screens (D124: debug builds)
 	RENDERER_TEST { "renderer", "Renderer" },
 	TEXT_TEST { "text", "Text & music font" },
 	UI_TEST { "ui", "UI widgets" },
@@ -83,7 +85,7 @@ enum Screen : char (String name, String title)
 	BINDINGS { "bindings", "Bindings" },
 	LIBRARY { "library", "Library & import" },
 	SHEET_TEST { "sheet", "Sheet music" },
-	PLAY { "play", "Play" },        // milestone 2 step 2; reached from the Library (song select comes in step 6)
+	PLAY { "play", "Play" },        // milestone 2 step 2; reached from song select
 }
 
 fn String Screen.label(self) => i18n::tr(string::tformat("screen.%s", self.name));
@@ -100,6 +102,8 @@ struct App
 	BindingsScreenState bindings_screen;
 	Library library;        // step h, ~/.local/share/mtrain/songs
 	LibraryScreenState library_screen;
+	SongSelect songs;       // milestone 2 step 6
+	Screen last_screen;     // the screen of the previous frame
 	FileBrowser browser;    // D87 in-app file browser (modal)
 	SheetTestState sheet_test; // milestone 2 step 1
 	PlayScreen play_screen;    // milestone 2 step 2
@@ -161,6 +165,7 @@ fn void? App.init(&self)
 	self.bindings_screen.capturing = -1;
 	self.library.init(self.data_dir)!;
 	self.library_screen.init();
+	self.songs.init();
 	self.browser.init();
 	i18n::load(self.resource_dir, self.settings.language);
 	self.win = gfx::create("mtrain", self.opt.width, self.opt.height)!;
@@ -218,7 +223,7 @@ fn void? App.init(&self)
 	self.overlay_open = self.opt.overlay && debug::AVAILABLE;
 	self.test_slider = 0.5f;
 	self.test_text.init(mem);
-	self.screen = HUB;
+	self.screen = MENU;
 	foreach (s : Screen::values)
 	{
 		if (s.name == self.opt.selftest) self.screen = s;
@@ -279,6 +284,7 @@ fn void App.destroy(&self)
 	if (catch err = self.bindings.save(self.config_dir)) io::eprintfn("saving bindings failed: %s", err);
 	self.bindings.free();
 	self.library_screen.free();
+	self.songs.free();
 	self.library.free();
 	i18n::unload();
 	self.test_text.free();
@@ -391,11 +397,12 @@ fn void App.run_actions(&self)
 				{
 					self.play_back();
 				}
-				else if (self.screen != HUB && self.ui.focus == 0)
+				else if (self.screen != MENU && self.ui.focus == 0)
 				{
-					// Back on the hub, the keyboard focus is on the screen we came from.
-					self.ui.nav_focus = self.ui.id(self.screen.label());
-					self.screen = HUB;
+					// Back where it came from; on the hub the keyboard focus is on the screen we left.
+					Screen to = self.screen.back();
+					self.ui.nav_focus = self.ui.id(to == HUB ? self.screen.label() : "");
+					self.screen = to;
 				}
 			// D98/D99: menu navigation (the bindings only fire these in the MENU context, D100).
 			case NAV_UP: self.ui.nav(UP);
@@ -475,8 +482,17 @@ fn void App.draw_screen(&self)
 	bool modal = self.browser.is_open;
 	UiInput saved;
 	if (modal) saved = self.ui.suspend_input();
+	// Leaving song select stops its preview.
+	if (self.last_screen == SONGS && self.screen != SONGS)
+	{
+		self.songs_leave();
+		self.songs.entered = false;
+	}
+	self.last_screen = self.screen;
 	switch (self.screen)
 	{
+		case MENU: self.draw_main_menu();
+		case SONGS: self.draw_song_select();
 		case HUB: self.draw_hub();
 		case RENDERER_TEST: draw_renderer_test(&self.r);
 		case TEXT_TEST: draw_text_test(&self.r, &self.fonts);
@@ -490,7 +506,7 @@ fn void App.draw_screen(&self)
 		case PLAY: self.draw_play();
 	}
 	if (self.screen != PLAY) self.set_binding_context(MENU);
-	if (self.screen != HUB && self.screen != PLAY) // on the play screen Esc pauses
+	if (self.screen != HUB && self.screen != PLAY && self.screen != MENU) // on the play screen Esc pauses
 	{
 		self.r.text(&self.fonts.regular, i18n::tr("common.back_hint"), self.r.view_w - 170, self.r.view_h - 30, 15,
 		            self.ui.theme.text_dim);
@@ -514,7 +530,7 @@ fn void App.draw_hub(&self)
 	u.space(16);
 	foreach (s : Screen::values)
 	{
-		if (s == HUB || s == PLAY) continue; // the play screen needs a piece: from the Library
+		if (s == HUB || s == PLAY || s == MENU || s == SONGS) continue; // the play screen needs a piece: from song select
 		if (u.button(s.label())) self.screen = s;
 	}
 	u.space(16);

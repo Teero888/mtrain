@@ -616,7 +616,7 @@ fn void App.sync_browser_settings(&self)
 fn void App.import_paths(&self, String[] paths)
 {
 	if (paths.len == 0) return;
-	self.screen = LIBRARY;
+	if (self.screen != LIBRARY) self.screen = SONGS; // imported pieces show in song select
 	if (paths.len == 1)
 	{
 		self.import_path(paths[0]);
@@ -654,7 +654,12 @@ fn void App.import_paths(&self, String[] paths)
 	if (last_hash.ptr)
 	{
 		self.select_piece(last_hash);
+		self.songs_imported(last_hash, msg, failed > 0);
 		free(last_hash);
+	}
+	else
+	{
+		self.songs.set_status(msg, failed > 0);
 	}
 }
 

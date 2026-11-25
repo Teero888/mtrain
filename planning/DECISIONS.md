@@ -28,7 +28,7 @@ It was written for future AI agents (and humans) starting without any chat histo
    like `--include='*.rs'`).
 6. Pending items in section 4 are **not decided**. Ask before relying on them.
 7. **Current state:** milestone 1 is implemented, plus the follow-ups D87–D120 — see `planning/M1_STATUS.md`.
-   Milestone 2 is planned (D121–D142) — see `planning/M2_PLAN.md`.
+   Milestone 2 (D121–D142, D143–D177) is built — see `planning/M2_PLAN.md`.
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -225,6 +225,10 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D171 | Segments UI | **In the control bar:** a Segments list (numbered 1–9 like the keys): click to loop it, rename and delete there; saved segments also show as marked ranges on the minimap |
 | D172 | What a segment remembers | **Bar range, hand modes (D68 per segment) and tempo %**; the metronome stays a global switch |
 | D173 | Flat full-velocity MIDI | **Played as they are:** no softening; the unbuilt test for it is removed |
+| D174 | Main menu look (D124) | **Logo + button column:** the logo on top, five big buttons below (Play, Import, Settings, Bindings, Quit), always visible; no animation beyond hover effects |
+| D175 | Song select sorting (D80, before stats exist) | **Title, Composer, Last played** (difficulty, grades and mastery come with them) |
+| D176 | Song select preview | **From the start:** the selected piece plays softly from its first bar (Listen, both hands), fading in; it stops when a piece is opened or the screen left |
+| D177 | Removing pieces | **Remove, with a confirm:** a Remove button / Delete key on the selected piece asks, then deletes its library folder (copied file, piece.ini with segments); the original file is never touched |
 
 ---
 
@@ -644,6 +648,12 @@ Owner: "finish number 3 first, then 5 and 6".
 - **D172 Segment keeps (multi-select):** **Hand modes** · **Tempo %** · Metronome on/off (not chosen).
 - **D173 The failing test `flat_fortissimo_is_softened`** (an unbuilt, unrecorded "soften flat full-velocity MIDI
   files" feature): Build it (rec) · **Delete the test**.
+
+### Round 39 (2026-11-25): main menu and song select (M2 step 6)
+- **D174 Main menu:** osu!-style circle (rec) · **Logo + button column**.
+- **D175 Sorting (multi-select):** **Title** · **Composer** · Date added (not chosen) · **Last played**.
+- **D176 Preview:** **From the start (rec)** · From its busiest bars · No sound.
+- **D177 Remove:** **Remove, with a confirm (rec)** · Not now.
 
 ---
 

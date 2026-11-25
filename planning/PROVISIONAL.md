@@ -621,3 +621,33 @@ six CC0 OpenScore Lieder piano parts (D169; kept outside the repo).
   segments can be tried without the library screen.
 - **PV131 Known gap:** Nunito's en dash comes out as two dots from the SDF generator (probably its overlapping
   contours), so bar ranges are written with a hyphen for now.
+
+## Milestone 2 step 6: main menu and song select (D124, D80, D122, D174–D177; 2026-11-25)
+
+`src/app/main_menu.c3`, `src/app/song_select.c3`; `Library.touch_played`, `Library.remove`.
+- **PV132 Main menu (D174):** a pink treble clef and "mtrain" with the tagline "learn the piano, bar by bar"; the
+  app starts on it. Five big buttons; Import opens the file browser over it. Esc does nothing there (Quit is a
+  button). Debug builds add "Developer: test screens", the former hub with the renderer, text, UI, library and
+  sheet test screens (D124).
+- **PV133 Back (Esc):** menu screens go to the main menu; the MIDI monitor and audio test go to Settings (a
+  Diagnostics row at the end of the settings list, D124); test screens go to the developer hub; the play screen's
+  Quit goes to song select (D139).
+- **PV134 Song select (D80):** the carousel's cards show title and composer · format · length; the selected card
+  stands out to the left, the others curve away to the right, and the list glides to keep the selection in the
+  middle. Up / Down (Ctrl+P / Ctrl+N, the wheel, MIDI navigation) pick a piece, Page Up / Page Down move 6, a
+  click selects, a click on the selected card or Enter plays. The search matches title or composer (any case);
+  letters always go to it (as in the file browser, D102), Esc clears it, then goes back. Sorting (D175): Title,
+  Composer (then title), Last played (most recent first, never played last, by title). The details: title,
+  composer, Play, Remove, format · bars · length · notes per hand, when it was last played, its saved segments,
+  and a piano roll that follows the preview.
+- **PV135 Preview (D176):** loads 0.35 s after the selection settles, parsed in the background (the file
+  browser's worker); Listen with both hands at 100 % from bar 1, no count-in or metronome; velocities × 0.55,
+  fading in over 1.5 s from 15 %; plays once to the end; stops when the selection changes, a piece is opened or
+  the screen is left.
+- **PV136 Last played (D175):** written to piece.ini `[piece] last_played` (Unix time) when a piece is opened from
+  song select.
+- **PV137 Removing (D177):** the Remove button, or Delete while the search is empty; the dialog: Remove (Enter) /
+  Cancel (Esc), the screen below gets no input. It deletes the files in the piece's library folder and the
+  folder; the next piece in the list is selected and the status line says what happened.
+- **PV138 Imports** (the main menu's Import, files dropped on the window) end on song select with the (last)
+  imported piece selected and the outcome in its status line; the developer's Library screen keeps its own.

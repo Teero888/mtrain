@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2026 Teero888
-# Renders every milestone-1 test screen and the file browser headless (Xvfb) into build/shots/<screen>.png, with throwaway
+# Renders the main menu, song select, every test screen and the file browser headless (Xvfb) into build/shots/<screen>.png, with throwaway
 # XDG folders so your real settings/library are untouched and the silent audio device so nothing plays.
 # Usage: scripts/selftest.sh [binary]   (default build/mtrain)
 set -uo pipefail
@@ -10,8 +10,13 @@ bin=${1:-build/mtrain}
 xdg=build/selftest-xdg
 rm -rf "$xdg"
 mkdir -p "$xdg"/{config,data,cache} build/shots
+# One piece in the throwaway library, so song select has something to show.
+mkdir -p "$xdg/data/mtrain/songs/selftest"
+cp test/data/engrave/notation.musicxml "$xdg/data/mtrain/songs/selftest/"
+printf '[piece]\ntitle = Notation Test\nformat = musicxml\noriginal_name = notation.musicxml\nmeasures = 4\nduration_s = 8\n' \
+	> "$xdg/data/mtrain/songs/selftest/piece.ini"
 fail=0
-for screen in hub renderer text ui midi audio settings bindings library; do
+for screen in menu songs hub renderer text ui midi audio settings bindings library; do
 	log="build/shots/$screen.log"
 	if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \
 	   xvfb-run -a -s "-screen 0 1280x720x24" "$bin" --selftest "$screen" --frames 60 \

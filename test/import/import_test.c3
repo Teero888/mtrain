@@ -379,3 +379,29 @@ fn void musicxml_stops_before_starts() @test
 	assert(s.slurs.len() == 1 && s.notes[s.slurs[0].from].midi == 64 && s.notes[s.slurs[0].to].midi == 74, "E4 to D5");
 	assert(s.spans.len() == 1 && s.spans[0].kind == CRESCENDO && s.spans[0].tick == 0 && s.spans[0].end == 2);
 }
+
+<* D175/D177: last played is kept in piece.ini; removing deletes the piece's folder but not the original file. *>
+fn void library_last_played_and_remove() @test
+{
+	String dir = fresh_dir("library-remove");
+	String midi_path = string::tformat("%s/keep me.mid", dir);
+	File f = file::open(midi_path, "wb")!!;
+	f.write(smf(0, { &FORMAT0_TRACK }))!!;
+	f.close()!!;
+	Library lib;
+	lib.init(dir)!!;
+	defer lib.free();
+	String hash = lib.add_file(midi_path)!!;
+	defer free(hash);
+	assert(lib.find(hash).last_played == 0, "never played");
+	lib.touch_played(hash);
+	Library again;
+	again.init(dir)!!;
+	defer again.free();
+	assert(again.find(hash) && again.find(hash).last_played > 0, "last played read back");
+	String piece_dir = lib.find(hash).dir.tcopy();
+	lib.remove(hash)!!;
+	assert(lib.entries.len() == 0 && !lib.find(hash), "gone from the library");
+	assert(!file::is_dir(piece_dir), "its folder is deleted");
+	assert(file::is_file(midi_path), "the original file stays");
+}

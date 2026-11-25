@@ -203,12 +203,12 @@ fn void Session.ready(&self, double now, double at = 0)
 	self.ghosts.clear();
 }
 
-<* Starts (or restarts) at song position `at`; with a count-in when the music runs in tempo. *>
-fn void Session.start(&self, double now, double at = 0)
+<* Starts (or restarts) at song position `at`; with a count-in when the music runs in tempo (unless count_in is off). *>
+fn void Session.start(&self, double now, double at = 0, bool count_in = true)
 {
 	self.ready(now, at);
 	self.seek_schedule(self.start_pos);
-	if (!self.in_tempo())
+	if (!self.in_tempo() || !count_in)
 	{
 		self.state = RUNNING;
 		self.anchor(now);

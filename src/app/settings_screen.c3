@@ -159,6 +159,13 @@ fn void App.draw_settings(&self)
 	u.label(i18n::tr("settings.timing"), u.theme.text_dim, 15);
 	u.slider(i18n::tr("settings.audio_offset"), &s.audio_offset_ms, -200, 200, "%.0f", 1);
 	u.slider(i18n::tr("settings.visual_offset"), &s.visual_offset_ms, -200, 200, "%.0f", 1);
+	// D124: Diagnostics for everyone.
+	u.space(8);
+	u.label(i18n::tr("settings.diagnostics"), u.theme.text_dim, 15);
+	u.begin_row(u.theme.widget_h);
+	if (u.button(i18n::tr("screen.midi"), 0)) self.screen = MIDI_MONITOR;
+	if (u.button(i18n::tr("screen.audio"), 0)) self.screen = AUDIO_TEST;
+	u.end_row();
 	u.end_scroll(scroll);
 	self.r.rect({ scroll.x, scroll.bottom() + u.theme.spacing / 2 - 0.5f, scroll.w, 1 }, u.theme.border);
 	u.begin_row(u.theme.widget_h);

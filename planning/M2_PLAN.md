@@ -79,7 +79,11 @@ Each step ends usable and tested (unit tests + layout snapshot tests, D36; self-
 - **Step 5 built (2026-11-25):** loops over bars (keys, right-drag D170, draggable edges), count-in each pass in
   tempo, saved segments with their hand modes and tempo (D172) in the control bar (D171) and on the minimap, keys
   1–9, ← / →, [ ], S, L, Shift+← / → (`src/app/play_practice.c3`, `Session.set_loop`). PV126–PV131.
-- **Next:** step 6 (main menu + song select).
+- **Step 6 built (2026-11-25):** the main menu (D174, logo + buttons; Settings → Diagnostics; developer test
+  screens in debug builds) and song select (D80: carousel, search, sort by title / composer / last played
+  (D175), a soft preview from the start (D176), remove with a confirm (D177)) — `src/app/main_menu.c3`,
+  `src/app/song_select.c3`. PV132–PV138. **Milestone 2 is complete** (pending the owner's review).
+- **Next:** the owner's review of milestone 2; open "to propose" items below.
 
 ## To propose to the owner when the step is built
 

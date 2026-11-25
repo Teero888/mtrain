@@ -320,7 +320,7 @@ fn void App.play_quit(&self)
 {
 	self.play_stop_sound();
 	self.play_save_options();
-	self.screen = LIBRARY;
+	self.screen = SONGS; // D139: Quit goes to song select
 }
 
 <* Esc (D58 PAUSE_BACK) on the play screen. *>

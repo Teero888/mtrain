@@ -46,6 +46,7 @@ fn void App.import_path(&self, String p)
 	if (catch err = hash)
 	{
 		st.set_status(string::tformat(i18n::tr("library.failed"), p, err), true);
+		self.songs.set_status(st.status, true);
 		if (self.audio) self.audio.ui_sound(COMBO_BREAK);
 		return;
 	}
@@ -55,6 +56,7 @@ fn void App.import_path(&self, String p)
 	st.set_status(string::tformat(i18n::tr(dup ? "library.duplicate" : "library.imported"), e ? e.title : p), false);
 	if (self.audio && !dup) self.audio.ui_sound(CONFIRM);
 	self.select_piece(hash);
+	self.songs_imported(hash, st.status, false);
 }
 
 <* D15: files dropped onto the window are imported into the library. *>
@@ -67,7 +69,7 @@ fn void App.handle_dropped_files(&self)
 		self.import_path(p);
 		free(p);
 	}
-	self.screen = LIBRARY;
+	if (self.screen != LIBRARY) self.screen = SONGS; // the developer's library screen stays
 }
 
 fn void App.select_piece(&self, String hash)

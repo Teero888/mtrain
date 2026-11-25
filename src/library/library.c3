@@ -21,6 +21,7 @@ struct Entry
 	String original_name;
 	String original_path; // where it was imported from
 	long imported;     // Unix time
+	long last_played;  // Unix time it was last opened to play (0 = never, D175)
 	int notes;
 	int right_notes;
 	int left_notes;
@@ -111,6 +112,7 @@ fn void Library.scan(&self)
 				.original_name = (doc.get("piece", "original_name") ?? "").copy(mem),
 				.original_path = (doc.get("piece", "original_path") ?? "").copy(mem),
 				.imported = doc.get_int("piece", "imported") ?? 0,
+				.last_played = doc.get_int("piece", "last_played") ?? 0,
 				.notes = (int)(doc.get_int("piece", "notes") ?? 0),
 				.right_notes = (int)(doc.get_int("piece", "right_notes") ?? 0),
 				.left_notes = (int)(doc.get_int("piece", "left_notes") ?? 0),
@@ -185,6 +187,46 @@ fn String? Library.add_file(&self, String source_path)
 	};
 	self.scan();
 	return hash;
+}
+
+<* Notes that a piece was opened to play now (D175: song select sorts by it). *>
+fn void Library.touch_played(&self, String hash)
+{
+	Entry* e = self.find(hash);
+	if (!e) return;
+	e.last_played = (long)time::now().to_seconds();
+	@pool()
+	{
+		String path = paths::join(tmem, e.dir, "piece.ini");
+		IniDoc doc;
+		if (catch doc.load(path)) return;
+		defer doc.free();
+		doc.set_int("piece", "last_played", e.last_played);
+		if (catch err = store::write_atomic(path, doc.to_string(tmem))) io::eprintfn("saving %s failed: %s", path, err);
+	};
+}
+
+<*
+ D177: removes a piece: its library folder (the copied file, piece.ini with its segments and anything else
+ kept for it). The original file is never touched.
+*>
+fn void? Library.remove(&self, String hash)
+{
+	Entry* e = self.find(hash);
+	if (!e) return;
+	@pool()
+	{
+		String dir = e.dir.tcopy();
+		PathList files = path::ls(tmem, path::tnew(dir)!!)!;
+		foreach (f : files)
+		{
+			String fp = paths::join(tmem, dir, (String)f);
+			if (file::is_dir(fp)) continue; // nothing mtrain writes; leave it (the folder then stays)
+			file::delete(fp)!;
+		}
+		(void)path::rmdir(path::tnew(dir)!!);
+	};
+	self.scan();
 }
 
 <* Loads the full score of a library entry. *>
