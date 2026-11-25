@@ -693,10 +693,10 @@ six CC0 OpenScore Lieder piano parts (D169; kept outside the repo).
 - `--play-info <kind>` (with `--play`) opens the info of the first symbol of that kind, for screenshots; the
   self-tests use it (`play-info`).
 
-## Colours and colour picker (D187, D188, D190; 2026-11-25)
+## Colours, colour picker, folders (D187-D190; 2026-11-25)
 
 `src/ui/ui.c3` (`Theme`), `src/store/settings.c3` (`ThemeColors`, `default_colors`), `src/ui/color_picker.c3`,
-`src/app/settings_screen.c3`.
+`src/app/settings_screen.c3`, `src/app/open_folder.c3`.
 - **PV148 New theme colours (D187)** with the old fixed values as defaults: `overlay` #00000078 (behind dialogs and
   menus), `well` #0a0a12c8 (piano rolls, the keyboard strip's frame, the minimap), `key_white` #ececf2,
   `key_black` #1c1c24, `paper` #f8f6f0, `paper_ink` #141418, `highlight` #ffc440 (symbol info). Derived shades:
@@ -712,5 +712,9 @@ six CC0 OpenScore Lieder piano parts (D169; kept outside the repo).
   picker opened) goes back to it when clicked; the hex field; Done and Default (this colour only). Esc or a click
   outside closes it. The square and strips are mouse-only; the hex field is the keyboard way. Changes apply at once
   and Save writes them, like the other settings.
+- **PV150 Folders (D189):** each folder is a row with its name and its path as a link (the second accent,
+  underlined on hover); a long path is shortened from the left with "…". A click or Enter runs `xdg-open` (`open` on
+  macOS, `explorer` on Windows) in the background; the status line says "Opening ..." and, when the opener exits
+  with an error, "Opening ... failed (exit code N)". Finished openers are collected every frame.
 - `--pick-color <key>` opens the picker on a theme colour (screenshots; self-test `picker`).
 

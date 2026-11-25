@@ -302,6 +302,8 @@ fn void App.destroy(&self)
 	{
 		foreach (&d : self.settings_screen.color_text) d.free();
 	}
+	if (self.settings_screen.status.ptr) free(self.settings_screen.status);
+	free_openers();
 	debug::shutdown();
 	self.ui.destroy();
 	self.fonts.destroy();
@@ -330,6 +332,7 @@ fn void App.main_loop(&self)
 		self.update_midi();
 		if (self.opt.audio_stress) self.audio_stress_step(now);
 		self.run_actions();
+		self.reap_openers(); // D189: folder openers that have finished
 		self.handle_dropped_files();
 		self.ui.input_blocked = debug::wants_mouse() || debug::wants_keyboard();
 		float scale = self.scale();

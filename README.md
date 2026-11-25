@@ -57,7 +57,7 @@ Ctrl+S/Ctrl+R search the screen's items. Hold Shift while dragging a slider or s
 Ctrl+Shift+F (or Settings → Show FPS) shows the FPS and a frame-time graph in the top-right corner. To import pieces, use **Import** in the main menu (the in-app file browser: type to
 filter, ↑/↓ and Shift to select, Enter to open or import, Backspace for the parent folder, Ctrl+H hidden files,
 Ctrl+L to type a path), type a path, or drop MIDI/MusicXML files onto the window. In Settings, a colour's swatch
-opens a colour picker (changes show at once; Save keeps them).
+opens a colour picker (changes show at once; Save keeps them), and a click on a folder opens it in your file manager.
 
 ## Tests
 

@@ -88,8 +88,8 @@ Each step ends usable and tested (unit tests + layout snapshot tests, D36; self-
   the mouse; `src/help/symbols.c3` explains it (name, text, facts from the score, glossary) from the i18n file;
   the play screen's side panel, glide and hover highlight are in `src/app/play_info.c3`. Tests in `test/help/`,
   self-test shot `play-info`. PV139-PV147.
-- **Colours (2026-11-25, D187, D188, D190):** seven more theme colours, shades derived from the theme, the HSV
-  colour picker popup in Settings. PV148-PV149.
+- **Colours and folders (2026-11-25, D187-D190):** seven more theme colours, shades derived from the theme, the HSV
+  colour picker popup in Settings, folders that open in the file manager. PV148-PV150.
 - **Next:** the owner's review of milestone 2; open "to propose" items below.
 
 ## To propose to the owner when the step is built

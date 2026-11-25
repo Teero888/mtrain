@@ -7,7 +7,8 @@ import std::io, std::math;
 <* Settings test screen (step f): folders, live-editable settings, Save / Reload / Defaults. *>
 struct SettingsScreenState
 {
-	String status;
+	String status;       // owned
+	bool status_bad;
 	double status_time;
 	DString[ui::THEME_COLORS] color_text; // theme colour hex fields
 	bool color_text_init;
@@ -65,10 +66,13 @@ fn void App.settings_changed(&self)
 	self.apply_audio_settings();
 }
 
-fn void App.set_status(&self, String s)
+fn void App.set_status(&self, String s, bool bad = false)
 {
-	self.settings_screen.status = s;
-	self.settings_screen.status_time = gfx::time();
+	SettingsScreenState* st = &self.settings_screen;
+	if (st.status.ptr) free(st.status);
+	st.status = s.copy(mem);
+	st.status_bad = bad;
+	st.status_time = gfx::time();
 }
 
 fn void App.reset_color_fields(&self)
@@ -106,10 +110,11 @@ fn void App.draw_settings(&self)
 	gfx::Rect scroll = u.next_rect(0, u.fill_h(u.theme.spacing + u.theme.widget_h));
 	u.begin_scroll("settings-left", scroll);
 	u.label(i18n::tr("settings.paths"), u.theme.text_dim, 15);
-	u.label(string::tformat("config  %s", self.config_dir), u.theme.text, 14);
-	u.label(string::tformat("data    %s", self.data_dir), u.theme.text, 14);
-	u.label(string::tformat("cache   %s", self.fonts.cache_dir), u.theme.text, 14);
-	u.label(string::tformat("res     %s", self.resource_dir), u.theme.text, 14);
+	// D189: a click opens the folder in the file manager.
+	self.folder_row("config", self.config_dir);
+	self.folder_row("data", self.data_dir);
+	self.folder_row("cache", self.fonts.cache_dir);
+	self.folder_row("res", self.resource_dir);
 	u.space(8);
 	u.label(i18n::tr("settings.display"), u.theme.text_dim, 15);
 	// D97: rescaling while dragging would move the slider away from the mouse, so apply on release.
@@ -171,7 +176,7 @@ fn void App.draw_settings(&self)
 	{
 		if (catch err = s.save(self.config_dir))
 		{
-			self.set_status(string::tformat("save failed: %s", err).copy(mem));
+			self.set_status(string::tformat(i18n::tr("settings.save_failed"), err), true);
 		}
 		else
 		{
@@ -193,7 +198,7 @@ fn void App.draw_settings(&self)
 	if (st.status.len && gfx::time() - st.status_time < 3)
 	{
 		gfx::Rect rest = u.next_rect(0, u.theme.widget_h);
-		u.text_in(u.font, st.status, { rest.x + 8, rest.y, rest.w - 8, rest.h }, 15, u.theme.good);
+		u.text_in(u.font, st.status, { rest.x + 8, rest.y, rest.w - 8, rest.h }, 15, st.status_bad ? u.theme.bad : u.theme.good);
 	}
 	u.end_row();
 	u.end_panel();
@@ -236,6 +241,44 @@ fn void App.draw_settings(&self)
 		if (self.draw_color_picker()) changed = true;
 	}
 	if (changed) self.settings_changed();
+}
+
+<* D189: a folder as a link: its name and path; a click opens it in the file manager. *>
+fn void App.folder_row(&self, String name, String path)
+{
+	Ui* u = &self.ui;
+	gfx::Rect r = u.next_rect(0, 26);
+	ulong id = u.id(string::tformat("##folder-%s", name));
+	if (u.clickable(id, r, string::tformat("%s %s", name, path)))
+	{
+		if (self.open_folder(path)) self.set_status(string::tformat(i18n::tr("settings.opening"), path));
+	}
+	float hover = u.animate(id, u.mouse_over(r) ? 1 : 0);
+	if (hover > 0.01f) self.r.rounded_rect(r.shrink(-2), 6, u.theme.panel_hover.fade(0.8f * hover));
+	u.text_in(&self.fonts.regular, name, { r.x + 6, r.y, 64, r.h }, 14, u.theme.text_dim);
+	gfx::Rect pr = { r.x + 70, r.y, r.w - 76, r.h };
+	Color link = u.theme.accent2.mix(u.theme.text, hover * 0.4f);
+	String shown = fit_left(&self.fonts.regular, path, 14, pr.w);
+	u.text_in(&self.fonts.regular, shown, pr, 14, link);
+	if (hover > 0.01f)
+	{
+		float tw = math::min(self.fonts.regular.measure(shown, 14), pr.w);
+		self.r.rect({ pr.x, r.y + r.h / 2 + 9, tw, 1 }, link.fade(hover));
+	}
+	u.nav_ring(id, r, 6);
+}
+
+<* A path that fits width: its end kept, the start replaced by "…" when too long. *>
+fn String fit_left(Font* f, String s, float size, float width)
+{
+	if (f.measure(s, size) <= width) return s;
+	for (sz i = 1; i < s.len; i++)
+	{
+		if ((s[i] & 0xC0) == 0x80) continue; // inside a UTF-8 character
+		String t = string::tformat("…%s", s[i..]);
+		if (f.measure(t, size) <= width) return t;
+	}
+	return "…";
 }
 
 <* Opens the picker (D188) on colour i. *>
