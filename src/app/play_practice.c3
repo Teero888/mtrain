@@ -83,6 +83,19 @@ fn void App.play_set_loop(&self, int a, int b, bool on)
 	self.play_flush();
 }
 
+<* D193: no loop and no segment selected (saved segments stay saved). *>
+fn void App.play_clear_loop(&self)
+{
+	PlayScreen* p = &self.play_screen;
+	p.loop_a = -1;
+	p.loop_b = -1;
+	p.loop_on = false;
+	p.segment = -1;
+	p.seg_name.clear();
+	if (p.has_session) p.ses.set_loop(false, 0, 0, self.play_now());
+	self.play_flush();
+}
+
 <* Jumps to song second sec, keeping the run going (with a count-in) or ready. Leaving the loop ends it. *>
 fn void App.play_jump(&self, double sec)
 {
@@ -316,21 +329,32 @@ fn bool App.play_loop_mouse(&self, gfx::Rect area, float top_y, float ox, float 
 	PlayScreen* p = &self.play_screen;
 	if (p.tl.bars.len() == 0 || p.eng.measures.len() != p.tl.bars.len()) return false;
 	bool inside = u.mouse_over(area) && u.in.my > top_y && p.panel == NONE;
-	// Right-drag: mark bars.
+	// Right-drag: mark bars (D170); a right click without dragging clears the loop and the segment (D193).
 	if (inside && u.in.right_pressed)
 	{
 		p.marking = true;
+		p.mark_moved = false;
+		p.mark_mx = u.in.mx;
+		p.mark_my = u.in.my;
 		p.mark_from = self.bar_under(u.in.mx, ox, sp);
 	}
 	if (p.marking)
 	{
+		if (math::abs(u.in.mx - p.mark_mx) > CLICK_SLOP || math::abs(u.in.my - p.mark_my) > CLICK_SLOP) p.mark_moved = true;
 		int cur = self.bar_under(u.in.mx, ox, sp);
 		p.mark_a = math::min(p.mark_from, cur);
 		p.mark_b = math::max(p.mark_from, cur);
 		if (!u.in.right_down)
 		{
 			p.marking = false;
-			self.play_set_loop(p.mark_a, p.mark_b, true);
+			if (p.mark_moved)
+			{
+				self.play_set_loop(p.mark_a, p.mark_b, true);
+			}
+			else
+			{
+				self.play_clear_loop();
+			}
 		}
 		return true;
 	}
@@ -378,7 +402,7 @@ fn void App.draw_loop_range(&self, float ox, float oy, float sp)
 	if (e.measures.len() != p.tl.bars.len() || e.measures.len() == 0) return;
 	int a = p.loop_a;
 	int b = p.loop_b;
-	bool live = p.marking || p.edge_drag != 0;
+	bool live = (p.marking && p.mark_moved) || p.edge_drag != 0;
 	if (live)
 	{
 		a = p.mark_a;

@@ -743,7 +743,7 @@ did not, for these reasons, now fixed in `src/play/timeline.c3` and `src/play/se
 Still different from the provider's mp3: the steady tempo (D191 keeps it; the Rubato switch follows the file's
 tempo map exactly) and the piano sound itself (the mp3 is not Salamander).
 
-## Ghost keys (2026-11-25)
+## Ghost keys, right click (D193; 2026-11-25)
 
 - **PV154 Score channels out of reach (fix):** the score played on synth channels 1 and 2 while the keyboard's own
   notes, pitch bend and controllers go to the synth on whatever channel they arrive (D07). A keyboard sending on
@@ -751,3 +751,5 @@ tempo map exactly) and the piano sound itself (the mp3 is not Salamander).
   ("that hand sounds completely out of tune"). The synth now has 32 channels; the score plays on 16 (right) and 17
   (left), which no MIDI device can address. (A future MIDI out for the score, D03, has to map them to real
   channels.) A test bends all 16 MIDI channels and checks the score's channel stays in tune.
+- **PV155 Right click (D193):** a right press let go within 4 px is a click (as for the symbol info, D178); while
+  the mouse has not moved yet, no range is shaded. A short right-drag inside one bar still marks that bar.

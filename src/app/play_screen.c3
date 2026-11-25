@@ -79,6 +79,9 @@ struct PlayScreen
 	List{Segment} segments;
 	int segment;         // the active segment (-1 none)
 	bool marking;        // D170: right-dragging across bars
+	bool mark_moved;     // D193: it moved (a right click without moving clears the loop instead)
+	float mark_mx;
+	float mark_my;
 	int mark_from;
 	int mark_a;          // the range being marked or dragged
 	int mark_b;
