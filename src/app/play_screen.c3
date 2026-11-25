@@ -11,10 +11,10 @@
  ready at bar 1; Space or Play starts. The bar shows only while hovered (a small arrow tab under the minimap
  hints at it). Esc: pause menu (D139). The position: drag the sheet,
  or click / drag the minimap along the top edge (the whole piece, notes per bar in the hand colours).
- Loops and saved segments (step 5): play_practice.c3.
+ Loops and saved segments (step 5): play_practice.c3. A click on a symbol explains it (D178): play_info.c3.
 *>
 module mtrain::app;
-import mtrain::gfx, mtrain::ui, mtrain::engrave, mtrain::score, mtrain::importer, mtrain::library, mtrain::i18n;
+import mtrain::gfx, mtrain::ui, mtrain::engrave, mtrain::score, mtrain::importer, mtrain::library, mtrain::i18n, mtrain::help;
 import mtrain::play, mtrain::audio, mtrain::bind, mtrain::store, mtrain::store::paths, mtrain::midi;
 import std::io, std::math, std::time::clock, std::collections::list;
 
@@ -51,11 +51,24 @@ struct PlayScreen
 	float bar_open;      // 0 hidden .. 1 shown (animated)
 	double bar_until;    // stays open until then (seconds, UI clock)
 	// Seeking by dragging the sheet or the minimap
-	bool dragging;
+	bool dragging;       // the left button went down on the sheet (a drag once it moves, else a click, D178)
+	bool drag_moved;
 	bool mini_dragging;
 	float drag_mx;
+	float drag_my;
 	float drag_x;        // engraving x at the playhead when the drag started
 	bool drag_resume;    // it was running: go on when released
+	int press_item;      // the symbol under the press (-1 none)
+	// Symbol info (D178-D186, play_info.c3)
+	SymbolInfo info;
+	bool info_open;
+	int info_item;       // the clicked item (index into eng.items)
+	List{sz} info_parts; // the items of its symbol, highlighted
+	bool info_resume;    // it was running when the info opened: go on when it closes (D179)
+	bool info_place;     // work out the glide for a newly opened symbol
+	float info_shift;    // D183: the view moved left by this much (logical px), animated
+	float info_shift_target;
+	float info_anim;     // the panel sliding in, 0..1
 	float[] density_r;   // minimap: notes per bar, right / left hand (0..1), owned
 	float[] density_l;
 	// Practice (step 5, play_practice.c3)
@@ -85,6 +98,8 @@ fn void PlayScreen.free(&self)
 	foreach (s : (String[*]){ self.source, self.dir, self.error }) if (s.ptr) free(s);
 	if (self.density_r.ptr) free(self.density_r);
 	if (self.density_l.ptr) free(self.density_l);
+	self.info.free();
+	self.info_parts.free();
 	self.practice_free();
 	*self = {};
 }
@@ -99,6 +114,7 @@ fn void App.play_open(&self, String path, String dir)
 	PlayScreen* p = &self.play_screen;
 	p.free();
 	p.practice_init();
+	p.info_parts.init(mem);
 	p.source = path.copy(mem);
 	p.dir = dir.copy(mem);
 	p.hands = { WAIT, WAIT };
@@ -284,6 +300,7 @@ fn void App.play_toggle(&self)
 {
 	PlayScreen* p = &self.play_screen;
 	if (!p.has_session) return;
+	self.info_close(false); // D179: playing on closes the symbol info
 	double now = self.play_now();
 	switch (p.ses.state)
 	{
@@ -301,6 +318,7 @@ fn void App.play_restart(&self)
 {
 	PlayScreen* p = &self.play_screen;
 	if (!p.has_session) return;
+	self.info_close(false);
 	p.ses.start(self.play_now(), p.loop_on ? self.bar_sec(p.loop_a) : 0);
 	p.panel = NONE;
 	self.play_flush();
@@ -330,6 +348,11 @@ fn void App.play_back(&self)
 	if (!p.has_session)
 	{
 		self.play_quit();
+		return;
+	}
+	if (p.info_open)
+	{
+		self.info_close(); // D179: Esc closes the symbol info first
 		return;
 	}
 	switch (p.panel)
@@ -469,6 +492,7 @@ fn void App.draw_play(&self)
 	self.play_flush();
 	if (p.ses.state == FINISHED && before != FINISHED)
 	{
+		self.info_close(false);
 		p.panel = FINISHED;
 		self.ui.nav_focus = self.ui.id(i18n::tr("play.restart"));
 	}
@@ -480,6 +504,7 @@ fn void App.draw_play(&self)
 	gfx::Rect area = { 12, 64, w - 24, sheet_bottom - 64 };
 	self.draw_play_sheet(area);
 	if (self.settings.play_keyboard) self.draw_keyboard_strip(strip);
+	self.draw_info_panel(area);
 	self.draw_play_header(w);
 	switch (p.panel)
 	{
@@ -599,32 +624,66 @@ fn void App.draw_play_sheet(&self, gfx::Rect area)
 	float playhead = area.x + area.w / 3;
 	float oy = area.y + area.h / 2 - staff_h / 2 * sp;
 	long tick = p.ses.tick();
-	// Dragging the sheet moves the position (paused while dragging, going on when released); right-dragging marks
-	// a loop (D170), dragging the loop's edges moves them (D141).
+	// D183: with the symbol info open the view (playhead included) may be moved left.
+	p.info_shift += (p.info_shift_target - p.info_shift) * (1 - math::exp(-12 * u.dt));
+	if (math::abs(p.info_shift_target - p.info_shift) < 0.3f) p.info_shift = p.info_shift_target;
+	float head_x = playhead - p.info_shift;
+	gfx::Rect info_rect = self.info_panel_rect(area);
+	bool over_info = p.info_anim > 0 && u.mouse_over(info_rect);
+	// Dragging the sheet moves the position (paused while dragging, going on when released); a press let go without
+	// moving is a click on a symbol (D178). Right-dragging marks a loop (D170), dragging the loop's edges moves them
+	// (D141).
 	float bar_bottom = MINIMAP_H + (p.bar_open > 0.01f ? self.play_bar_height() * p.bar_open : 0);
-	bool loop_took = !p.dragging && self.play_loop_mouse(area, bar_bottom, playhead - e.x_at(math::max(tick, 0L)) * sp, sp);
-	if (!loop_took && p.panel == NONE && !p.mini_dragging && u.in.pressed && u.mouse_over(area) && u.in.my > bar_bottom)
+	bool loop_took = !p.dragging && !over_info && self.play_loop_mouse(area, bar_bottom, head_x - e.x_at(math::max(tick, 0L)) * sp, sp);
+	if (!loop_took && !over_info && p.panel == NONE && !p.mini_dragging && u.in.pressed && u.mouse_over(area) && u.in.my > bar_bottom)
 	{
 		p.dragging = true;
+		p.drag_moved = false;
 		p.drag_mx = u.in.mx;
+		p.drag_my = u.in.my;
 		p.drag_x = e.x_at(math::max(tick, 0L));
+		p.press_item = self.play_item_at(u.in.mx, u.in.my, head_x - p.drag_x * sp, oy, sp);
 		p.drag_resume = p.ses.running();
 		if (p.drag_resume) p.ses.pause(self.play_now());
 	}
 	if (p.dragging)
 	{
-		float x = p.drag_x - (u.in.mx - p.drag_mx) / sp;
-		p.ses.seek(p.tl.sec_at(e.tick_at_x(math::clamp(x, 0.0f, e.width))), self.play_now());
+		if (math::abs(u.in.mx - p.drag_mx) > CLICK_SLOP || math::abs(u.in.my - p.drag_my) > CLICK_SLOP) p.drag_moved = true;
+		if (p.drag_moved)
+		{
+			float x = p.drag_x - (u.in.mx - p.drag_mx) / sp;
+			p.ses.seek(p.tl.sec_at(e.tick_at_x(math::clamp(x, 0.0f, e.width))), self.play_now());
+		}
 		if (!u.in.down)
 		{
 			p.dragging = false;
-			self.play_loop_left();
-			if (p.drag_resume) p.ses.resume(self.play_now());
+			if (p.drag_moved)
+			{
+				self.play_loop_left();
+				if (p.drag_resume) p.ses.resume(self.play_now());
+			}
+			else
+			{
+				self.play_sheet_click(p.press_item, p.drag_resume);
+			}
 		}
 		self.play_flush();
 		tick = p.ses.tick();
 	}
-	float ox = playhead - e.x_at(math::max(tick, 0L)) * sp;
+	float ox_view = playhead - e.x_at(math::max(tick, 0L)) * sp; // without the glide
+	if (p.info_open && p.info_place)
+	{
+		p.info_shift_target = self.info_shift_for(area, ox_view, sp);
+		p.info_place = false;
+	}
+	float ox = ox_view - p.info_shift;
+	// D184: while paused, the symbol under the mouse lights up.
+	int hover = -1;
+	if ((p.info_open || !p.ses.running()) && p.panel == NONE && !p.dragging && !p.mini_dragging && !p.marking
+	    && p.edge_drag == 0 && !over_info && u.mouse_over(area) && u.in.my > bar_bottom)
+	{
+		hover = self.play_item_at(u.in.mx, u.in.my, ox, oy, sp);
+	}
 	float x0 = (area.x - ox) / sp;
 	float x1 = (area.right() - ox) / sp;
 	Color ink = u.theme.text;
@@ -668,8 +727,9 @@ fn void App.draw_play_sheet(&self, gfx::Rect area)
 			}
 		}
 	}
+	self.draw_info_highlights(ox, oy, sp, hover, ink);
 	self.draw_ghosts(ox, oy, sp);
-	self.r.rect({ playhead - 1, oy + (e.top - 1) * sp, 2, (e.bottom - e.top + 2) * sp }, u.theme.accent.with_alpha(0.7f));
+	self.r.rect({ head_x - 1, oy + (e.top - 1) * sp, 2, (e.bottom - e.top + 2) * sp }, u.theme.accent.with_alpha(0.7f));
 	self.r.pop_clip();
 }
 

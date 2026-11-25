@@ -5,130 +5,130 @@ measure 2 tick 36 x 43.96 w 10.48
 measure 0 tick 54 x 56.54 w 15.33
 measure 1 tick 72 x 71.86 w 16.36
 measure 3 tick 90 x 88.23 w 10.48
-glyph BRACE -1.00 14.50 x3.62
-bar 0.00 0.00 0.00 14.50 0.18
-glyph G_CLEF 0.80 3.00
-glyph F_CLEF 0.80 11.50
-glyph ACCIDENTAL_FLAT 4.45 2.00
-glyph ACCIDENTAL_FLAT 4.45 13.50
-glyph ACCIDENTAL_FLAT 5.37 0.50
-glyph ACCIDENTAL_FLAT 5.37 12.00
-glyph ACCIDENTAL_FLAT 6.28 2.50
-glyph ACCIDENTAL_FLAT 6.28 14.00
-glyph TIME_SIG_4 8.19 13.50
-glyph TIME_SIG_4 8.19 3.00
-glyph TIME_SIG_3 8.35 11.50
-glyph TIME_SIG_3 8.35 1.00
-bar 10.63 0.00 10.63 14.50 0.55
-bar 11.27 0.00 11.27 14.50 0.18
-glyph REPEAT_DOT 11.57 1.50
-glyph REPEAT_DOT 11.57 2.50
-glyph REPEAT_DOT 11.57 12.00
-glyph REPEAT_DOT 11.57 13.00
-text "1" ITALIC 12.47 -3.77 2.00
-glyph PEDAL_PED 13.17 17.18
-glyph DYNAMIC_P 13.59 6.30
-bar 13.62 -0.33 13.62 4.00 0.10
-glyph NOTEHEAD_BLACK 13.57 0.50
-glyph NOTEHEAD_BLACK 13.57 -0.50
-glyph NOTEHEAD_HALF 13.57 13.00
-text "3" ROMAN 13.78 -2.11 1.60
-glyph STACCATO_ABOVE 14.07 -1.30
-bar 14.82 12.84 14.82 9.50 0.10
-tie 14.97 13.35 28.80 13.35 1.00
-glyph AUGMENTATION_DOT 15.37 13.00
-glyph NOTEHEAD_BLACK 16.52 1.00 x0.70
-bar 17.38 0.89 17.38 -1.45 0.10
-bar 17.40 17.18 43.36 17.18 0.11
-glyph FLAG_8TH_UP 17.33 -1.46 x0.70
-glyph TRILL 18.32 -0.60
-bar 18.46 1.67 18.46 5.00 0.10
-glyph NOTEHEAD_BLACK 18.41 1.50
-glyph AUGMENTATION_DOT 20.21 1.50
-bar 24.52 2.17 24.52 5.50 0.10
-glyph FLAG_8TH_DOWN 24.47 5.50
-glyph NOTEHEAD_BLACK 24.47 2.00
-bar 27.60 0.00 27.60 14.50 0.18
-text "2" ITALIC 27.80 -1.90 2.00
-glyph DYNAMIC_F 28.88 7.05
-bar 28.90 4.76 34.41 3.74 0.50
-bar 28.95 1.67 28.95 5.00 0.10
-glyph NOTEHEAD_HALF 28.90 13.00
-glyph NOTEHEAD_BLACK 28.90 1.50
-bar 30.15 12.84 30.15 9.50 0.10
-glyph AUGMENTATION_DOT 30.70 13.00
-bar 31.90 1.17 31.90 4.45 0.10
-glyph NOTEHEAD_BLACK 31.85 1.00
-bar 34.36 0.67 34.36 4.00 0.10
-glyph NOTEHEAD_BLACK 34.31 0.50
-glyph REST_HALF 36.77 2.00
-bar 43.36 17.18 43.36 15.98 0.11
-bar 43.96 0.00 43.96 14.50 0.18
-bar 43.96 -6.20 54.45 -6.20 0.11
-bar 44.16 -6.20 44.16 -4.30 0.11
-text "3" ITALIC 44.16 -1.90 2.00
-text "1." ROMAN 44.56 -4.21 2.20
-glyph NOTEHEAD_HALF 45.26 3.00
-bar 46.51 2.84 46.51 -0.50 0.10
-glyph AUGMENTATION_DOT 47.06 2.50
-glyph REPEAT_DOT 53.85 13.00
-glyph REPEAT_DOT 53.85 1.50
-glyph REPEAT_DOT 53.85 2.50
-glyph REPEAT_DOT 53.85 12.00
-bar 54.25 -6.20 54.25 -4.30 0.11
-bar 54.45 0.00 54.45 14.50 0.18
-bar 55.09 0.00 55.09 14.50 0.55
-bar 55.74 0.00 55.74 14.50 0.18
-glyph REPEAT_DOT 56.04 13.00
-glyph REPEAT_DOT 56.04 12.00
-glyph REPEAT_DOT 56.04 2.50
-glyph REPEAT_DOT 56.04 1.50
-text "1" ITALIC 56.74 -3.77 2.00
-glyph PEDAL_PED 57.44 17.18
-glyph DYNAMIC_P 57.85 6.30
-bar 57.89 -0.33 57.89 4.00 0.10
-glyph NOTEHEAD_BLACK 57.84 -0.50
-glyph NOTEHEAD_BLACK 57.84 0.50
-glyph NOTEHEAD_HALF 57.84 13.00
-text "3" ROMAN 58.04 -2.11 1.60
-glyph STACCATO_ABOVE 58.33 -1.30
-bar 59.09 12.84 59.09 9.50 0.10
-tie 59.24 13.35 73.06 13.35 1.00
-glyph AUGMENTATION_DOT 59.64 13.00
-glyph NOTEHEAD_BLACK 60.79 1.00 x0.70
-bar 61.65 0.89 61.65 -1.45 0.10
-bar 61.66 17.18 87.63 17.18 0.11
-glyph FLAG_8TH_UP 61.60 -1.46 x0.70
-glyph TRILL 62.58 -0.60
-bar 62.72 1.67 62.72 5.00 0.10
-glyph NOTEHEAD_BLACK 62.67 1.50
-glyph AUGMENTATION_DOT 64.47 1.50
-bar 68.78 2.17 68.78 5.50 0.10
-glyph NOTEHEAD_BLACK 68.73 2.00
-glyph FLAG_8TH_DOWN 68.73 5.50
-bar 71.86 0.00 71.86 14.50 0.18
-text "2" ITALIC 72.06 -1.90 2.00
-glyph DYNAMIC_F 73.15 7.05
-bar 73.16 4.76 78.67 3.74 0.50
-bar 73.21 1.67 73.21 5.00 0.10
-glyph NOTEHEAD_BLACK 73.16 1.50
-glyph NOTEHEAD_HALF 73.16 13.00
-bar 74.41 12.84 74.41 9.50 0.10
-glyph AUGMENTATION_DOT 74.96 13.00
-bar 76.16 1.17 76.16 4.45 0.10
-glyph NOTEHEAD_BLACK 76.11 1.00
-bar 78.62 0.67 78.62 4.00 0.10
-glyph NOTEHEAD_BLACK 78.57 0.50
-glyph REST_HALF 81.03 2.00
-bar 87.63 17.18 87.63 15.98 0.11
-bar 88.23 0.00 88.23 14.50 0.18
-bar 88.23 -6.20 98.71 -6.20 0.11
-bar 88.43 -6.20 88.43 -4.30 0.11
-text "4" ITALIC 88.43 -1.90 2.00
-text "2." ROMAN 88.83 -4.21 2.20
-bar 89.20 5.00 91.16 5.00 0.16
-glyph NOTEHEAD_HALF 89.53 5.00
-bar 90.78 4.84 90.78 1.50 0.10
-glyph AUGMENTATION_DOT 91.33 4.50
-bar 98.71 0.00 98.71 14.50 0.18
-bar 99.36 0.00 99.36 14.50 0.55
+glyph BRACE -1.00 14.50 x3.62 {brace -1}
+bar 0.00 0.00 0.00 14.50 0.18 {system_line -1}
+glyph G_CLEF 0.80 3.00 {clef 0}
+glyph F_CLEF 0.80 11.50 {clef 0}
+glyph ACCIDENTAL_FLAT 4.45 2.00 {key_sig 0}
+glyph ACCIDENTAL_FLAT 4.45 13.50 {key_sig 0}
+glyph ACCIDENTAL_FLAT 5.37 0.50 {key_sig 0}
+glyph ACCIDENTAL_FLAT 5.37 12.00 {key_sig 0}
+glyph ACCIDENTAL_FLAT 6.28 2.50 {key_sig 0}
+glyph ACCIDENTAL_FLAT 6.28 14.00 {key_sig 0}
+glyph TIME_SIG_4 8.19 13.50 {time_sig 0}
+glyph TIME_SIG_4 8.19 3.00 {time_sig 0}
+glyph TIME_SIG_3 8.35 11.50 {time_sig 0}
+glyph TIME_SIG_3 8.35 1.00 {time_sig 0}
+bar 10.63 0.00 10.63 14.50 0.55 {repeat_start 0}
+bar 11.27 0.00 11.27 14.50 0.18 {repeat_start 0}
+glyph REPEAT_DOT 11.57 1.50 {repeat_start 0}
+glyph REPEAT_DOT 11.57 2.50 {repeat_start 0}
+glyph REPEAT_DOT 11.57 12.00 {repeat_start 0}
+glyph REPEAT_DOT 11.57 13.00 {repeat_start 0}
+text "1" ITALIC 12.47 -3.77 2.00 {bar_number 0}
+glyph PEDAL_PED 13.17 17.18 {pedal 0}
+glyph DYNAMIC_P 13.59 6.30 {dynamic 0}
+bar 13.62 -0.33 13.62 4.00 0.10 {stem 2}
+glyph NOTEHEAD_BLACK 13.57 0.50 {notehead 1}
+glyph NOTEHEAD_BLACK 13.57 -0.50 {notehead 2}
+glyph NOTEHEAD_HALF 13.57 13.00 {notehead 0}
+text "3" ROMAN 13.78 -2.11 1.60 {fingering 1}
+glyph STACCATO_ABOVE 14.07 -1.30 {articulation 2}
+bar 14.82 12.84 14.82 9.50 0.10 {stem 0}
+tie 14.97 13.35 28.80 13.35 1.00 {tie 0}
+glyph AUGMENTATION_DOT 15.37 13.00 {dot 0}
+glyph NOTEHEAD_BLACK 16.52 1.00 x0.70 {notehead 3}
+bar 17.38 0.89 17.38 -1.45 0.10 {stem 3}
+bar 17.40 17.18 43.36 17.18 0.11 {pedal 0}
+glyph FLAG_8TH_UP 17.33 -1.46 x0.70 {flag 3}
+glyph TRILL 18.32 -0.60 {ornament 4}
+bar 18.46 1.67 18.46 5.00 0.10 {stem 4}
+glyph NOTEHEAD_BLACK 18.41 1.50 {notehead 4}
+glyph AUGMENTATION_DOT 20.21 1.50 {dot 4}
+bar 24.52 2.17 24.52 5.50 0.10 {stem 5}
+glyph FLAG_8TH_DOWN 24.47 5.50 {flag 5}
+glyph NOTEHEAD_BLACK 24.47 2.00 {notehead 5}
+bar 27.60 0.00 27.60 14.50 0.18 {barline 0}
+text "2" ITALIC 27.80 -1.90 2.00 {bar_number 1}
+glyph DYNAMIC_F 28.88 7.05 {dynamic 1}
+bar 28.90 4.76 34.41 3.74 0.50 {beam 7}
+bar 28.95 1.67 28.95 5.00 0.10 {stem 7}
+glyph NOTEHEAD_HALF 28.90 13.00 {notehead 6}
+glyph NOTEHEAD_BLACK 28.90 1.50 {notehead 7}
+bar 30.15 12.84 30.15 9.50 0.10 {stem 6}
+glyph AUGMENTATION_DOT 30.70 13.00 {dot 6}
+bar 31.90 1.17 31.90 4.45 0.10 {stem 8}
+glyph NOTEHEAD_BLACK 31.85 1.00 {notehead 8}
+bar 34.36 0.67 34.36 4.00 0.10 {stem 9}
+glyph NOTEHEAD_BLACK 34.31 0.50 {notehead 9}
+glyph REST_HALF 36.77 2.00 {rest 0}
+bar 43.36 17.18 43.36 15.98 0.11 {pedal_release 1}
+bar 43.96 0.00 43.96 14.50 0.18 {barline 1}
+bar 43.96 -6.20 54.45 -6.20 0.11 {volta 2}
+bar 44.16 -6.20 44.16 -4.30 0.11 {volta 2}
+text "3" ITALIC 44.16 -1.90 2.00 {bar_number 2}
+text "1." ROMAN 44.56 -4.21 2.20 {volta 2}
+glyph NOTEHEAD_HALF 45.26 3.00 {notehead 10}
+bar 46.51 2.84 46.51 -0.50 0.10 {stem 10}
+glyph AUGMENTATION_DOT 47.06 2.50 {dot 10}
+glyph REPEAT_DOT 53.85 13.00 {repeat_end 2}
+glyph REPEAT_DOT 53.85 1.50 {repeat_end 2}
+glyph REPEAT_DOT 53.85 2.50 {repeat_end 2}
+glyph REPEAT_DOT 53.85 12.00 {repeat_end 2}
+bar 54.25 -6.20 54.25 -4.30 0.11 {volta 2}
+bar 54.45 0.00 54.45 14.50 0.18 {repeat_end 2}
+bar 55.09 0.00 55.09 14.50 0.55 {repeat_end 2}
+bar 55.74 0.00 55.74 14.50 0.18 {repeat_start 2}
+glyph REPEAT_DOT 56.04 13.00 {repeat_start 2}
+glyph REPEAT_DOT 56.04 12.00 {repeat_start 2}
+glyph REPEAT_DOT 56.04 2.50 {repeat_start 2}
+glyph REPEAT_DOT 56.04 1.50 {repeat_start 2}
+text "1" ITALIC 56.74 -3.77 2.00 {bar_number 0}
+glyph PEDAL_PED 57.44 17.18 {pedal 0}
+glyph DYNAMIC_P 57.85 6.30 {dynamic 0}
+bar 57.89 -0.33 57.89 4.00 0.10 {stem 2}
+glyph NOTEHEAD_BLACK 57.84 -0.50 {notehead 2}
+glyph NOTEHEAD_BLACK 57.84 0.50 {notehead 1}
+glyph NOTEHEAD_HALF 57.84 13.00 {notehead 0}
+text "3" ROMAN 58.04 -2.11 1.60 {fingering 1}
+glyph STACCATO_ABOVE 58.33 -1.30 {articulation 2}
+bar 59.09 12.84 59.09 9.50 0.10 {stem 0}
+tie 59.24 13.35 73.06 13.35 1.00 {tie 0}
+glyph AUGMENTATION_DOT 59.64 13.00 {dot 0}
+glyph NOTEHEAD_BLACK 60.79 1.00 x0.70 {notehead 3}
+bar 61.65 0.89 61.65 -1.45 0.10 {stem 3}
+bar 61.66 17.18 87.63 17.18 0.11 {pedal 0}
+glyph FLAG_8TH_UP 61.60 -1.46 x0.70 {flag 3}
+glyph TRILL 62.58 -0.60 {ornament 4}
+bar 62.72 1.67 62.72 5.00 0.10 {stem 4}
+glyph NOTEHEAD_BLACK 62.67 1.50 {notehead 4}
+glyph AUGMENTATION_DOT 64.47 1.50 {dot 4}
+bar 68.78 2.17 68.78 5.50 0.10 {stem 5}
+glyph NOTEHEAD_BLACK 68.73 2.00 {notehead 5}
+glyph FLAG_8TH_DOWN 68.73 5.50 {flag 5}
+bar 71.86 0.00 71.86 14.50 0.18 {barline 0}
+text "2" ITALIC 72.06 -1.90 2.00 {bar_number 1}
+glyph DYNAMIC_F 73.15 7.05 {dynamic 1}
+bar 73.16 4.76 78.67 3.74 0.50 {beam 7}
+bar 73.21 1.67 73.21 5.00 0.10 {stem 7}
+glyph NOTEHEAD_BLACK 73.16 1.50 {notehead 7}
+glyph NOTEHEAD_HALF 73.16 13.00 {notehead 6}
+bar 74.41 12.84 74.41 9.50 0.10 {stem 6}
+glyph AUGMENTATION_DOT 74.96 13.00 {dot 6}
+bar 76.16 1.17 76.16 4.45 0.10 {stem 8}
+glyph NOTEHEAD_BLACK 76.11 1.00 {notehead 8}
+bar 78.62 0.67 78.62 4.00 0.10 {stem 9}
+glyph NOTEHEAD_BLACK 78.57 0.50 {notehead 9}
+glyph REST_HALF 81.03 2.00 {rest 0}
+bar 87.63 17.18 87.63 15.98 0.11 {pedal_release 1}
+bar 88.23 0.00 88.23 14.50 0.18 {barline 1}
+bar 88.23 -6.20 98.71 -6.20 0.11 {volta 3}
+bar 88.43 -6.20 88.43 -4.30 0.11 {volta 3}
+text "4" ITALIC 88.43 -1.90 2.00 {bar_number 3}
+text "2." ROMAN 88.83 -4.21 2.20 {volta 3}
+bar 89.20 5.00 91.16 5.00 0.16 {ledger_line 11}
+glyph NOTEHEAD_HALF 89.53 5.00 {notehead 11}
+bar 90.78 4.84 90.78 1.50 0.10 {stem 11}
+glyph AUGMENTATION_DOT 91.33 4.50 {dot 11}
+bar 98.71 0.00 98.71 14.50 0.18 {barline 3}
+bar 99.36 0.00 99.36 14.50 0.55 {barline 3}

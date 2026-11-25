@@ -17,9 +17,70 @@ enum ItemKind : char
 	SLUR,  // a slur from (x, y) to (x2, y2): a cubic curve whose middle is `bend` from the line between the ends
 }
 
+<*
+ D186: what an engraved item is, for the symbol info (D178). `Item.ref` says what it belongs to: an index into
+ Score.measures, notes, rests, slurs, directions, spans or pedal_marks, as noted per group (-1 = nothing).
+*>
+enum What : char (String key)
+{
+	NONE { "none" },
+	// The system (ref -1)
+	BRACE { "brace" },
+	SYSTEM_LINE { "system_line" },
+	// Measures (ref: Score.measures; a clef's sign comes from its glyph, its staff from the item)
+	CLEF { "clef" },
+	KEY_SIG { "key_sig" },
+	TIME_SIG { "time_sig" },
+	BARLINE { "barline" },
+	REPEAT_START { "repeat_start" },
+	REPEAT_END { "repeat_end" },
+	VOLTA { "volta" },
+	SEGNO { "segno" },
+	CODA { "coda" },
+	JUMP { "jump" },
+	BAR_NUMBER { "bar_number" },
+	// Notes (ref: Score.notes; stems, flags, beams, ledger lines and tuplets: the chord's first note)
+	NOTEHEAD { "notehead" },
+	ACCIDENTAL { "accidental" },
+	DOT { "dot" },
+	STEM { "stem" },
+	FLAG { "flag" },
+	BEAM { "beam" },
+	LEDGER_LINE { "ledger_line" },
+	TIE { "tie" },
+	TUPLET { "tuplet" },
+	GRACE_SLASH { "grace_slash" },
+	ARTICULATION { "articulation" },
+	ORNAMENT { "ornament" },
+	ORNAMENT_ACCIDENTAL { "ornament_accidental" },
+	ARPEGGIO { "arpeggio" },
+	TREMOLO { "tremolo" },
+	FINGERING { "fingering" },
+	// Rests (ref: Score.rests)
+	REST { "rest" },
+	REST_DOT { "rest_dot" },
+	REST_FERMATA { "rest_fermata" },
+	// Slurs (ref: Score.slurs)
+	SLUR { "slur" },
+	// Directions (ref: Score.directions)
+	DYNAMIC { "dynamic" },
+	WORDS { "words" },
+	METRONOME { "metronome" },
+	// Lines (ref: Score.spans)
+	HAIRPIN { "hairpin" },
+	OTTAVA { "ottava" },
+	TRILL_LINE { "trill_line" },
+	// Pedal marks (ref: Score.pedal_marks, the press that starts the run)
+	PEDAL { "pedal" },
+	PEDAL_CHANGE { "pedal_change" },
+	PEDAL_RELEASE { "pedal_release" },
+}
+
 struct Item
 {
 	ItemKind kind;
+	What what;     // D186: what it is and what it belongs to (`ref`), for the symbol info
+	int ref;
 	Sym sym;
 	float scale;   // GLYPH: size factor (1 = normal)
 	float x, y;
@@ -113,6 +174,8 @@ struct Engraving
 	int staves;
 	int cur_staff;        // staff and voice tags for items added next (set by the engraver)
 	int cur_voice;
+	What cur_what;        // D186: what the items added next are, and what they belong to
+	int cur_ref;
 }
 
 fn void Engraving.init(&self)
@@ -263,13 +326,14 @@ fn String Engraving.dump(&self, Allocator allocator)
 	{
 		switch (it.kind)
 		{
-			case GLYPH: d.appendf("glyph %s %.2f %.2f%s%s\n", it.sym, it.x, it.y, it.scale != 1 ? string::tformat(" x%.2f", it.scale) : "",
+			case GLYPH: d.appendf("glyph %s %.2f %.2f%s%s", it.sym, it.x, it.y, it.scale != 1 ? string::tformat(" x%.2f", it.scale) : "",
 			                      it.turned ? " turned" : "");
-			case BAR: d.appendf("bar %.2f %.2f %.2f %.2f %.2f\n", it.x, it.y, it.x2, it.y2, it.thick);
-			case TIE: d.appendf("tie %.2f %.2f %.2f %.2f %.2f\n", it.x, it.y, it.x2, it.y2, it.bend);
-			case SLUR: d.appendf("slur %.2f %.2f %.2f %.2f %.2f\n", it.x, it.y, it.x2, it.y2, it.bend);
-			case TEXT: d.appendf("text \"%s\" %s %.2f %.2f %.2f\n", self.texts[it.text], it.style, it.x, it.y, it.thick);
+			case BAR: d.appendf("bar %.2f %.2f %.2f %.2f %.2f", it.x, it.y, it.x2, it.y2, it.thick);
+			case TIE: d.appendf("tie %.2f %.2f %.2f %.2f %.2f", it.x, it.y, it.x2, it.y2, it.bend);
+			case SLUR: d.appendf("slur %.2f %.2f %.2f %.2f %.2f", it.x, it.y, it.x2, it.y2, it.bend);
+			case TEXT: d.appendf("text \"%s\" %s %.2f %.2f %.2f", self.texts[it.text], it.style, it.x, it.y, it.thick);
 		}
+		d.appendf(" {%s %d}\n", it.what.key, it.ref); // D186
 	}
 	return d.str_view();
 }
@@ -277,11 +341,18 @@ fn String Engraving.dump(&self, Allocator allocator)
 // ---------------------------------------------------------------------------------------------
 // Builders
 
+<* D186: what the items added from now on are and what they belong to. *>
+fn void Engraving.tag(&self, What what, int ref = -1)
+{
+	self.cur_what = what;
+	self.cur_ref = ref;
+}
+
 fn void Engraving.glyph(&self, Sym s, float x, float y, int note = -1, float scale = 1)
 {
 	self.items.push({ .kind = GLYPH, .sym = s, .scale = scale, .x = x, .y = y, .note = note,
 	                  .min_x = x + s.x0 * scale, .max_x = x + s.x1 * scale, .staff = (char)self.cur_staff,
-	                  .voice = (char)self.cur_voice });
+	                  .voice = (char)self.cur_voice, .what = self.cur_what, .ref = self.cur_ref });
 }
 
 <* A glyph turned a quarter anticlockwise about (x, y). *>
@@ -289,28 +360,28 @@ fn void Engraving.glyph_turned(&self, Sym s, float x, float y, float scale = 1)
 {
 	self.items.push({ .kind = GLYPH, .sym = s, .scale = scale, .x = x, .y = y, .note = -1, .turned = true,
 	                  .min_x = x - s.y1 * scale, .max_x = x - s.y0 * scale, .staff = (char)self.cur_staff,
-	                  .voice = (char)self.cur_voice });
+	                  .voice = (char)self.cur_voice, .what = self.cur_what, .ref = self.cur_ref });
 }
 
 fn void Engraving.slur(&self, float x, float y, float x2, float y2, float bend)
 {
 	self.items.push({ .kind = SLUR, .x = x, .y = y, .x2 = x2, .y2 = y2, .bend = bend, .note = -1,
 	                  .min_x = math::min(x, x2), .max_x = math::max(x, x2), .staff = (char)self.cur_staff,
-	                  .voice = (char)self.cur_voice });
+	                  .voice = (char)self.cur_voice, .what = self.cur_what, .ref = self.cur_ref });
 }
 
 fn void Engraving.bar(&self, float x, float y, float x2, float y2, float thick, int note = -1)
 {
 	self.items.push({ .kind = BAR, .x = x, .y = y, .x2 = x2, .y2 = y2, .thick = thick, .note = note,
 	                  .min_x = math::min(x, x2) - thick, .max_x = math::max(x, x2) + thick, .staff = (char)self.cur_staff,
-	                  .voice = (char)self.cur_voice });
+	                  .voice = (char)self.cur_voice, .what = self.cur_what, .ref = self.cur_ref });
 }
 
 fn void Engraving.tie(&self, float x, float y, float x2, float y2, float bend)
 {
 	self.items.push({ .kind = TIE, .x = x, .y = y, .x2 = x2, .y2 = y2, .bend = bend, .note = -1,
 	                  .min_x = math::min(x, x2), .max_x = math::max(x, x2), .staff = (char)self.cur_staff,
-	                  .voice = (char)self.cur_voice });
+	                  .voice = (char)self.cur_voice, .what = self.cur_what, .ref = self.cur_ref });
 }
 
 <* Text with its baseline at y; returns its width. *>
@@ -320,8 +391,154 @@ fn float Engraving.text(&self, String s, float x, float y, float size, TextStyle
 	self.texts.push(s.copy(mem));
 	self.items.push({ .kind = TEXT, .x = x, .y = y, .thick = size, .text = (int)self.texts.len() - 1, .note = -1,
 	                  .min_x = x, .max_x = x + w, .staff = (char)self.cur_staff, .voice = (char)self.cur_voice,
-	                  .style = style });
+	                  .style = style, .what = self.cur_what, .ref = self.cur_ref });
 	return w;
 }
 
 fn float Sym.width(self) => self.x1 - self.x0;
+
+// ---------------------------------------------------------------------------------------------
+// Symbol hit test (D186)
+
+const float CURVE_SAMPLES = 24;
+
+<* Distance from (px, py) to the segment (ax, ay)-(bx, by). *>
+fn float segment_distance(float px, float py, float ax, float ay, float bx, float by)
+{
+	float dx = bx - ax;
+	float dy = by - ay;
+	float len2 = dx * dx + dy * dy;
+	float t = len2 > 0 ? math::clamp(((px - ax) * dx + (py - ay) * dy) / len2, 0.0f, 1.0f) : 0;
+	float ex = ax + t * dx - px;
+	float ey = ay + t * dy - py;
+	return math::sqrt(ex * ex + ey * ey);
+}
+
+<* Distance from (px, py) to a box (0 inside). *>
+fn float box_distance(float px, float py, float x0, float y0, float x1, float y1)
+{
+	float dx = math::max(math::max(x0 - px, px - x1), 0.0f);
+	float dy = math::max(math::max(y0 - py, py - y1), 0.0f);
+	return math::sqrt(dx * dx + dy * dy);
+}
+
+<* How far (x, y) is from what the item draws (staff spaces, 0 on it), and the size of its box for ties. *>
+fn float Item.distance(&self, float x, float y, float* area)
+{
+	float y0;
+	float y1;
+	self.vext(&y0, &y1);
+	*area = (self.max_x - self.min_x) * (y1 - y0);
+	switch (self.kind)
+	{
+		case BAR:
+			return math::max(segment_distance(x, y, self.x, self.y, self.x2, self.y2) - self.thick / 2, 0.0f);
+		case TIE:
+		case SLUR:
+			// Both curves are the line between the ends lifted by 4 t (1 - t) bend (see draw_tie / draw_slur).
+			float best = 1e9;
+			float px = self.x;
+			float py = self.y;
+			for (int i = 1; i <= (int)CURVE_SAMPLES; i++)
+			{
+				float t = (float)i / CURVE_SAMPLES;
+				float qx = self.x + (self.x2 - self.x) * t;
+				float qy = self.y + (self.y2 - self.y) * t + 4 * t * (1 - t) * self.bend;
+				best = math::min(best, segment_distance(x, y, px, py, qx, qy));
+				px = qx;
+				py = qy;
+			}
+			return math::max(best - 0.1f, 0.0f);
+		default:
+			return box_distance(x, y, self.min_x, y0, self.max_x, y1);
+	}
+}
+
+<*
+ The tagged item at (x, y) (staff spaces) within `reach`, or -1: the nearest one. Among items the point is on,
+ symbols (glyphs, text) before lines (a notehead before the ledger line or slur through it), then the smallest.
+*>
+fn int Engraving.item_at(&self, float x, float y, float reach)
+{
+	int best = -1;
+	float best_d = 1e9;
+	float best_area = 1e9;
+	bool best_line = true;
+	for (sz i = self.first_visible(x - reach); i < self.items.len(); i++)
+	{
+		Item* it = &self.items[i];
+		if (it.min_x > x + reach) break;
+		if (it.what == NONE || it.max_x < x - reach) continue;
+		float area;
+		float d = it.distance(x, y, &area);
+		if (d > reach) continue;
+		bool line = it.kind != GLYPH && it.kind != TEXT;
+		// On several items: symbols before lines, then the smallest; otherwise the nearest.
+		bool better;
+		if (d < 0.001f && best_d < 0.001f)
+		{
+			better = line != best_line ? !line : area <= best_area;
+		}
+		else
+		{
+			better = d < best_d - 0.001f || (d <= best_d + 0.001f && area <= best_area);
+		}
+		if (better)
+		{
+			best = (int)i;
+			best_d = d;
+			best_area = area;
+			best_line = line;
+		}
+	}
+	return best;
+}
+
+const float SYMBOL_GAP = 1.5; // the parts of one symbol (dashes of a line, digits) are at most this far apart
+
+<*
+ The items that make up the symbol of item `hit`: the same kind of thing belonging to the same reference, in a
+ chain of parts that follow each other closely (a repeated passage draws the same note again further on).
+*>
+fn void Engraving.symbol_items(&self, sz hit, List{sz}* result)
+{
+	result.clear();
+	Item* h = &self.items[hit];
+	result.push(hit);
+	if (h.what == NONE || (h.ref < 0 && h.what != BRACE && h.what != SYSTEM_LINE)) return;
+	float x0 = h.min_x;
+	float x1 = h.max_x;
+	// Grow the chain to both sides until no further part touches it.
+	bool grew = true;
+	while (grew)
+	{
+		grew = false;
+		for (sz i = self.first_visible(x0 - SYMBOL_GAP); i < self.items.len(); i++)
+		{
+			Item* it = &self.items[i];
+			if (it.min_x > x1 + SYMBOL_GAP) break;
+			if (it.what != h.what || it.ref != h.ref || (it.staff != h.staff && !same_symbol_any_staff(h.what))) continue;
+			if (it.max_x < x0 - SYMBOL_GAP) continue;
+			bool known = false;
+			foreach (k : *result) if (k == i) known = true;
+			if (known) continue;
+			result.push(i);
+			if (it.min_x < x0 || it.max_x > x1) grew = true;
+			x0 = math::min(x0, it.min_x);
+			x1 = math::max(x1, it.max_x);
+		}
+	}
+}
+
+<* Symbols that are one thing over all staves (a key signature is drawn on each staff but read once). *>
+fn bool same_symbol_any_staff(What w)
+{
+	switch (w)
+	{
+		case KEY_SIG: case TIME_SIG: case BARLINE: case REPEAT_START: case REPEAT_END: case BRACE: case SYSTEM_LINE:
+		case ARPEGGIO: case SLUR: case BEAM: case STEM:
+			return true;
+		default:
+			return false;
+	}
+}

@@ -72,6 +72,7 @@ fn float Engraver.stack_glyph(&self, Sym above, Sym below, bool up, float cx, fl
 	float w = g.x1 - g.x0;
 	float x = cx - w / 2 - g.x0;
 	// SMuFL: "Above" glyphs stand on their baseline, "Below" glyphs hang from it.
+	self.out.tag(ARTICULATION, note);
 	self.out.glyph(g, x, y_edge, note);
 	return up ? y_edge - g.y1 : y_edge - g.y0;
 }
@@ -109,6 +110,8 @@ struct OuterMark
 	bool outside;     // ornaments and fermatas stay outside the staff
 	int note;
 	int box;
+	What what;            // D186: ARTICULATION, ORNAMENT or REST_FERMATA
+	int ref;              // the note (or rest) it belongs to
 	Accidental acc_above; // ornaments: accidental for the upper / lower note
 	Accidental acc_below;
 	bool trill;
@@ -182,6 +185,7 @@ fn void Engraver.chord_marks(&self, Chord* c)
 			int k = fup ? c.count - 1 - q : q;
 			Note* n = &s.notes[self.cn[(sz)(c.start + k)]];
 			if (!n.fingering) continue;
+			out.tag(FINGERING, self.cn[(sz)(c.start + k)]);
 			String t = string::tformat("%d", n.fingering);
 			float tw = text_width(t, ROMAN, FINGER_SIZE);
 			float base = fup ? fe - 0.15f : fe + 0.15f + th;
@@ -196,7 +200,7 @@ fn void Engraver.chord_marks(&self, Chord* c)
 	}
 	// Accents, then ornaments, then fermatas: placed later, outside slurs (lines.c3).
 	int box = (int)self.out.measures.len() - 1;
-	OuterMark proto = { .staff = c.staff, .voice = c.voice, .note = note, .box = box };
+	OuterMark proto = { .staff = c.staff, .voice = c.voice, .note = note, .box = box, .what = ARTICULATION, .ref = note };
 	if (arts & (score::ART_ACCENT | score::ART_STRESS))
 	{
 		OuterMark om = proto;
@@ -231,6 +235,7 @@ fn void Engraver.chord_marks(&self, Chord* c)
 		OuterMark om = proto;
 		om.above = oup;
 		om.sym = orn;
+		om.what = ORNAMENT;
 		om.cx = head_cx;
 		om.edge = oup ? edge_up : edge_down;
 		om.outside = true;
@@ -274,6 +279,7 @@ fn void Engraver.chord_marks(&self, Chord* c)
 			ty = (near + c.stem_tip) / 2;
 			if (c.group >= 0) ty = near + (c.stem_tip - near) * 0.4f;
 		}
+		out.tag(TREMOLO, note);
 		out.glyph(g, tx, ty, note);
 	}
 }
@@ -322,6 +328,7 @@ fn void Engraver.column_marks(&self, int ci, long play_tick)
 		bottom += 0.5f;
 		out.cur_staff = staff;
 		out.cur_voice = c.voice;
+		out.tag(ARPEGGIO, self.cn[c.start]);
 		float xc = col.x - col.left + ARPEGGIO_W / 2 - 0.15f;
 		if (bits & score::ORN_NON_ARPEGGIO && !(bits & score::ORN_ARPEGGIO))
 		{
@@ -362,6 +369,7 @@ fn void Engraver.column_marks(&self, int ci, long play_tick)
 		if (!b) continue;
 		out.cur_staff = c.staff;
 		out.cur_voice = c.voice;
+		out.tag(TREMOLO, self.cn[c.start]);
 		float ya = (self.ni[c.start].y + self.ni[(sz)(c.start + c.count - 1)].y) / 2;
 		float yb = (self.ni[b.start].y + self.ni[(sz)(b.start + b.count - 1)].y) / 2;
 		float xa;
@@ -401,6 +409,6 @@ fn void Engraver.rest_fermata(&self, RestItem* r, float rx)
 	bool up = !self.multi[si] || r.voice == 1 || r.voice == 5;
 	OuterMark om = { .sym = up ? FERMATA_ABOVE : FERMATA_BELOW, .cx = rx + (r.sym.x0 + r.sym.x1) / 2, .staff = r.staff,
 	                 .voice = r.voice, .above = up, .edge = up ? r.y - r.sym.y1 : r.y - r.sym.y0, .outside = true,
-	                 .note = -1, .box = (int)self.out.measures.len() - 1 };
+	                 .note = -1, .box = (int)self.out.measures.len() - 1, .what = REST_FERMATA, .ref = r.rest };
 	self.outer.push(om);
 }

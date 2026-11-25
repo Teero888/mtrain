@@ -62,6 +62,16 @@ else
 	echo "FAIL  play (see $log)"
 	fail=1
 fi
+# Symbol info (D178): the panel for a symbol that starts under it (the view glides aside, D183).
+log=build/shots/play-info.log
+if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \
+   xvfb-run -a -s "-screen 0 1280x720x24" "$bin" --selftest play --play test/data/engrave/notation.musicxml \
+   --play-info pedal_release --frames 90 --screenshot build/shots/play-info.png >"$log" 2>&1 && ! grep -q '^layout:' "$log"; then
+	echo "ok    play-info"
+else
+	echo "FAIL  play-info (see $log)"
+	fail=1
+fi
 # The file browser (D87), opened on test/data so the preview shows the MusicXML fixture.
 log=build/shots/browser.log
 if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \

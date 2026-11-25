@@ -83,6 +83,11 @@ Each step ends usable and tested (unit tests + layout snapshot tests, D36; self-
   screens in debug builds) and song select (D80: carousel, search, sort by title / composer / last played
   (D175), a soft preview from the start (D176), remove with a confirm (D177)) — `src/app/main_menu.c3`,
   `src/app/song_select.c3`. PV132–PV138. **Milestone 2 is complete** (pending the owner's review).
+- **Symbol info built (2026-11-25, D178-D186):** every engraved item carries what it is and what it belongs to
+  (`What` / `Item.ref`, shown in the layout snapshots); `Engraving.item_at` / `symbol_items` find the symbol under
+  the mouse; `src/help/symbols.c3` explains it (name, text, facts from the score, glossary) from the i18n file;
+  the play screen's side panel, glide and hover highlight are in `src/app/play_info.c3`. Tests in `test/help/`,
+  self-test shot `play-info`. PV139-PV147.
 - **Next:** the owner's review of milestone 2; open "to propose" items below.
 
 ## To propose to the owner when the step is built

@@ -28,7 +28,7 @@ It was written for future AI agents (and humans) starting without any chat histo
    like `--include='*.rs'`).
 6. Pending items in section 4 are **not decided**. Ask before relying on them.
 7. **Current state:** milestone 1 is implemented, plus the follow-ups D87–D120 — see `planning/M1_STATUS.md`.
-   Milestone 2 (D121–D142, D143–D177) is built — see `planning/M2_PLAN.md`.
+   Milestone 2 (D121–D142, D143–D177) is built; symbol info is D178–D186 — see `planning/M2_PLAN.md`.
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -229,6 +229,15 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D175 | Song select sorting (D80, before stats exist) | **Title, Composer, Last played** (difficulty, grades and mastery come with them) |
 | D176 | Song select preview | **From the start:** the selected piece plays softly from its first bar (Listen, both hands), fading in; it stops when a piece is opened or the screen left |
 | D177 | Removing pieces | **Remove, with a confirm:** a Remove button / Delete key on the selected piece asks, then deletes its library folder (copied file, piece.ini with segments); the original file is never touched |
+| D178 | Symbol info: opening it | **Click without dragging** on a symbol in the play screen opens its info; a drag still moves the position (D158), a right-drag marks a loop (D170) |
+| D179 | Symbol info: the music | **Pause, resume on close:** a running piece pauses while the info is open and goes on from the same spot when it closes |
+| D180 | Symbol info: where | **Side panel** on the right edge; the clicked symbol is highlighted in the sheet |
+| D181 | Symbol info: content | **General + this piece:** name, what it does and how to play it, plus this instance's values (pitch, length in beats here, hand, finger, key, ...) |
+| D182 | Symbol info: coverage | **Every symbol the engraver draws + a glossary** of common performance words (tempo words, expression, dynamics words); unknown words are explained as a performance instruction |
+| D183 | Symbol info: panel over the symbol | **The sheet glides aside:** only the view moves (not the playing position) so the symbol stays visible beside the panel, and glides back when it closes |
+| D184 | Symbol info: hover | **Only while paused** (or with the panel open), the symbol under the mouse is highlighted |
+| D185 | Symbol info: texts | **In the i18n files** (`resources/i18n/en.ini`), translated with the rest of the UI |
+| D186 | Symbol info: hit test | **Tag every engraved item** with what it is and what it belongs to; a click finds the item under the mouse; the layout snapshots show the tags |
 
 ---
 
@@ -654,6 +663,17 @@ Owner: "finish number 3 first, then 5 and 6".
 - **D175 Sorting (multi-select):** **Title** · **Composer** · Date added (not chosen) · **Last played**.
 - **D176 Preview:** **From the start (rec)** · From its busiest bars · No sound.
 - **D177 Remove:** **Remove, with a confirm (rec)** · Not now.
+
+### Round 40 (2026-11-25): symbol info (owner: "click on a 1/4 note or any other symbol and we get information about its name and what it does")
+- **D178 Opening it:** **Click without dragging (rec)** · Info mode toggle · Modifier + click · Hover while paused.
+- **D179 The music:** **Pause, resume on close (rec)** · Pause, stay paused · Keep playing.
+- **D180 Where:** Card next to the symbol (rec) · **Side panel** · Strip at the bottom.
+- **D181 Content:** **General + this piece (rec)** · General only · General + piece + hear it.
+- **D182 Coverage:** **Everything + term glossary (rec)** · Everything, no glossary · Core set first.
+- **D183 Panel over the symbol:** **Sheet glides aside (rec)** · Panel switches sides · Sheet narrows.
+- **D184 Hover:** **Only while paused (rec)** · Always · Never.
+- **D185 Texts:** **In the i18n files (rec)** · Own help file.
+- **D186 Hit test:** **Tag every engraved item (rec)** · Separate hit list.
 
 ---
 

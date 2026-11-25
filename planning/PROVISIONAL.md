@@ -651,3 +651,45 @@ six CC0 OpenScore Lieder piano parts (D169; kept outside the repo).
   folder; the next piece in the list is selected and the status line says what happened.
 - **PV138 Imports** (the main menu's Import, files dropped on the window) end on song select with the (last)
   imported piece selected and the outcome in its status line; the developer's Library screen keeps its own.
+
+## Symbol info (D178-D186; 2026-11-25)
+
+`src/engrave/engraving.c3` (`What`, `item_at`, `symbol_items`), `src/help/symbols.c3`, `src/app/play_info.c3`,
+`resources/i18n/en.ini` (`sym.*`, `term.*`).
+- **PV139 Hit test (D186):** a click finds a symbol up to 6 px away (at least 0.2 staff spaces). When the mouse is on
+  several, symbols drawn as glyphs or text win over lines (a notehead over the ledger line, stem or slur through
+  it), then the smallest; otherwise the nearest. A symbol's parts are the items with the same tag and reference
+  that follow each other within 1.5 staff spaces (so a repeated passage written out again is a separate symbol);
+  key and time signatures, barlines, repeat signs, slurs, beams, stems and arpeggios count across both staves.
+  A notehead lights up alone (not its stem or flag; those are their own symbols with their own text).
+- **PV140 Click (D178):** a press that moves less than 4 px before it is let go is a click. As before, the press
+  pauses a running piece at once, so the symbol stops under the mouse. A click on empty sheet closes the panel
+  (and plays on, D179), or without a panel plays on as a drag did. A click on another symbol switches to it.
+- **PV141 Panel (D180):** on the right of the sheet area, 30 % of its width (320-480 px), its full height, sliding
+  in; the name (bold), the text, a "Here" list of facts, a Close button; it scrolls when long. Esc closes it first
+  (before the pause menu); Space / Play / R close it and go on; the end of the piece closes it. Dragging the sheet,
+  the minimap and the control bar still work while it is open.
+- **PV142 Glide (D183):** worked out once when a symbol opens (dragging afterwards moves the sheet normally): the
+  symbol ends 24 px left of the panel, never further left than 24 px from the sheet's edge; the playhead moves
+  with the view. It glides back when the panel closes.
+- **PV143 Colours (D184):** the open symbol is gold (#ffc440), apart from the hands' pink and blue (the chord to
+  play); the one under the mouse is drawn 60 % of the way from the ink to gold. Hover shows while the piece is not
+  running (ready, paused) and with the panel open.
+- **PV144 Facts (D181):** notes: pitch (♯/♭, "middle C"), the written pitch under an octave line, the length in
+  beats of the time signature's bottom number as fractions ("1 1/2 beats"), bar and beat, hand, finger, the chord's
+  notes, ties, the marks on it. Ornaments are spelled out as Listen mode plays them (D163); trills name the helper
+  note. Key signatures name the sharps/flats and both keys (the minor first if the file says minor); time
+  signatures say what a beat is and when 6/8-like metres are felt in threes; metronome marks also give the speed at
+  your tempo %. Lines say which bars they cover; pedal marks where the pedal goes down and up. Places use the bar
+  numbers as written (a repeated passage says the same bar).
+- **PV145 Glossary (D182):** about 190 Italian terms (tempo, changes of tempo and loudness, character, touch,
+  pedals, jumps), looked up case-insensitively, longest match first (up to four words), a trailing full stop
+  ignored ("rit." = "rit"); words not found are listed once as "Other words (...)", and text with no known word
+  gets the "instruction from the composer or editor" line.
+- **PV146 Texts:** I wrote all the names, explanations and glossary meanings; names give the British term in
+  brackets (quarter note (crotchet)). Please review the wording.
+- **PV147 Fix found on the way:** `i18n::unload` left its tables marked initialised, so loading strings a second
+  time (a language change, or a second test) stopped with an assertion. It now resets them.
+- `--play-info <kind>` (with `--play`) opens the info of the first symbol of that kind, for screenshots; the
+  self-tests use it (`play-info`).
+

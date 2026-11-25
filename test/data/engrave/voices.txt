@@ -2,49 +2,49 @@ width 57.65 top -4.99 bottom 9.55 measures 3 columns 8
 measure 0 tick 0 x 7.52 w 20.30
 measure 1 tick 8 x 27.82 w 12.21
 measure 2 tick 16 x 40.04 w 15.70
-bar 0.00 0.00 0.00 4.00 0.18
-glyph G_CLEF 0.80 3.00
-glyph TIME_SIG_4 5.36 1.00
-glyph TIME_SIG_4 5.36 3.00
-text "1" ITALIC 7.72 -1.90 2.00
-glyph NOTEHEAD_BLACK 8.82 3.50
-glyph REST_QUARTER 8.82 6.00
-bar 10.07 3.34 10.07 0.00 0.10
-bar 13.24 6.00 15.20 6.00 0.16
-bar 13.24 5.00 15.20 5.00 0.16
-bar 13.62 6.17 13.62 9.50 0.10
-glyph NOTEHEAD_BLACK 13.57 6.00
-glyph NOTEHEAD_BLACK 13.57 3.50
-bar 14.82 3.34 14.82 0.00 0.10
-bar 18.37 0.67 18.37 4.00 0.10
-glyph REST_QUARTER 18.32 -2.00
-glyph NOTEHEAD_BLACK 18.32 0.50
-glyph REST_QUARTER 23.07 5.00
-glyph REST_QUARTER 23.07 1.00
-bar 27.82 0.00 27.82 4.00 0.18
-text "2" ITALIC 28.02 -3.54 2.00
-bar 28.79 5.00 30.94 5.00 0.16
-bar 28.79 -2.00 30.94 -2.00 0.16
-bar 28.79 -1.00 30.94 -1.00 0.16
-glyph NOTEHEAD_WHOLE 29.12 -2.50
-glyph NOTEHEAD_WHOLE 29.12 5.00
-glyph REST_WHOLE 33.93 1.00
-bar 40.04 0.00 40.04 4.00 0.18
-text "3" ITALIC 40.24 -1.90 2.00
-bar 41.01 5.00 42.97 5.00 0.16
-glyph NOTEHEAD_HALF 41.34 3.00
-glyph NOTEHEAD_HALF 41.34 4.00
-glyph NOTEHEAD_HALF 41.34 5.00
-glyph NOTEHEAD_HALF 41.34 2.00
-glyph NOTEHEAD_HALF 41.34 1.00
-bar 42.59 4.84 42.59 -2.50 0.10
-glyph REST_WHOLE_LEGER 47.89 6.00
-bar 48.21 5.00 50.17 5.00 0.16
-glyph NOTEHEAD_HALF 48.54 5.00
-glyph NOTEHEAD_HALF 48.54 4.00
-glyph NOTEHEAD_HALF 48.54 3.00
-glyph NOTEHEAD_HALF 48.54 2.00
-glyph NOTEHEAD_HALF 48.54 1.00
-bar 49.79 4.84 49.79 -2.50 0.10
-bar 55.73 0.00 55.73 4.00 0.18
-bar 56.38 0.00 56.38 4.00 0.55
+bar 0.00 0.00 0.00 4.00 0.18 {system_line -1}
+glyph G_CLEF 0.80 3.00 {clef 0}
+glyph TIME_SIG_4 5.36 1.00 {time_sig 0}
+glyph TIME_SIG_4 5.36 3.00 {time_sig 0}
+text "1" ITALIC 7.72 -1.90 2.00 {bar_number 0}
+glyph NOTEHEAD_BLACK 8.82 3.50 {notehead 0}
+glyph REST_QUARTER 8.82 6.00 {rest 0}
+bar 10.07 3.34 10.07 0.00 0.10 {stem 0}
+bar 13.24 6.00 15.20 6.00 0.16 {ledger_line 1}
+bar 13.24 5.00 15.20 5.00 0.16 {ledger_line 1}
+bar 13.62 6.17 13.62 9.50 0.10 {stem 1}
+glyph NOTEHEAD_BLACK 13.57 6.00 {notehead 1}
+glyph NOTEHEAD_BLACK 13.57 3.50 {notehead 2}
+bar 14.82 3.34 14.82 0.00 0.10 {stem 2}
+bar 18.37 0.67 18.37 4.00 0.10 {stem 3}
+glyph REST_QUARTER 18.32 -2.00 {rest 1}
+glyph NOTEHEAD_BLACK 18.32 0.50 {notehead 3}
+glyph REST_QUARTER 23.07 5.00 {rest 3}
+glyph REST_QUARTER 23.07 1.00 {rest 2}
+bar 27.82 0.00 27.82 4.00 0.18 {barline 0}
+text "2" ITALIC 28.02 -3.54 2.00 {bar_number 1}
+bar 28.79 5.00 30.94 5.00 0.16 {ledger_line 4}
+bar 28.79 -2.00 30.94 -2.00 0.16 {ledger_line 5}
+bar 28.79 -1.00 30.94 -1.00 0.16 {ledger_line 5}
+glyph NOTEHEAD_WHOLE 29.12 -2.50 {notehead 5}
+glyph NOTEHEAD_WHOLE 29.12 5.00 {notehead 4}
+glyph REST_WHOLE 33.93 1.00 {rest 4}
+bar 40.04 0.00 40.04 4.00 0.18 {barline 1}
+text "3" ITALIC 40.24 -1.90 2.00 {bar_number 2}
+bar 41.01 5.00 42.97 5.00 0.16 {ledger_line 10}
+glyph NOTEHEAD_HALF 41.34 3.00 {notehead 8}
+glyph NOTEHEAD_HALF 41.34 4.00 {notehead 7}
+glyph NOTEHEAD_HALF 41.34 5.00 {notehead 6}
+glyph NOTEHEAD_HALF 41.34 2.00 {notehead 9}
+glyph NOTEHEAD_HALF 41.34 1.00 {notehead 10}
+bar 42.59 4.84 42.59 -2.50 0.10 {stem 10}
+glyph REST_WHOLE_LEGER 47.89 6.00 {rest 5}
+bar 48.21 5.00 50.17 5.00 0.16 {ledger_line 15}
+glyph NOTEHEAD_HALF 48.54 5.00 {notehead 11}
+glyph NOTEHEAD_HALF 48.54 4.00 {notehead 12}
+glyph NOTEHEAD_HALF 48.54 3.00 {notehead 13}
+glyph NOTEHEAD_HALF 48.54 2.00 {notehead 14}
+glyph NOTEHEAD_HALF 48.54 1.00 {notehead 15}
+bar 49.79 4.84 49.79 -2.50 0.10 {stem 15}
+bar 55.73 0.00 55.73 4.00 0.18 {barline 2}
+bar 56.38 0.00 56.38 4.00 0.55 {barline 2}

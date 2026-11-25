@@ -16,7 +16,6 @@ fn void draw_engraving(Renderer* r, Fonts* fonts, Engraving* e, float ox, float 
 <* As draw_engraving, with a colour per staff (index 0: what belongs to the whole system, e.g. barlines). *>
 fn void draw_engraving_inks(Renderer* r, Fonts* fonts, Engraving* e, float ox, float oy, float sp, float x0, float x1, Color[5] inks)
 {
-	Color ink = inks[0];
 	// Staff lines over the visible part.
 	float lx0 = ox + math::max(x0, 0.0f) * sp;
 	float lx1 = ox + math::min(x1, e.width) * sp;
@@ -36,32 +35,37 @@ fn void draw_engraving_inks(Renderer* r, Fonts* fonts, Engraving* e, float ox, f
 		Item* it = &e.items[i];
 		if (it.min_x > x1) break;
 		if (it.max_x < x0) continue;
-		float ax = ox + it.x * sp;
-		float ay = oy + it.y * sp;
-		ink = inks[math::min((int)it.staff, 4)];
-		switch (it.kind)
-		{
-			case GLYPH:
-				if (it.turned)
-				{
-					r.glyph_turned(&fonts.music, it.sym.cp, ax, ay, 4 * sp * it.scale, ink);
-				}
-				else
-				{
-					r.glyph(&fonts.music, it.sym.cp, ax, ay, 4 * sp * it.scale, ink);
-				}
-			case BAR:
-				r.bar(ax, ay, ox + it.x2 * sp, oy + it.y2 * sp, it.thick * sp, ink);
-			case TIE:
-				draw_tie(r, ax, ay, ox + it.x2 * sp, oy + it.y2 * sp, it.bend * sp, sp, ink);
-			case SLUR:
-				draw_slur(r, ax, ay, ox + it.x2 * sp, oy + it.y2 * sp, it.bend * sp, sp, ink);
-			case TEXT:
-				// D150: Edwin; the item's y is the baseline, Renderer.text takes the top of the line box.
-				Font* f = &fonts.text[it.style];
-				float size = it.thick * sp;
-				r.text(f, e.texts[it.text], ax, ay - f.ascender(size), size, ink);
-		}
+		draw_item(r, fonts, e, it, ox, oy, sp, inks[math::min((int)it.staff, 4)]);
+	}
+}
+
+<* One engraved item at the engraving's placement (ox, oy: where x = 0, y = 0 lands; sp: pixels per staff space). *>
+fn void draw_item(Renderer* r, Fonts* fonts, Engraving* e, Item* it, float ox, float oy, float sp, Color ink)
+{
+	float ax = ox + it.x * sp;
+	float ay = oy + it.y * sp;
+	switch (it.kind)
+	{
+		case GLYPH:
+			if (it.turned)
+			{
+				r.glyph_turned(&fonts.music, it.sym.cp, ax, ay, 4 * sp * it.scale, ink);
+			}
+			else
+			{
+				r.glyph(&fonts.music, it.sym.cp, ax, ay, 4 * sp * it.scale, ink);
+			}
+		case BAR:
+			r.bar(ax, ay, ox + it.x2 * sp, oy + it.y2 * sp, it.thick * sp, ink);
+		case TIE:
+			draw_tie(r, ax, ay, ox + it.x2 * sp, oy + it.y2 * sp, it.bend * sp, sp, ink);
+		case SLUR:
+			draw_slur(r, ax, ay, ox + it.x2 * sp, oy + it.y2 * sp, it.bend * sp, sp, ink);
+		case TEXT:
+			// D150: Edwin; the item's y is the baseline, Renderer.text takes the top of the line box.
+			Font* f = &fonts.text[it.style];
+			float size = it.thick * sp;
+			r.text(f, e.texts[it.text], ax, ay - f.ascender(size), size, ink);
 	}
 }
 

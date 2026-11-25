@@ -3,104 +3,104 @@ measure 0 tick 0 x 9.77 w 25.00
 measure 1 tick 48 x 34.77 w 21.55
 measure 2 tick 96 x 61.93 w 15.70
 measure 3 tick 144 x 77.63 w 18.55
-glyph BRACE -1.00 14.50 x3.62
-bar 0.00 0.00 0.00 14.50 0.18
-glyph G_CLEF 0.80 3.00
-glyph F_CLEF 0.80 11.50
-glyph ACCIDENTAL_SHARP 4.45 0.00
-glyph ACCIDENTAL_SHARP 4.45 11.50
-glyph ACCIDENTAL_SHARP 5.53 1.50
-glyph ACCIDENTAL_SHARP 5.53 13.00
-glyph TIME_SIG_4 7.61 1.00
-glyph TIME_SIG_4 7.61 3.00
-glyph TIME_SIG_4 7.61 11.50
-glyph TIME_SIG_4 7.61 13.50
-text "1" ITALIC 9.97 -1.90 2.00
-glyph NOTEHEAD_BLACK 11.07 1.00
-glyph ACCIDENTAL_NATURAL 11.34 13.00
-bar 12.32 0.67 12.32 5.00 0.10
-glyph NOTEHEAD_BLACK 12.27 1.50
-glyph NOTEHEAD_BLACK 12.27 0.50
-glyph NOTEHEAD_WHOLE 12.27 13.00
-glyph ACCIDENTAL_NATURAL 16.09 3.50
-glyph NOTEHEAD_BLACK 17.02 3.50
-bar 18.22 0.26 21.45 -0.26 0.50
-bar 18.27 3.34 18.27 0.00 0.10
-glyph NOTEHEAD_BLACK 20.15 3.00
-bar 21.40 2.84 21.40 -0.50 0.10
-glyph NOTEHEAD_BLACK 23.29 2.50
-bar 24.49 -0.74 28.58 -1.26 0.50
-bar 24.54 2.34 24.54 -1.00 0.10
-glyph AUGMENTATION_DOT 25.09 2.50
-bar 27.43 -0.36 28.58 -0.51 0.50
-glyph NOTEHEAD_BLACK 27.28 2.00
-bar 28.53 1.84 28.53 -1.50 0.10
-glyph ACCIDENTAL_NATURAL 29.08 -2.00
-bar 29.69 -1.00 31.65 -1.00 0.16
-bar 29.69 -2.00 31.65 -2.00 0.16
-bar 30.07 -1.83 30.07 2.00 0.10
-glyph NOTEHEAD_BLACK 30.02 -2.00
-bar 34.77 0.00 34.77 14.50 0.18
-text "2" ITALIC 34.97 -1.90 2.00
-glyph ACCIDENTAL_NATURAL 36.07 13.00
-glyph ACCIDENTAL_NATURAL 36.07 1.50
-bar 37.00 4.76 42.02 3.74 0.50
-bar 37.05 13.17 37.05 16.50 0.10
-bar 37.05 1.67 37.05 5.00 0.10
-glyph NOTEHEAD_BLACK 37.00 1.50
-glyph NOTEHEAD_HALF 37.00 12.00
-glyph NOTEHEAD_BLACK 37.00 13.00
-bar 38.25 11.84 38.25 8.50 0.10
-bar 39.51 1.17 39.51 4.50 0.10
-glyph NOTEHEAD_BLACK 39.46 1.00
-text "3" ITALIC 39.55 6.84 2.00
-bar 41.97 0.67 41.97 4.00 0.10
-glyph NOTEHEAD_BLACK 41.92 0.50
-glyph REST_QUARTER 44.37 2.00
-glyph REST_QUARTER 44.37 13.50
-bar 49.17 14.17 49.17 17.50 0.10
-glyph NOTEHEAD_HALF 49.12 11.50
-glyph NOTEHEAD_HALF 49.12 14.00
-glyph NOTEHEAD_HALF 49.12 3.00
-bar 50.37 2.84 50.37 -0.50 0.10
-bar 50.37 11.34 50.37 8.00 0.10
-tie 50.52 3.35 63.13 3.35 1.00
-bar 56.32 0.00 56.32 14.50 0.18
-glyph ACCIDENTAL_NATURAL 56.72 0.00
-glyph ACCIDENTAL_NATURAL 56.72 11.50
-glyph ACCIDENTAL_NATURAL 57.56 1.50
-glyph ACCIDENTAL_NATURAL 57.56 13.00
-glyph ACCIDENTAL_FLAT 58.79 2.00
-glyph ACCIDENTAL_FLAT 58.79 13.50
-glyph ACCIDENTAL_FLAT 59.70 0.50
-glyph ACCIDENTAL_FLAT 59.70 12.00
-glyph ACCIDENTAL_FLAT 60.62 14.00
-glyph ACCIDENTAL_FLAT 60.62 2.50
-text "3" ITALIC 62.13 -1.90 2.00
-glyph NOTEHEAD_HALF 63.23 3.00
-glyph NOTEHEAD_HALF 63.23 13.00
-bar 64.48 2.84 64.48 -0.50 0.10
-bar 64.48 12.84 64.48 9.50 0.10
-glyph G_CLEF_CHANGE 68.11 13.50
-bar 70.10 15.50 72.06 15.50 0.16
-bar 70.48 0.67 70.48 4.00 0.10
-glyph NOTEHEAD_HALF 70.43 0.50
-glyph NOTEHEAD_HALF 70.43 15.50
-bar 71.68 15.34 71.68 12.00 0.10
-bar 77.63 0.00 77.63 14.50 0.18
-text "4" ITALIC 77.83 -1.90 2.00
-bar 78.93 4.74 83.96 5.76 0.50
-bar 78.93 3.99 81.76 4.56 0.50
-bar 78.98 1.67 78.98 5.00 0.10
-glyph NOTEHEAD_BLACK 78.93 1.50
-glyph ACCIDENTAL_NATURAL 80.73 2.00
-bar 81.71 2.17 81.71 5.55 0.10
-glyph NOTEHEAD_BLACK 81.66 2.00
-bar 83.91 2.67 83.91 6.00 0.10
-glyph NOTEHEAD_BLACK 83.86 2.50
-glyph REST_WHOLE 86.90 11.50
-glyph NOTEHEAD_HALF 86.99 3.00
-bar 88.24 2.84 88.24 -0.50 0.10
-glyph AUGMENTATION_DOT 88.79 2.50
-bar 96.18 0.00 96.18 14.50 0.18
-bar 96.82 0.00 96.82 14.50 0.55
+glyph BRACE -1.00 14.50 x3.62 {brace -1}
+bar 0.00 0.00 0.00 14.50 0.18 {system_line -1}
+glyph G_CLEF 0.80 3.00 {clef 0}
+glyph F_CLEF 0.80 11.50 {clef 0}
+glyph ACCIDENTAL_SHARP 4.45 0.00 {key_sig 0}
+glyph ACCIDENTAL_SHARP 4.45 11.50 {key_sig 0}
+glyph ACCIDENTAL_SHARP 5.53 1.50 {key_sig 0}
+glyph ACCIDENTAL_SHARP 5.53 13.00 {key_sig 0}
+glyph TIME_SIG_4 7.61 1.00 {time_sig 0}
+glyph TIME_SIG_4 7.61 3.00 {time_sig 0}
+glyph TIME_SIG_4 7.61 11.50 {time_sig 0}
+glyph TIME_SIG_4 7.61 13.50 {time_sig 0}
+text "1" ITALIC 9.97 -1.90 2.00 {bar_number 0}
+glyph NOTEHEAD_BLACK 11.07 1.00 {notehead 2}
+glyph ACCIDENTAL_NATURAL 11.34 13.00 {accidental 0}
+bar 12.32 0.67 12.32 5.00 0.10 {stem 3}
+glyph NOTEHEAD_BLACK 12.27 1.50 {notehead 1}
+glyph NOTEHEAD_BLACK 12.27 0.50 {notehead 3}
+glyph NOTEHEAD_WHOLE 12.27 13.00 {notehead 0}
+glyph ACCIDENTAL_NATURAL 16.09 3.50 {accidental 4}
+glyph NOTEHEAD_BLACK 17.02 3.50 {notehead 4}
+bar 18.22 0.26 21.45 -0.26 0.50 {beam 4}
+bar 18.27 3.34 18.27 0.00 0.10 {stem 4}
+glyph NOTEHEAD_BLACK 20.15 3.00 {notehead 5}
+bar 21.40 2.84 21.40 -0.50 0.10 {stem 5}
+glyph NOTEHEAD_BLACK 23.29 2.50 {notehead 6}
+bar 24.49 -0.74 28.58 -1.26 0.50 {beam 6}
+bar 24.54 2.34 24.54 -1.00 0.10 {stem 6}
+glyph AUGMENTATION_DOT 25.09 2.50 {dot 6}
+bar 27.43 -0.36 28.58 -0.51 0.50 {beam 7}
+glyph NOTEHEAD_BLACK 27.28 2.00 {notehead 7}
+bar 28.53 1.84 28.53 -1.50 0.10 {stem 7}
+glyph ACCIDENTAL_NATURAL 29.08 -2.00 {accidental 8}
+bar 29.69 -1.00 31.65 -1.00 0.16 {ledger_line 8}
+bar 29.69 -2.00 31.65 -2.00 0.16 {ledger_line 8}
+bar 30.07 -1.83 30.07 2.00 0.10 {stem 8}
+glyph NOTEHEAD_BLACK 30.02 -2.00 {notehead 8}
+bar 34.77 0.00 34.77 14.50 0.18 {barline 0}
+text "2" ITALIC 34.97 -1.90 2.00 {bar_number 1}
+glyph ACCIDENTAL_NATURAL 36.07 13.00 {accidental 9}
+glyph ACCIDENTAL_NATURAL 36.07 1.50 {accidental 11}
+bar 37.00 4.76 42.02 3.74 0.50 {beam 11}
+bar 37.05 13.17 37.05 16.50 0.10 {stem 9}
+bar 37.05 1.67 37.05 5.00 0.10 {stem 11}
+glyph NOTEHEAD_BLACK 37.00 1.50 {notehead 11}
+glyph NOTEHEAD_HALF 37.00 12.00 {notehead 10}
+glyph NOTEHEAD_BLACK 37.00 13.00 {notehead 9}
+bar 38.25 11.84 38.25 8.50 0.10 {stem 10}
+bar 39.51 1.17 39.51 4.50 0.10 {stem 12}
+glyph NOTEHEAD_BLACK 39.46 1.00 {notehead 12}
+text "3" ITALIC 39.55 6.84 2.00 {tuplet 11}
+bar 41.97 0.67 41.97 4.00 0.10 {stem 13}
+glyph NOTEHEAD_BLACK 41.92 0.50 {notehead 13}
+glyph REST_QUARTER 44.37 2.00 {rest 0}
+glyph REST_QUARTER 44.37 13.50 {rest 1}
+bar 49.17 14.17 49.17 17.50 0.10 {stem 14}
+glyph NOTEHEAD_HALF 49.12 11.50 {notehead 15}
+glyph NOTEHEAD_HALF 49.12 14.00 {notehead 14}
+glyph NOTEHEAD_HALF 49.12 3.00 {notehead 16}
+bar 50.37 2.84 50.37 -0.50 0.10 {stem 16}
+bar 50.37 11.34 50.37 8.00 0.10 {stem 15}
+tie 50.52 3.35 63.13 3.35 1.00 {tie 16}
+bar 56.32 0.00 56.32 14.50 0.18 {barline 1}
+glyph ACCIDENTAL_NATURAL 56.72 0.00 {key_sig 2}
+glyph ACCIDENTAL_NATURAL 56.72 11.50 {key_sig 2}
+glyph ACCIDENTAL_NATURAL 57.56 1.50 {key_sig 2}
+glyph ACCIDENTAL_NATURAL 57.56 13.00 {key_sig 2}
+glyph ACCIDENTAL_FLAT 58.79 2.00 {key_sig 2}
+glyph ACCIDENTAL_FLAT 58.79 13.50 {key_sig 2}
+glyph ACCIDENTAL_FLAT 59.70 0.50 {key_sig 2}
+glyph ACCIDENTAL_FLAT 59.70 12.00 {key_sig 2}
+glyph ACCIDENTAL_FLAT 60.62 14.00 {key_sig 2}
+glyph ACCIDENTAL_FLAT 60.62 2.50 {key_sig 2}
+text "3" ITALIC 62.13 -1.90 2.00 {bar_number 2}
+glyph NOTEHEAD_HALF 63.23 3.00 {notehead 18}
+glyph NOTEHEAD_HALF 63.23 13.00 {notehead 17}
+bar 64.48 2.84 64.48 -0.50 0.10 {stem 18}
+bar 64.48 12.84 64.48 9.50 0.10 {stem 17}
+glyph G_CLEF_CHANGE 68.11 13.50 {clef 2}
+bar 70.10 15.50 72.06 15.50 0.16 {ledger_line 19}
+bar 70.48 0.67 70.48 4.00 0.10 {stem 20}
+glyph NOTEHEAD_HALF 70.43 0.50 {notehead 20}
+glyph NOTEHEAD_HALF 70.43 15.50 {notehead 19}
+bar 71.68 15.34 71.68 12.00 0.10 {stem 19}
+bar 77.63 0.00 77.63 14.50 0.18 {barline 2}
+text "4" ITALIC 77.83 -1.90 2.00 {bar_number 3}
+bar 78.93 4.74 83.96 5.76 0.50 {beam 21}
+bar 78.93 3.99 81.76 4.56 0.50 {beam 21}
+bar 78.98 1.67 78.98 5.00 0.10 {stem 21}
+glyph NOTEHEAD_BLACK 78.93 1.50 {notehead 21}
+glyph ACCIDENTAL_NATURAL 80.73 2.00 {accidental 22}
+bar 81.71 2.17 81.71 5.55 0.10 {stem 22}
+glyph NOTEHEAD_BLACK 81.66 2.00 {notehead 22}
+bar 83.91 2.67 83.91 6.00 0.10 {stem 23}
+glyph NOTEHEAD_BLACK 83.86 2.50 {notehead 23}
+glyph REST_WHOLE 86.90 11.50 {rest 2}
+glyph NOTEHEAD_HALF 86.99 3.00 {notehead 24}
+bar 88.24 2.84 88.24 -0.50 0.10 {stem 24}
+glyph AUGMENTATION_DOT 88.79 2.50 {dot 24}
+bar 96.18 0.00 96.18 14.50 0.18 {barline 3}
+bar 96.82 0.00 96.82 14.50 0.55 {barline 3}

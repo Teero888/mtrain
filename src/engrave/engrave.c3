@@ -158,6 +158,7 @@ struct Engraver
 	bool[4] multi;         // staves with several voices in the current measure
 	List{TieOcc} ties;     // tie starts waiting for their end
 	int volta_start;       // measure box index where the current volta bracket started (-1 none)
+	int cur_measure;       // D186: the measure (index into Score.measures) whose signatures and barline are drawn
 	// Kept for the marks drawn after all measures (lines.c3)
 	List{NotePos} occ;     // every drawn note, in drawing order
 	List{sz} box_items;    // first item index of each measure box
@@ -243,8 +244,11 @@ fn void Engraver.run(&self)
 	float bottom = self.system_bottom();
 	out.cur_staff = 0;
 	out.cur_voice = 0;
+	out.tag(BRACE);
 	if (out.staves > 1) out.glyph(BRACE, -1.0f, bottom, -1, bottom / 4);
+	out.tag(SYSTEM_LINE);
 	out.bar(0, 0, 0, bottom, THIN_BARLINE_THICKNESS);
+	self.cur_measure = 0;
 	float x = 0.8f;
 	x = self.clefs(x, false) + 1.0f;
 	x = self.key_signature(x, {}, self.key) + 1.0f;
@@ -255,6 +259,7 @@ fn void Engraver.run(&self)
 	foreach (k, mi : order)
 	{
 		Measure* m = &s.measures[mi];
+		self.cur_measure = mi;
 		if (k > 0)
 		{
 			// Signature changes (also when a repeat jumps back to a different key/time).
@@ -374,6 +379,7 @@ fn float Engraver.clefs(&self, float x, bool change, int mask = 0xF)
 		if (!(mask & (1 << (st - 1)))) continue;
 		self.out.cur_staff = st;
 		self.out.cur_voice = 0;
+		self.out.tag(CLEF, self.cur_measure);
 		ClefChange c = self.clef[st - 1];
 		Sym g = clef_sym(c, change);
 		// A clef's origin is on the line it marks.
@@ -407,6 +413,7 @@ fn float Engraver.key_signature(&self, float x, KeySig old, KeySig key)
 	{
 		self.out.cur_staff = st;
 		self.out.cur_voice = 0;
+		self.out.tag(KEY_SIG, self.cur_measure);
 		float top = self.staff_top(st);
 		float off = key_offset(self.clef[st - 1]);
 		float cx = x;
@@ -462,6 +469,7 @@ fn float Engraver.time_signature(&self, float x, TimeSig t, char symbol)
 	{
 		self.out.cur_staff = st;
 		self.out.cur_voice = 0;
+		self.out.tag(TIME_SIG, self.cur_measure);
 		float top = self.staff_top(st);
 		if (symbol == 'c' || symbol == '|')
 		{
@@ -629,6 +637,7 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 	// Repeat start: heavy-light barline and dots at the start (unless the previous barline drew it).
 	out.cur_staff = 0;
 	out.cur_voice = 0;
+	self.cur_measure = mi;
 	if (m.repeat_forward && first)
 	{
 		x = self.repeat_sign(x, true) + 0.2f;
@@ -844,6 +853,7 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 		Sym g = clef_sym(*cc, true);
 		out.cur_staff = cc.staff;
 		out.cur_voice = 0;
+		out.tag(CLEF, mi);
 		float y = self.staff_top(cc.staff) + (float)(5 - cc.line);
 		out.glyph(g, col.x - col.left - col.grace - col.pre + 0.1f, y);
 		self.clef[math::clamp((int)cc.staff, 1, 4) - 1] = *cc;
@@ -877,8 +887,10 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 		if (!s.rests[r.rest].has_position) self.place_rest(r, rx, m, first_item);
 		out.cur_staff = r.staff;
 		out.cur_voice = r.voice;
+		out.tag(REST, r.rest);
 		out.glyph(r.sym, rx, r.y);
 		if (s.rests[r.rest].fermata) self.rest_fermata(r, rx);
+		out.tag(REST_DOT, r.rest);
 		for (int d = 0; d < r.dots; d++)
 		{
 			float dy = r.y;
@@ -906,12 +918,16 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 			it.vext(&iy0, &iy1);
 			ny = math::min(ny, iy0 - 0.5f);
 		}
+		out.tag(BAR_NUMBER, mi);
 		out.text(m.number, x + 0.2f, ny, NUMBER_SIZE, ITALIC);
 	}
+	out.tag(SEGNO, mi);
 	if (m.segno) out.glyph(SEGNO, content_x + 1.0f, -4.2f);
+	out.tag(CODA, mi);
 	if (m.coda) out.glyph(CODA, content_x + 1.0f, -4.6f);
 	self.volta(box, m, x, bar_x, top);
 	String jump = m.da_capo ? "D.C." : (m.dal_segno ? "D.S." : (m.fine ? "Fine" : (m.to_coda ? "To Coda" : "")));
+	out.tag(JUMP, mi);
 	if (jump.len) out.text(jump, bar_x - text_width(jump, ITALIC, TEXT_SIZE) - 0.4f, -1.9f, TEXT_SIZE, ITALIC);
 
 	// Clef changes at the start of the next measure go before this barline (MuseScore's convention).
@@ -932,6 +948,7 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 	// Barline.
 	out.cur_staff = 0;
 	out.cur_voice = 0;
+	self.cur_measure = mi;
 	float after = self.barline(bar_x, m, last, next_repeat_forward);
 	out.measures[box].w = bar_x - x;
 	return after;
@@ -1267,12 +1284,14 @@ fn void Engraver.draw_chord(&self, Chord* c, long play_tick)
 		int ni = self.cn[(sz)(c.start + k)];
 		NoteInfo* inf = &self.ni[(sz)(c.start + k)];
 		float hx = c.x + (inf.disp > 0 ? c.head_w - STEM_THICKNESS : (inf.disp < 0 ? -(c.head_w - STEM_THICKNESS) : 0));
+		out.tag(NOTEHEAD, ni);
 		out.glyph(head, hx, inf.y, ni, sc);
 		out.heads.push({ ni, play_tick, hx, inf.y, head, sc });
 		left_x = math::min(left_x, hx);
 		right_x = math::max(right_x, hx + c.head_w);
 		min_y = math::min(min_y, inf.y);
 		max_y = math::max(max_y, inf.y);
+		out.tag(ACCIDENTAL, ni);
 		if (inf.has_acc)
 		{
 			if (inf.cautionary)
@@ -1287,6 +1306,7 @@ fn void Engraver.draw_chord(&self, Chord* c, long play_tick)
 			}
 		}
 		// Dots: in the space, moved up from a line (down for a lower voice with stems down).
+		out.tag(DOT, ni);
 		for (int d = 0; d < c.dots; d++)
 		{
 			float dy = inf.y;
@@ -1304,6 +1324,7 @@ fn void Engraver.draw_chord(&self, Chord* c, long play_tick)
 		}
 	}
 	// Ledger lines above and below the staff.
+	out.tag(LEDGER_LINE, self.cn[c.start]);
 	float ext = LEGER_LINE_EXTENSION * sc;
 	for (float ly = top_staff - 1; ly >= min_y - 0.01f; ly -= 1)
 	{
@@ -1349,8 +1370,10 @@ fn void Engraver.draw_stem_and_flag(&self, Chord* c)
 	out.cur_voice = c.voice;
 	int note = self.cn[c.start];
 	float sc = c.scale;
+	out.tag(STEM, note);
 	out.bar(c.stem_x, c.stem_base, c.stem_x, c.stem_tip, STEM_THICKNESS, note);
 	out.cur_staff = c.staff;
+	out.tag(GRACE_SLASH, note);
 	if (c.slash)
 	{
 		// Acciaccatura: a stroke through the stem (and flag) near its end.
@@ -1360,6 +1383,7 @@ fn void Engraver.draw_stem_and_flag(&self, Chord* c)
 		out.bar(c.stem_x - 0.55f * sc, yb, c.stem_x + 0.95f * sc, yt, STEM_THICKNESS * 1.2f, note);
 	}
 	if (c.group >= 0 || c.flags == 0) return;
+	out.tag(FLAG, note);
 	Sym f = flag_sym(c.flags, c.up);
 	float attach_x = c.stem_x - STEM_THICKNESS / 2;
 	if (c.up)
@@ -1697,6 +1721,7 @@ fn void Engraver.draw_cross_beam(&self, int[] members)
 			// Level 1 on the line; further levels towards the first chord's notes.
 			float side = self.chords[members[a]].up ? 1 : -1;
 			float by = y + (float)(level - 1) * step * side;
+			out.tag(BEAM, self.cn[self.chords[members[a]].start]);
 			out.bar(xa, by, xb, by, BEAM_THICKNESS, self.cn[self.chords[members[a]].start]);
 			for (int q = a; q <= b; q++)
 			{
@@ -1725,6 +1750,7 @@ fn void Engraver.beam_segment(&self, float xa, float xb, float x0, float y0, flo
 {
 	float ya = y0 + slope * (xa - x0) - dir * thick / 2;
 	float yb = y0 + slope * (xb - x0) - dir * thick / 2;
+	self.out.tag(BEAM, note);
 	self.out.bar(xa, ya, xb, yb, thick, note);
 }
 
@@ -1762,6 +1788,7 @@ fn void Engraver.draw_tie(&self, TieOcc t, float x2, float y2)
 	float len = xb - xa;
 	float h = math::min(1.0f, 0.35f + 0.08f * len);
 	self.out.cur_staff = t.staff;
+	self.out.tag(TIE, t.note);
 	self.out.tie(xa, t.y + dir * 0.35f, xb, y2 + dir * 0.35f, dir * h);
 }
 
@@ -1793,6 +1820,7 @@ fn void Engraver.draw_tuplets(&self)
 		Chord* e = &self.chords[last];
 		out.cur_staff = c.staff;
 		out.cur_voice = c.voice;
+		out.tag(TUPLET, self.cn[c.start]);
 		int number = c.tup_actual ? c.tup_actual : 3;
 		bool above = c.up || c.stemless;
 		// MuseScore: the number (Edwin italic) keeps 0.5 from the notes or beam; a bracket runs through its middle.
@@ -1825,9 +1853,11 @@ fn float Engraver.barline(&self, float x, Measure* m, bool last, bool next_repea
 {
 	Engraving* out = self.out;
 	float b = self.system_bottom();
+	out.tag(BARLINE, self.cur_measure);
 	if (m.repeat_backward)
 	{
 		// Dots, thin, thick.
+		out.tag(REPEAT_END, self.cur_measure);
 		self.repeat_dots(x - 0.6f);
 		float tx = x;
 		out.bar(tx, 0, tx, b, THIN_BARLINE_THICKNESS);
@@ -1837,6 +1867,7 @@ fn float Engraver.barline(&self, float x, Measure* m, bool last, bool next_repea
 		if (next_repeat_forward)
 		{
 			// :||: shares the thick line.
+			out.tag(REPEAT_START, self.cur_measure);
 			float tx2 = x + THIN_THICK_BARLINE_SEPARATION;
 			out.bar(tx2, 0, tx2, b, THIN_BARLINE_THICKNESS);
 			self.repeat_dots(tx2 + 0.3f);
@@ -1879,6 +1910,7 @@ fn float Engraver.repeat_sign(&self, float x, bool at_start)
 {
 	Engraving* out = self.out;
 	float b = self.system_bottom();
+	out.tag(REPEAT_START, self.cur_measure);
 	float kx = x + THICK_BARLINE_THICKNESS / 2;
 	out.bar(kx, 0, kx, b, THICK_BARLINE_THICKNESS);
 	float tx = kx + THICK_BARLINE_THICKNESS / 2 + THIN_THICK_BARLINE_SEPARATION;
@@ -1908,9 +1940,11 @@ fn void Engraver.volta(&self, int box, Measure* m, float x, float bar_x, float t
 	{
 		self.close_volta(x);
 		self.volta_start = box;
+		out.tag(VOLTA, out.measures[box].measure);
 		out.bar(x + 0.2f, y, x + 0.2f, y + VOLTA_HOOK, REPEAT_ENDING_LINE_THICKNESS);
 		out.text(string::tformat("%s.", m.ending), x + 0.6f, y + 0.4f + TEXT_CAP_HEIGHT[TextStyle.ROMAN] * TEXT_SIZE, TEXT_SIZE, ROMAN);
 	}
+	if (self.volta_start >= 0) out.tag(VOLTA, out.measures[self.volta_start].measure);
 	if (self.volta_start >= 0 && m.ending.len)
 	{
 		out.bar(x, y, bar_x, y, REPEAT_ENDING_LINE_THICKNESS);

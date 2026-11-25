@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Teero888
 module mtrain::ui;
 import mtrain::gfx, glfw;
-import std::math;
+import std::math, std::collections::list;
 
 <* Fills the whole view with the theme's background gradient. *>
 fn void Ui.background(&self)
@@ -26,6 +26,46 @@ fn void Ui.label(&self, String text, Color c = {}, float size = 0)
 	if (size <= 0) size = self.theme.text_size;
 	gfx::Rect r = self.next_rect(self.font.measure(text, size), self.font.line_height(size));
 	self.r.text(self.font, text, r.x, r.y, size, c);
+}
+
+<*
+ Text wrapped at spaces to the layout's width (a word longer than a line stays whole), lines `line_gap` apart
+ (1 = the font's line height). Uses the regular font unless another is given.
+*>
+fn void Ui.paragraph(&self, String text, Color c = {}, float size = 0, Font* font = null, float line_gap = 1.1f)
+{
+	if (c.a == 0) c = self.theme.text;
+	if (size <= 0) size = self.theme.text_size;
+	if (!font) font = self.font;
+	Layout* l = self.layout();
+	float width = l.horizontal ? l.area.right() - l.x : l.area.w;
+	// Where each line starts and ends.
+	List{sz[2]} lines;
+	lines.init(tmem);
+	sz start = 0;
+	sz fit = 0; // end of the last word that fits on the current line
+	sz i = 0;
+	while (i <= text.len)
+	{
+		if (i < text.len && text[i] != ' ')
+		{
+			i++;
+			continue;
+		}
+		// A word ends at i.
+		if (fit > start && font.measure(text[start:i - start], size) > width)
+		{
+			lines.push({ start, fit });
+			start = fit;
+			while (start < text.len && text[start] == ' ') start++;
+		}
+		fit = i;
+		i++;
+	}
+	if (start < text.len) lines.push({ start, text.len });
+	float lh = font.line_height(size) * line_gap;
+	gfx::Rect r = self.next_rect(width, math::max((float)lines.len(), 1.0f) * lh);
+	foreach (k, ln : lines) self.r.text(font, text[ln[0]:ln[1] - ln[0]], r.x, r.y + (float)k * lh, size, c);
 }
 
 fn void Ui.heading(&self, String text, float size = 30)

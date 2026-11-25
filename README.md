@@ -5,7 +5,8 @@ A game-like (osu!-style) piano trainer: import MIDI or MusicXML pieces, practise
 controls. Written in [C3](https://c3-lang.org/), Linux first.
 
 Status: **milestone 2 (sheet music)** — main menu, song select, the engraved sheet music (MusicXML, and MIDI
-through mtrain's own converter) and a play screen with Wait and Listen modes per hand, loops and saved segments.
+through mtrain's own converter) and a play screen with Wait and Listen modes per hand, loops and saved segments; click any symbol in it to learn
+what it is and how to play it.
 No scoring yet. Design decisions live in [`planning/DECISIONS.md`](planning/DECISIONS.md).
 
 ## Requirements (Arch Linux)
@@ -35,6 +36,7 @@ Command-line options:
 |---|---|
 | `--selftest <screen>` | start on a screen: `menu songs hub renderer text ui midi audio settings bindings library sheet` (uses the silent audio device) |
 | `--play <file>` | open a piece on the play screen (a file inside the library keeps its setup and segments) |
+| `--play-info <kind>` | with `--play`: open the symbol info of the first symbol of a kind (`notehead`, `key_sig`, `slur`, ...) |
 | `--sheet <file>` | show a piece on the sheet-music test screen |
 | `--screenshot <file.png> --frames <n>` | render n frames, save the last one as PNG, exit |
 | `--size <w>x<h>` | window size |
@@ -47,7 +49,8 @@ Command-line options:
 Default keys: Esc back, F11 borderless fullscreen, F12 debug overlay; everything is rebindable on the
 Bindings screen. Playing: Space play/pause, R restart, ↑/↓ tempo, H hands, M metronome, L loop, [ / ] loop start /
 end at the playhead, S save the loop as a segment, 1–9 segments, ←/→ previous / next segment, Shift+←/→ bars;
-right-drag across bars on the sheet to mark a loop. The whole UI works without a mouse: arrows, h/j/k/l or Ctrl+B/N/P/F move between widgets,
+right-drag across bars on the sheet to mark a loop; click a symbol (without dragging) to see what it is and how to
+play it (Esc closes the panel). The whole UI works without a mouse: arrows, h/j/k/l or Ctrl+B/N/P/F move between widgets,
 Tab/Shift+Tab go in order, Enter/Space activate (Enter starts editing a text field), ←/→ change sliders,
 Ctrl+S/Ctrl+R search the screen's items. Hold Shift while dragging a slider or scrollbar to move 10× slower.
 Ctrl+Shift+F (or Settings → Show FPS) shows the FPS and a frame-time graph in the top-right corner. To import pieces, use **Import** in the main menu (the in-app file browser: type to

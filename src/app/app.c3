@@ -23,6 +23,7 @@ struct Options
 	String sheet;         // --sheet <file>: the sheet test screen shows this file
 	String play;          // --play <file>: open it on the play screen (a file in the library uses its piece.ini)
 	String play_start;    // --play-start wait|listen: start at once, both hands waiting or played (self-tests, development)
+	String play_info;     // --play-info <what>: open the symbol info of the first such symbol (D178; self-tests)
 	int sheet_measure;    // --sheet-measure N: start the sheet test screen at measure N
 }
 
@@ -50,6 +51,7 @@ fn Options parse_args(String[] args)
 			case "--sheet": if (has_next) o.sheet = args[++i];
 			case "--play": if (has_next) o.play = args[++i];
 			case "--play-start": if (has_next) o.play_start = args[++i];
+			case "--play-info": if (has_next) o.play_info = args[++i];
 			case "--sheet-measure": if (has_next) o.sheet_measure = args[++i].to_int() ?? 0;
 			case "--size":
 				if (has_next)
@@ -243,6 +245,7 @@ fn void? App.init(&self)
 			self.play_set_hand(LEFT, m);
 			self.play_toggle();
 		}
+		if (self.opt.play_info.len) self.info_open_first(self.opt.play_info);
 	}
 	if (self.opt.browse.len)
 	{

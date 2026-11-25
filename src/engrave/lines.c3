@@ -194,7 +194,7 @@ fn void Engraver.draw_slurs(&self)
 	if (s.slurs.len() == 0) return;
 	NotePos[] occ = self.occ.array_view();
 	sort::quicksort(occ, &compare_occ);
-	foreach (&sl : s.slurs)
+	foreach (si, &sl : s.slurs)
 	{
 		if (sl.from < 0 || sl.to < 0) continue;
 		// Every drawn occurrence of the first note pairs with the next occurrence of the last one after it.
@@ -210,6 +210,7 @@ fn void Engraver.draw_slurs(&self)
 					break;
 				}
 			}
+			self.out.tag(SLUR, (int)si);
 			self.draw_slur(a, b, sl.placement);
 		}
 	}
@@ -378,6 +379,7 @@ fn void Engraver.place_outer(&self, OuterMark* om)
 	float staff_top = self.staff_top(om.staff);
 	out.cur_staff = om.staff;
 	out.cur_voice = om.voice;
+	out.tag(om.what, om.ref);
 	float top;
 	float bottom;
 	if (om.above)
@@ -389,6 +391,7 @@ fn void Engraver.place_outer(&self, OuterMark* om)
 		float base = y + g.y0;   // its bottom on y
 		out.glyph(g, om.cx - w / 2 - g.x0, base, om.note);
 		top = base - g.y1 - ab_h;
+		out.tag(ORNAMENT_ACCIDENTAL, om.ref);
 		if (om.acc_below != NONE)
 		{
 			out.glyph(bl, om.cx - bl.width() * ORN_ACC_SCALE / 2 - bl.x0 * ORN_ACC_SCALE, bottom + bl.y0 * ORN_ACC_SCALE, om.note, ORN_ACC_SCALE);
@@ -408,6 +411,7 @@ fn void Engraver.place_outer(&self, OuterMark* om)
 		float base = y + g.y1;   // its top on y
 		out.glyph(g, om.cx - w / 2 - g.x0, base, om.note);
 		bottom = base - g.y0 + bl_h;
+		out.tag(ORNAMENT_ACCIDENTAL, om.ref);
 		if (om.acc_above != NONE)
 		{
 			out.glyph(ab, om.cx - ab.width() * ORN_ACC_SCALE / 2 - ab.x0 * ORN_ACC_SCALE, top + ab.y1 * ORN_ACC_SCALE, om.note, ORN_ACC_SCALE);
@@ -430,7 +434,7 @@ fn void Engraver.draw_trill_lines(&self)
 	foreach (&t : self.trills)
 	{
 		Note* n = &s.notes[t.note];
-		foreach (&sp : s.spans)
+		foreach (spi, &sp : s.spans)
 		{
 			if (sp.tick > n.tick) break;
 			if (sp.kind != TRILL_LINE || sp.tick != n.tick || sp.staff != n.staff) continue;
@@ -443,6 +447,7 @@ fn void Engraver.draw_trill_lines(&self)
 			float gy = t.y + (g.y0 + g.y1) / 2;
 			self.out.cur_staff = t.staff;
 			self.out.cur_voice = 0;
+			self.out.tag(TRILL_LINE, (int)spi);
 			for (float x = t.x + 0.2f; x + 0.88f <= xe; x += 0.88f) self.out.glyph(g, x - g.x0, gy);
 			self.sky_add(t.staff, t.x, xe, t.y - 0.6f, t.y + 0.6f);
 		}
@@ -453,7 +458,7 @@ fn void Engraver.draw_ottavas(&self)
 {
 	Score* s = self.s;
 	Engraving* out = self.out;
-	foreach (&sp : s.spans)
+	foreach (spi, &sp : s.spans)
 	{
 		if (sp.kind != OTTAVA) continue;
 		for (int b = 0; b < out.measures.len(); b++)
@@ -477,6 +482,7 @@ fn void Engraver.draw_ottavas(&self)
 			float h = g.y1 - g.y0;
 			out.cur_staff = sp.staff;
 			out.cur_voice = 0;
+			out.tag(OTTAVA, (int)spi);
 			float base;
 			if (above)
 			{
@@ -666,6 +672,7 @@ fn void Engraver.draw_dynamics(&self)
 		if (it.dir >= 0)
 		{
 			Direction* d = &s.directions[it.dir];
+			out.tag(DYNAMIC, it.dir);
 			float base = it.mid + DYN_MID;
 			self.draw_dynamic_text(d.text, it.x0, base);
 			self.sky_add(it.staff, it.x0, it.x1, it.mid - 1.2f, it.mid + 1.0f);
@@ -678,6 +685,7 @@ fn void Engraver.draw_dynamics(&self)
 		float xb = it.x1;
 		float closed = cresc ? xa : xb;
 		float open = cresc ? xb : xa;
+		out.tag(HAIRPIN, it.span);
 		out.bar(closed, it.mid, open, it.mid - h, HAIRPIN_THICKNESS);
 		out.bar(closed, it.mid, open, it.mid + h, HAIRPIN_THICKNESS);
 		self.sky_add(it.staff, xa, xb, it.mid - h, it.mid + h);
@@ -764,6 +772,7 @@ fn void Engraver.draw_words(&self)
 				TextStyle style;
 				float size;
 				float ew = word_width(e, &style, &size);
+				out.tag(e.kind == METRONOME ? What.METRONOME : What.WORDS, (int)j);
 				if (e.kind == METRONOME)
 				{
 					Sym g = met_sym(e.beat_unit);
@@ -798,6 +807,7 @@ fn String fmt_bpm(float v)
 
 struct PedalAtX
 {
+	int mark;  // index into Score.pedal_marks
 	float x;
 	PedalMarkKind kind;
 	bool line;
@@ -817,13 +827,13 @@ fn void Engraver.draw_pedals(&self)
 	for (int b = 0; b < out.measures.len(); b++)
 	{
 		Measure* m = &s.measures[out.measures[b].measure];
-		foreach (&pm : s.pedal_marks)
+		foreach (pi, &pm : s.pedal_marks)
 		{
 			// A mark written at the end of its measure (where the next one starts) stays in it.
 			bool at_end = pm.tick == m.tick + m.length && pm.measure == out.measures[b].measure;
 			bool inside = pm.tick >= m.tick && pm.tick < m.tick + m.length && !(pm.tick == m.tick && pm.measure != out.measures[b].measure && pm.measure >= 0 && pm.measure < out.measures[b].measure);
 			if (!inside && !at_end) continue;
-			ev.push({ self.x_in(b, pm.tick, at_end), pm.kind, pm.line, pm.sign, math::clamp(pm.staff, (char)1, (char)out.staves) });
+			ev.push({ (int)pi, self.x_in(b, pm.tick, at_end), pm.kind, pm.line, pm.sign, math::clamp(pm.staff, (char)1, (char)out.staves) });
 		}
 	}
 	// Runs from a start to its stop, drawn on one height.
@@ -849,15 +859,19 @@ fn void Engraver.draw_pedals(&self)
 		float ly = base;                // the line runs along the bottom of the text
 		out.cur_staff = st;
 		out.cur_voice = 0;
+		int run = ev[i].mark;
+		out.tag(PEDAL, run);
 		if (sign_only)
 		{
 			// Ped. at every press, ✱ at every release (a change: ✱ then Ped.).
 			out.glyph(ped, x0, base);
 			for (sz k = i + 1; k < j; k++)
 			{
+				out.tag(PEDAL_CHANGE, ev[k].mark);
 				out.glyph(PEDAL_UP, ev[k].x - Sym.PEDAL_UP.width() - 0.2f, base);
 				out.glyph(ped, ev[k].x, base);
 			}
+			out.tag(PEDAL_RELEASE, closed ? ev[j].mark : run);
 			if (closed) out.glyph(PEDAL_UP, x1 - 0.2f, base);
 		}
 		else
@@ -877,12 +891,16 @@ fn void Engraver.draw_pedals(&self)
 			for (sz k = i + 1; k < j; k++)
 			{
 				float cx = ev[k].x;
+				out.tag(PEDAL, run);
 				if (cx > lx + 0.4f) out.bar(lx, ly, cx - 0.4f, ly, PEDAL_LINE_THICKNESS);
+				out.tag(PEDAL_CHANGE, ev[k].mark);
 				out.bar(cx - 0.4f, ly, cx, ly - PEDAL_HOOK, PEDAL_LINE_THICKNESS);
 				out.bar(cx, ly - PEDAL_HOOK, cx + 0.4f, ly, PEDAL_LINE_THICKNESS);
 				lx = cx + 0.4f;
 			}
+			out.tag(PEDAL, run);
 			if (x1 > lx) out.bar(lx, ly, x1, ly, PEDAL_LINE_THICKNESS);
+			out.tag(PEDAL_RELEASE, closed ? ev[j].mark : run);
 			if (closed) out.bar(x1, ly, x1, ly - PEDAL_HOOK, PEDAL_LINE_THICKNESS);
 		}
 		self.sky_add(st, x0, x1, top, base + 0.2f);
