@@ -50,6 +50,7 @@ fn void unload()
 			free(v);
 		};
 		map.free();
+		*map = {}; // free() leaves the map marked initialised; load() initialises it again
 	}
 	loaded = false;
 }
