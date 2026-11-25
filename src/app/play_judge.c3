@@ -174,8 +174,17 @@ fn void App.play_bot_step(&self)
 {
 	PlayScreen* p = &self.play_screen;
 	Session* ses = &p.ses;
-	if (!ses.scored() || !ses.running() || ses.hits.len() != p.tl.targets.len()) return;
 	double now = self.play_now();
+	// Waiting: the chord to play, a moment after the playhead got there; now and then a wrong key first.
+	WaitChord* c = ses.current_chord();
+	if (c && ses.running() && !ses.in_tempo() && math::abs(ses.pos - c.sec) < 1e-3)
+	{
+		if (ses.chord % 4 == 2 && !ses.chord_slip) ses.key_down((char)(p.tl.keys[c.first].midi + 1), now);
+		for (int m = 0; m < 128; m++) if (ses.down[m]) ses.key_up((char)m, now);
+		for (int k = c.first; k < c.first + c.count; k++) ses.key_down(p.tl.keys[k].midi, now);
+		return;
+	}
+	if (!ses.scored() || !ses.running() || ses.hits.len() != p.tl.targets.len()) return;
 	for (sz i = ses.judge_from; i < p.tl.targets.len(); i++)
 	{
 		Target* t = &p.tl.targets[i];

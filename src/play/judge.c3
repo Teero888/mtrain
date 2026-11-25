@@ -225,6 +225,7 @@ fn void Session.judge_press(&self, char midi, double now)
 		if (song >= z.from - ZONE_SLACK * self.tempo && song <= z.to + ZONE_SLACK * self.tempo) return;
 	}
 	// D251: a wrong note: 0 %, the combo breaks, a red ghost on the sheet (D131).
+	self.wrongs.push({ self.tl.tick_at(math::max(song, 0.0)), midi, now });
 	self.tally.wrong++;
 	self.tally.add(0, false);
 	self.wrong_down[midi] = true;

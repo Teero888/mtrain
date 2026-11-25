@@ -45,14 +45,19 @@ fn void PlayScreen.practice_free(&self)
 	self.to_text.free();
 }
 
-<* "5–12": the bars' numbers as written (D39: a repeated bar keeps its number). *>
+<*
+ "bars 5-12": the bars' numbers as written (D39: a repeated bar keeps its number); when the first bar has been played
+ before (a repeat), which time it is: "bars 1-2, time 2".
+*>
 fn String App.bars_label(&self, int a, int b)
 {
 	PlayScreen* p = &self.play_screen;
 	String na = p.score.measures[p.tl.bars[a].measure].number;
 	String nb = p.score.measures[p.tl.bars[b].measure].number;
-	if (a == b) return string::tformat(i18n::tr("play.bar_one"), na);
-	return string::tformat(i18n::tr("play.bars"), na, nb);
+	String label = a == b ? string::tformat(i18n::tr("play.bar_one"), na) : string::tformat(i18n::tr("play.bars"), na, nb);
+	int times = 1;
+	for (int k = 0; k < a; k++) if (p.tl.bars[k].measure == p.tl.bars[a].measure) times++;
+	return times > 1 ? string::tformat(i18n::tr("play.time_n"), label, times) : label;
 }
 
 fn double App.bar_sec(&self, int b)

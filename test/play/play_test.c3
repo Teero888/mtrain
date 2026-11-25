@@ -961,3 +961,106 @@ fn void judging_range_and_segment() @test
 	w.key_down(70, 0.1);
 	assert(!w.scored() && w.tally.wrong == 0);
 }
+
+// ---------------------------------------------------------------------------------------------
+// Results (milestone 3 step 2)
+
+fn void grades() @test
+{
+	assert(play::grade_of(1) == SS && play::grade_of(0.999) == S && play::grade_of(0.95) == S);
+	assert(play::grade_of(0.9) == A && play::grade_of(0.85) == B && play::grade_of(0.7) == C && play::grade_of(0.69) == D);
+}
+
+<* D79, D254, D256: a timed run's grade, histogram, average error, accuracy per bar and weak spots. *>
+fn void timed_run_result() @test
+{
+	Score s = judged_piece();
+	defer s.free();
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	Session ses;
+	ses.init(&t, PLAY, LISTEN, 1, false);
+	defer ses.free();
+	ses.start(0, 0);
+	ses.key_down(60, 0.010);
+	ses.key_down(61, 0.560);
+	ses.key_down(62, 1.150);
+	ses.key_down(70, 1.2);
+	for (double now = 0; now < 5; now += 0.01) ses.update(now);
+	assert(ses.state == FINISHED);
+	RunResult r;
+	defer r.free();
+	r.from_session(&ses);
+	assert(r.timed && r.wrong == 1 && r.timed_hits == 3);
+	assert(math::abs(r.accuracy - ses.tally.accuracy()) < 1e-12 && r.grade == D);
+	assert(r.hist[19] == 1 && r.hist[24] == 1 && r.hist[33] == 1, "10, 60 and 150 ms late");
+	assert(math::abs(r.mean_err - (0.01 + 0.06 + 0.15) / 3) < 1e-9);
+	assert(r.bars.len() == 2 && r.bars[0].n == 5 && r.bars[0].misses == 1 && r.bars[0].wrong == 1, "all in bar 1");
+	assert(r.bars[1].n == 0 && r.bars[1].accuracy() == 1, "bar 2 has nothing to play");
+	assert(r.weak_n == 1 && r.weak[0].from == 0 && r.weak[0].to == 0 && r.weak[0].misses == 1);
+	assert(r.seconds > 4 && r.seconds < 5, "time taken %f", r.seconds);
+}
+
+<* D257: a Wait run is graded by the chords right on the first try. *>
+fn void wait_run_result() @test
+{
+	Score s = bars(2);
+	defer s.free();
+	for (int i = 0; i < 8; i++) note(&s, i, 1, 60 + i);
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	Session ses;
+	ses.init(&t, WAIT, WAIT, 1, false);
+	defer ses.free();
+	ses.start(0, 0);
+	double now = 0.1;
+	for (int i = 0; i < 8; i++)
+	{
+		if (i == 1 || i == 5)
+		{
+			ses.key_down((char)(80 + i), now); // a wrong key first
+			ses.key_up((char)(80 + i), now + 0.05);
+			now += 0.1;
+		}
+		ses.key_down((char)(60 + i), now);
+		ses.key_up((char)(60 + i), now + 0.05);
+		now += 0.2;
+		ses.update(now);
+	}
+	for (int k = 0; k < 300 && ses.state != FINISHED; k++) ses.update(now += 0.01);
+	assert(ses.state == FINISHED);
+	RunResult r;
+	defer r.free();
+	r.from_session(&ses);
+	assert(!r.timed && r.chords == 8 && r.first_try == 6 && r.wrong == 2);
+	assert(math::abs(r.accuracy - 0.75) < 1e-12 && r.grade == C);
+	assert(r.bars[0].misses == 1 && r.bars[1].misses == 1 && r.bars[0].n == 4, "one slip in each bar");
+	assert(r.weak_n == 1 && r.weak[0].from == 0 && r.weak[0].to == 1, "both bars at 75 %: one stretch");
+}
+
+<* The results cover exactly the run's bars (a run's end is the next bar's start). *>
+fn void result_bars_of_a_segment() @test
+{
+	Score s = bars(3);
+	defer s.free();
+	for (int i = 0; i < 12; i++) note(&s, i, 1, 60 + i);
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	Session ses;
+	ses.init(&t, PLAY, MUTED, 1, false);
+	defer ses.free();
+	ses.set_end(t.bars[2].sec); // bars 1-2
+	ses.start(0, t.bars[0].sec);
+	for (double now = 0; now < 6 && ses.state != FINISHED; now += 0.01) ses.update(now);
+	RunResult r;
+	defer r.free();
+	r.from_session(&ses);
+	assert(r.first_bar == 0 && r.bars.len() == 2, "bars %d", r.bars.len());
+	assert(r.bars[0].misses == 4 && r.bars[1].misses == 4 && r.counts[Judgement.MISS.ordinal] == 8);
+}
+

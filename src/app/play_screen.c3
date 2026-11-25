@@ -22,7 +22,8 @@ enum PlayPanel : char
 {
 	NONE,
 	PAUSE,    // D139, D227
-	FINISHED,
+	FINISHED, // the end of a run that isn't rated (only Listen / Muted hands)
+	RESULTS,  // D79: the results screen (play_results.c3)
 }
 
 const float BAR_TRIGGER = 48;  // D229: the run's bar opens when the mouse is this close to the top
@@ -48,6 +49,7 @@ struct PlayScreen
 	Engraving head;  // D246: the line start in front of a segment's first bar
 	bool has_head;
 	int[] target_head; // D219: each judged note's notehead in eng.heads (-1 none), owned (play_judge.c3)
+	RunResult result;  // D79: the last rated run, summed up (play_results.c3)
 	// Setup, remembered per piece (D137/D158)
 	HandMode[2] hands;
 	float tempo_pct;
@@ -106,6 +108,7 @@ fn void PlayScreen.free(&self)
 	if (self.has_session) self.ses.free();
 	if (self.has_head) self.head.free();
 	if (self.target_head.ptr) free(self.target_head);
+	self.result.free();
 	if (self.loaded)
 	{
 		self.tl.free();
@@ -445,7 +448,8 @@ fn void App.play_back(&self)
 	switch (p.panel)
 	{
 		case PAUSE: self.play_continue();
-		case FINISHED: self.play_leave();
+		case FINISHED:
+		case RESULTS: self.play_leave();
 		case NONE:
 			if (p.bar_keys)
 			{
@@ -582,10 +586,22 @@ fn void App.draw_play(&self)
 	self.play_flush();
 	if (p.ses.state == FINISHED && before != FINISHED)
 	{
-		p.panel = FINISHED;
 		p.bar_keys = false;
 		p.retry_held = false;
-		self.ui.nav_focus = self.ui.id(i18n::tr("play.retry"));
+		if (p.ses.scored() || p.ses.waiting())
+		{
+			self.play_show_results(); // D79, D232
+		}
+		else
+		{
+			p.panel = FINISHED;
+			self.ui.nav_focus = self.ui.id(i18n::tr("play.retry"));
+		}
+	}
+	if (p.panel == RESULTS)
+	{
+		self.draw_results(w, h);
+		return;
 	}
 	self.play_retry_hold();
 
@@ -605,6 +621,7 @@ fn void App.draw_play(&self)
 		case NONE: self.draw_run_bar(w);
 		case PAUSE: self.draw_play_pause(w, h);
 		case FINISHED: self.draw_play_finished(w, h);
+		case RESULTS: break; // drawn instead of all this
 	}
 	self.draw_info_panel(area); // D243: over the pause menu
 	self.draw_retry_fade(w, h);
@@ -815,6 +832,7 @@ fn gfx::Rect App.play_panel_rect(&self)
 	{
 		case PAUSE: return centred(w, h, 360, 232);
 		case FINISHED: return centred(w, h, 360, self.play_finished_h());
+		case RESULTS: return { 0, 0, w, h };
 		default: return {};
 	}
 }

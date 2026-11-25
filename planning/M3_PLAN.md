@@ -69,4 +69,7 @@ Each step ends usable and tested (unit tests, self-test screenshots).
   positions with the D211/D250 windows, wrong notes, ornaments leniently, the live view (tinted notes, labels,
   hit-error bar, combo, accuracy). PV191–PV198. Left from step 1: pedal judging (D54), and for ornaments (D71)
   checking that a trill keeps alternating and an arpeggio's order.
-- **Next:** step 2, the results screen.
+- **Step 2 built (2026-11-26, D254–D257):** the results screen for timed and Wait runs: grade, accuracy, counts,
+  timing histogram, accuracy per bar, weak spots with Practise; judgement colours re-picked for colour-blind
+  players. PV199–PV206. The ± against the personal best comes with step 3.
+- **Next:** step 3, the run history.

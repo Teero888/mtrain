@@ -16,6 +16,11 @@ cp test/data/engrave/notation.musicxml "$xdg/data/mtrain/songs/selftest/"
 # Bars 2-3 marked and saved as a segment (D241, D171), so song select shows its setup with them.
 printf '[piece]\ntitle = Notation Test\nformat = musicxml\noriginal_name = notation.musicxml\nmeasures = 4\nduration_s = 8\n[play]\nfrom = 1\nto = 2\n[segment.1]\nname = Middle\nfrom = 1\nto = 2\n' \
 	> "$xdg/data/mtrain/songs/selftest/piece.ini"
+# A second piece: two bars at 200 %, for a short scored run to the results screen.
+mkdir -p "$xdg/data/mtrain/songs/selftest2"
+cp test/data/features.musicxml "$xdg/data/mtrain/songs/selftest2/"
+printf '[piece]\ntitle = Features\nformat = musicxml\noriginal_name = features.musicxml\n[play]\ntempo = 200\nfrom = 0\nto = 1\n' \
+	> "$xdg/data/mtrain/songs/selftest2/piece.ini"
 fail=0
 for screen in menu songs hub renderer text ui midi audio settings bindings library; do
 	log="build/shots/$screen.log"
@@ -102,6 +107,16 @@ if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_H
 	echo "ok    play-judged"
 else
 	echo "FAIL  play-judged (see $log)"
+	fail=1
+fi
+# The results screen (D79, M3 step 2) after that short run, pressed by --play-bot.
+log=build/shots/play-results.log
+if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \
+   xvfb-run -a -s "-screen 0 1280x720x24" "$bin" --selftest play --play "$xdg/data/mtrain/songs/selftest2/features.musicxml" \
+   --play-start play --play-bot --frames 1400 --screenshot build/shots/play-results.png >"$log" 2>&1 && ! grep -q '^layout:' "$log"; then
+	echo "ok    play-results"
+else
+	echo "FAIL  play-results (see $log)"
 	fail=1
 fi
 # The run's bar opened with Enter (D212, D229): it stays open with the keyboard focus on its first control.

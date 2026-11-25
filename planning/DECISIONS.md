@@ -33,7 +33,7 @@ It was written for future AI agents (and humans) starting without any chat histo
    judging, results screen and run history (D205), after removing the count-in (D204): D208–D211 and D216–D223,
    plan in `planning/M3_PLAN.md`; the keyboard control bar is D212–D215; the play screen's redesign into set up, then
    play it through is D224–D239, with the setup in song select D240–D249 (built); judging rules D250–D253
-   (step 1 built).
+   (step 1 built), the results screen D254–D257 (step 2 built).
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -312,6 +312,10 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D251 | Wrong notes (D27) | **Every unmatched press:** any press that doesn't hit a not-yet-played note of a Play hand within ±180 ms — a wrong pitch, a key struck twice, a note of a hand you aren't playing |
 | D252 | Play and Wait together (D208) | **Not together:** choosing Play for a hand turns a waiting other hand to Listen, choosing Wait turns a Play hand to Listen; every run with a Play hand is scored |
 | D253 | When notes are judged | **Where they are written:** at the note's position on the sheet, where the playhead reaches it (steady tempo, or the tempo map with rubato), also for MIDI recordings that keep their played timing |
+| D254 | Weak spots of a run (D79) | **The worst stretches:** bars below 90 % accuracy, neighbours merged into stretches (e.g. bars 12–14); the three worst, each with its accuracy and misses |
+| D255 | "Practise" on a weak spot | **Marks it in the setup:** back to song select with those bars marked (hands and tempo as in the run) |
+| D256 | The results screen's graph (D79 timeline graph) | **Accuracy per bar:** a column per bar of the run, its height the bar's accuracy, coloured by its grade; misses and wrong notes marked below |
+| D257 | Rating a Wait run (D232) | **A grade from first tries:** the share of chords played right on the first try (no wrong key before completing it) gives the grade with the D51 thresholds; wrong notes and time taken shown with it |
 
 ---
 
@@ -855,6 +859,12 @@ longer specific segments before starting. also the top minimap is unnesessary no
 - **D251 Wrong notes:** **Every unmatched press (rec)** · Ignore the other hands.
 - **D252 Play + Wait:** **Not together (rec)** · Allowed, not scored.
 - **D253 Note times:** **Where they're written (rec)** · As recorded.
+
+### Round 58 (2026-11-26): the results screen (M3 step 2)
+- **D254 Weak spots:** **Worst stretches (rec)** · Three worst bars · Every weak bar.
+- **D255 Practise:** **Mark it in the setup (rec)** · Run it at once.
+- **D256 Graph:** **Accuracy per bar (rec)** · Each note's timing · Both.
+- **D257 Wait rating:** **Grade from first tries (rec)** · Numbers only.
 
 ---
 

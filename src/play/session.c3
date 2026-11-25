@@ -117,6 +117,11 @@ struct Session
 	List{ErrMark} errs;    // recent timing errors (the hit-error bar)
 	double offset;         // D19: seconds the player's presses come late by (subtracted before judging)
 	bool[128] wrong_down;  // keys held down that were wrong notes (D251)
+	// For the results (result.c3)
+	List{WrongAt} wrongs;  // every wrong press of the run (D251; Wait: a key not in the chord)
+	List{ChordTry} tries;  // Wait (D257): each completed chord, right on the first try or not
+	bool chord_slip;       // a wrong key was pressed while the current chord was the one to play
+	double run_seconds;    // time spent running (not paused)
 	List{Out} out;
 }
 
@@ -129,6 +134,8 @@ fn void Session.init(&self, Timeline* tl, HandMode right, HandMode left, double 
 	self.out.init(mem);
 	self.hits.init(mem);
 	self.errs.init(mem);
+	self.wrongs.init(mem);
+	self.tries.init(mem);
 }
 
 fn void Session.free(&self)
@@ -137,6 +144,8 @@ fn void Session.free(&self)
 	self.out.free();
 	self.hits.free();
 	self.errs.free();
+	self.wrongs.free();
+	self.tries.free();
 }
 
 fn HandMode Session.hand(&self, Hand h) => self.hands[h.ordinal];
@@ -230,6 +239,10 @@ fn void Session.ready(&self, double now, double at = 0)
 	self.fresh[..] = false;
 	self.ghosts.clear();
 	self.judge_reset();
+	self.wrongs.clear();
+	self.tries.clear();
+	self.chord_slip = false;
+	self.run_seconds = 0;
 }
 
 <* Starts (or restarts) at song position `at`, at once (no count-in, D204). *>
@@ -374,6 +387,7 @@ fn void Session.update(&self, double now)
 		case FINISHED:
 			return;
 		case RUNNING:
+			self.run_seconds += dt;
 			if (!self.in_tempo())
 			{
 				// Pure waiting: glide to the next chord (D129).
@@ -555,7 +569,12 @@ fn void Session.key_down(&self, char midi, double now)
 	if (!self.waiting() || !self.running()) return;
 	if (!self.in_chord(midi))
 	{
-		if (!self.held_by_score(midi)) self.add_ghost(midi, now);
+		if (self.held_by_score(midi)) return;
+		self.add_ghost(midi, now);
+		// D257: the chord isn't right on the first try any more.
+		WaitChord* c = self.current_chord();
+		self.wrongs.push({ c ? c.tick : self.tl.tick_at(math::max(self.pos, 0.0)), midi, now });
+		self.chord_slip = true;
 		return;
 	}
 	self.fresh[midi] = true;
@@ -605,6 +624,8 @@ fn void Session.try_complete(&self, double now)
 		if (self.down[m] && !self.in_chord((char)m) && !self.held_by_score((char)m)) return;
 	}
 	// Complete. Glide on (D129), or run on in tempo from the chord (D140).
+	self.tries.push({ c.tick, !self.chord_slip });
+	self.chord_slip = false;
 	double at = c.sec;
 	self.chord = self.next_wait_chord(self.chord);
 	self.fresh[..] = false;

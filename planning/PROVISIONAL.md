@@ -920,4 +920,34 @@ parts of PV177-PV179 no longer apply.)
   step 2).
 - `--play-start play` (right hand Play, left Listen) and `--play-bot` (presses the notes with made-up errors) for the
   self-test shot `play-judged`.
+- **PV199 Judgement colours** (replacing PV195's first ones): Perfect blue `#338ced`, Great aqua `#00a888`, Good amber
+  `#d28e05`, Meh violet `#9887ef`, Miss the theme's red; picked so that neighbouring judgements stay apart for
+  colour-blind players too (checked with a palette validator against the dark background; the labels carry the
+  rest). Still editable in Settings.
+
+## Milestone 3 step 2: the results screen (D79, D232, D254-D257; 2026-11-26)
+
+`src/play/result.c3` (RunResult), `src/app/play_results.c3` (the screen).
+- **PV200 Which runs get results:** any run with a hand on Play (timed) or waiting (D232); a run with only Listen and
+  Muted hands ends with the small end panel as before.
+- **PV201 Layout:** the title and what was played (bars, hands, tempo) at the top; on the left the grade letter
+  (112 px, in its colour), the accuracy, then Perfect / Great / Good / Meh / Miss / wrong notes with colour chips,
+  ornaments hit (when there were any), max combo, time taken; on the right Timing (a 10 ms histogram over ±180 ms,
+  early left, late right, each column in its window's colour, an arrow at the average and "on average 12 ms late"),
+  Accuracy per bar, Weak spots; Retry (focused) and Back at the bottom left. Hovering a column shows its numbers.
+  Not yet: ± against the personal best (step 3 brings the history).
+- **PV202 Grade colours:** SS and S like Perfect, A Great, B Good, C Meh, D Miss (the same validated set).
+- **PV203 Accuracy per bar (D256):** bars with nothing to play have no column; a red mark under bars with misses or
+  wrong notes; a dashed line at 90 % (weak below it); the written bar numbers under the columns, spaced so they don't
+  collide. A Wait run's columns are its chords right first time.
+- **PV204 Weak spots (D254):** a bar is weak below 90 % (a Wait run: chords right first time); weak neighbours are
+  merged (an empty bar between them ends a stretch); the three lowest, worst first. Practise (D255) marks the stretch
+  in the setup and goes back to song select, its preview at the stretch.
+- **PV205 Counting:** a timed run's bar accuracy counts its judged notes, ornament notes and wrong presses alike (as
+  the whole run's accuracy does); the time taken leaves out pauses and the lead-in. A Wait run's wrong keys spoil the
+  chord being played ("right first time" counts chords, and the steps of grace notes and turns are chords too).
+- **PV206 Repeats in bar names:** a stretch, segment or "to play" whose first bar was played before in the run reads
+  "bars 1-2, time 2" (D39 keeps the written numbers).
+- `--play-bot` now plays Wait runs too (the chord when the playhead reaches it, now and then a wrong key first);
+  self-test shot `play-results`.
 
