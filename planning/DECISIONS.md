@@ -28,7 +28,7 @@ It was written for future AI agents (and humans) starting without any chat histo
    like `--include='*.rs'`).
 6. Pending items in section 4 are **not decided**. Ask before relying on them.
 7. **Current state:** milestone 1 is implemented, plus the follow-ups D87–D120 — see `planning/M1_STATUS.md`.
-   Milestone 2 (D121–D142, D143–D177) is built; symbol info is D178–D186, colours and folders D187–D190, playback D191–D192, play screen D193 — see `planning/M2_PLAN.md`.
+   Milestone 2 (D121–D142, D143–D177) is built; symbol info is D178–D186, colours and folders D187–D190, playback D191–D192, play screen D193–D194 — see `planning/M2_PLAN.md`.
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -245,6 +245,7 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D191 | Tempo default for recordings (D156) | **Steady stays the default**, also for MIDI recordings that keep their rubato in the tempo map; the Rubato switch (remembered per piece) follows it |
 | D192 | The file's own controllers | **Follow the file:** a MIDI file's reverb (CC91), volume (CC7, CC11) and pan (CC10) apply when it is played; pieces without them get FluidSynth's defaults (no reverb, volume 100, centre) |
 | D193 | Right click on the sheet (D170) | **Clears the loop and the segment:** a right click without dragging removes the marked bars, turns the loop off and leaves no segment selected (saved segments stay saved); a right-drag still marks bars |
+| D194 | Keyboard strip switch (D130) | **In the control bar** too: a "Keyboard" switch there changes the same setting as Settings → "Keyboard under the sheet while playing" |
 
 ---
 
@@ -692,8 +693,9 @@ Owner: "finish number 3 first, then 5 and 6".
 - **D191 Rubato default:** **Keep steady (rec)** · Rubato for recordings · Rubato always.
 - **D192 Reverb and volume from the file:** Reverb setting (rec) · **Follow the file** · Leave as is.
 
-### Round 43 (2026-11-25): play screen (owner: "a simple right click should clear the segment selection")
+### Round 43 (2026-11-25): play screen (owner: "a simple right click should clear the segment selection", "we need a toggle to toggle off the keyboard visual at the bottom")
 - **D193 Right click:** **Loop and segment (rec)** · Only the loop.
+- **D194 Keyboard switch:** Control bar + key (rec) · **Control bar only** · Key only.
 
 ---
 

@@ -892,7 +892,7 @@ fn void App.play_sounding(&self, Color[128]* fill, bool[128]* has)
 	}
 }
 
-fn bool App.play_bar_one_row(&self) => self.r.view_w >= 1600;
+fn bool App.play_bar_one_row(&self) => self.r.view_w >= 1760; // one row only where the tempo slider and all switches fit
 
 <* Height of the control bar's controls (it hangs below the minimap): the controls, then loop and segments (D171). *>
 fn float App.play_bar_height(&self)
@@ -974,7 +974,7 @@ fn void App.draw_play_bar(&self, float w)
 		u.begin_row(row);
 	}
 	Layout* l = u.layout();
-	float tempo_w = math::clamp(l.area.right() - l.x - 330, 240.0f, 340.0f);
+	float tempo_w = math::clamp(l.area.right() - l.x - 490, 220.0f, 340.0f);
 	u.push_layout({ l.x, l.y, tempo_w, row });
 	float tempo = p.tempo_pct;
 	if (u.slider(i18n::tr("play.tempo"), &tempo, 20, 200, "%.0f %%", 5)) self.play_set_tempo(tempo);
@@ -988,6 +988,8 @@ fn void App.draw_play_bar(&self, float w)
 	}
 	bool rubato = p.rubato;
 	if (u.toggle(i18n::tr("play.rubato"), &rubato, 140)) self.play_set_rubato(rubato);
+	// D194: the keyboard strip, the same setting as in Settings.
+	u.toggle(i18n::tr("play.keyboard"), &self.settings.play_keyboard, 150);
 	u.end_row();
 	self.draw_practice_row(row);
 	u.pop_layout();
