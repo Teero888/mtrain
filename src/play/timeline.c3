@@ -395,6 +395,7 @@ fn void Timeline.build(&self, Score* s, bool rubato)
 		self.realize_bar(s, bar, sounding.array_view(), idx[first[bar.measure]:first[bar.measure + 1] - first[bar.measure]]);
 	}
 	sort::quicksort(self.notes.array_view(), fn int(PlayNote* a, PlayNote* b) => a.on < b.on ? -1 : (a.on > b.on ? 1 : 0));
+	self.one_voice_per_key();
 	for (int i = 0; i < (int)self.notes.len(); i++) self.by_off.push(i);
 	PlayNote* pn = self.notes.array_view().ptr;
 	// Insertion sort: offs are nearly in order already.
@@ -411,13 +412,15 @@ fn void Timeline.build(&self, Score* s, bool rubato)
 		bo[b] = v;
 	}
 
-	// Pedal.
-	foreach (&bar : self.bars)
+	// Pedal. What comes after the last bar (a recording lets the pedal up after its final chord) stays, at the
+	// last bar's tempo.
+	foreach (i, &bar : self.bars)
 	{
 		Measure* m = &s.measures[bar.measure];
+		bool last = i + 1 == self.bars.len();
 		foreach (&p : s.pedals)
 		{
-			if (p.tick < m.tick || p.tick >= m.tick + m.length) continue;
+			if (p.tick < m.tick || (p.tick >= m.tick + m.length && !last)) continue;
 			self.pedals.push({ self.sec_at(bar.tick + (p.tick - m.tick)), p.down });
 		}
 	}
@@ -479,6 +482,38 @@ fn void Timeline.build(&self, Score* s, bool rubato)
 		}
 		c.held_count = (int)self.held.len() - c.held_first;
 	}
+}
+
+<*
+ One sounding note per key and hand, as on a real piano: a key struck again while it still sounds ends the earlier
+ note there (else the earlier note's release would silence the new one), and the same key struck twice at once
+ (unisons between voices) sounds once, loud and long as the louder and longer of the two. notes: sorted by on.
+*>
+fn void Timeline.one_voice_per_key(&self)
+{
+	int[128][2] last; // [hand][key]: the latest note, -1 none
+	foreach (&h : last) (*h)[..] = -1;
+	sz w = 0;
+	for (sz i = 0; i < self.notes.len(); i++)
+	{
+		PlayNote n = self.notes[i];
+		int* prev = &last[n.hand.ordinal][n.midi];
+		if (*prev >= 0)
+		{
+			PlayNote* p = &self.notes[*prev];
+			if (n.on - p.on < 1e-6)
+			{
+				p.off = math::max(p.off, n.off);
+				p.velocity = math::max(p.velocity, n.velocity);
+				continue;
+			}
+			if (n.on < p.off) p.off = n.on;
+		}
+		self.notes[w] = n;
+		*prev = (int)w;
+		w++;
+	}
+	while (self.notes.len() > w) (void)self.notes.pop();
 }
 
 struct Held

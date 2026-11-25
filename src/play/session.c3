@@ -207,7 +207,7 @@ fn void Session.ready(&self, double now, double at = 0)
 fn void Session.start(&self, double now, double at = 0, bool count_in = true)
 {
 	self.ready(now, at);
-	self.seek_schedule(self.start_pos);
+	self.seek_schedule(self.start_pos, now);
 	if (!self.in_tempo() || !count_in)
 	{
 		self.state = RUNNING;
@@ -237,7 +237,7 @@ fn void Session.anchor(&self, double now)
 fn double Session.when(&self, double sec) => self.anchor_now + (sec - self.anchor_pos) / self.tempo;
 
 <* Restarts the schedule from song position sec. *>
-fn void Session.seek_schedule(&self, double sec)
+fn void Session.seek_schedule(&self, double sec, double now)
 {
 	Timeline* tl = self.tl;
 	self.next_on = 0;
@@ -246,6 +246,8 @@ fn void Session.seek_schedule(&self, double sec)
 	while (self.next_off < tl.by_off.len() && tl.notes[tl.by_off[self.next_off]].off < sec) self.next_off++;
 	self.next_pedal = 0;
 	while (self.next_pedal < tl.pedals.len() && tl.pedals[self.next_pedal].sec < sec) self.next_pedal++;
+	// Starting inside a pedalled passage: the pedal goes down again (a pause or a jump let it up).
+	if (self.next_pedal > 0 && tl.pedals[self.next_pedal - 1].down) self.push_pedal(now, true);
 	self.next_beat = 0;
 	while (self.next_beat < tl.beats.len() && tl.beats[self.next_beat].sec < sec - 1e-6) self.next_beat++;
 	self.scheduled_to = sec;
@@ -270,7 +272,7 @@ fn void Session.resume(&self, double now)
 		return;
 	}
 	self.anchor(now);
-	self.seek_schedule(math::max(self.pos, self.start_pos));
+	self.seek_schedule(math::max(self.pos, self.start_pos), now);
 }
 
 <*
@@ -288,7 +290,7 @@ fn void Session.reschedule(&self, double now)
 	}
 	self.anchor(now);
 	if (self.state != RUNNING) return;
-	self.seek_schedule(math::max(self.pos, self.start_pos));
+	self.seek_schedule(math::max(self.pos, self.start_pos), now);
 }
 
 <* Tempo change (D58 ↑/↓, the control bar): continues from the current position. *>
@@ -345,7 +347,7 @@ fn void Session.seek(&self, double sec, double now)
 	if (self.state == FINISHED) self.state = PAUSED;
 	if (self.state == COUNT_IN) self.state = RUNNING;
 	self.anchor(now);
-	self.seek_schedule(sec);
+	self.seek_schedule(sec, now);
 }
 
 <* Advances to audio-clock time now. *>
@@ -397,24 +399,30 @@ fn void Session.update(&self, double now)
 				return;
 			}
 			self.schedule(now);
-			if (self.pos >= self.tl.length + 0.3) self.state = FINISHED;
+			if (self.pos >= self.tl.length + 0.3)
+			{
+				// What still sounds lets go when the recording says (releases and the pedal after the last bar).
+				self.schedule(now, 1e30);
+				self.state = FINISHED;
+			}
 	}
 }
 
-<* Queues notes of listening hands, pedal and clicks due before now + LOOKAHEAD (never past the player's next chord). *>
-fn void Session.schedule(&self, double now)
+<*
+ Queues notes of listening hands, pedal and clicks due before now + LOOKAHEAD (never past the player's next chord),
+ or before `until` when given. Releases go first, then the pedal, then new notes: the audio thread applies what is
+ due at the same frame in this order, so a key released and struck again at once sounds again.
+*>
+fn void Session.schedule(&self, double now, double until = -1)
 {
 	Timeline* tl = self.tl;
-	double until = self.anchor_pos + (now + LOOKAHEAD - self.anchor_now) * self.tempo;
-	if (self.waiting() && self.chord < (int)tl.chords.len()) until = math::min(until, self.stop_sec());
-	if (self.loop && self.state == RUNNING) until = math::min(until, self.loop_end);
-	if (until <= self.scheduled_to) return;
-	while (self.next_on < tl.notes.len() && tl.notes[self.next_on].on < until)
+	if (until < 0)
 	{
-		PlayNote* n = &tl.notes[self.next_on++];
-		if (self.hand(n.hand) != LISTEN) continue;
-		self.out.push({ self.when(n.on), NOTE_ON, channel_of(n.hand), n.midi, n.velocity });
+		until = self.anchor_pos + (now + LOOKAHEAD - self.anchor_now) * self.tempo;
+		if (self.waiting() && self.chord < (int)tl.chords.len()) until = math::min(until, self.stop_sec());
+		if (self.loop && self.state == RUNNING) until = math::min(until, self.loop_end);
 	}
+	if (until <= self.scheduled_to) return;
 	while (self.next_off < tl.by_off.len() && tl.notes[tl.by_off[self.next_off]].off < until)
 	{
 		PlayNote* n = &tl.notes[tl.by_off[self.next_off++]];
@@ -424,10 +432,13 @@ fn void Session.schedule(&self, double now)
 	while (self.next_pedal < tl.pedals.len() && tl.pedals[self.next_pedal].sec < until)
 	{
 		PedalAt* p = &tl.pedals[self.next_pedal++];
-		foreach (h : (Hand[2]){ RIGHT, LEFT })
-		{
-			if (self.hand(h) == LISTEN) self.out.push({ self.when(p.sec), PEDAL, channel_of(h), p.down ? (char)1 : (char)0, 0 });
-		}
+		self.push_pedal(self.when(p.sec), p.down);
+	}
+	while (self.next_on < tl.notes.len() && tl.notes[self.next_on].on < until)
+	{
+		PlayNote* n = &tl.notes[self.next_on++];
+		if (self.hand(n.hand) != LISTEN) continue;
+		self.out.push({ self.when(n.on), NOTE_ON, channel_of(n.hand), n.midi, n.velocity });
 	}
 	if (self.metronome)
 	{
@@ -438,6 +449,15 @@ fn void Session.schedule(&self, double now)
 		}
 	}
 	self.scheduled_to = until;
+}
+
+<* The sustain pedal on the channels of the listening hands. *>
+fn void Session.push_pedal(&self, double at, bool down)
+{
+	foreach (h : (Hand[2]){ RIGHT, LEFT })
+	{
+		if (self.hand(h) == LISTEN) self.out.push({ at, PEDAL, channel_of(h), down ? (char)1 : (char)0, 0 });
+	}
 }
 
 <* A key of the current chord that the player has to press. *>

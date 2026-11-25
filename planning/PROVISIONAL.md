@@ -718,3 +718,23 @@ six CC0 OpenScore Lieder piano parts (D169; kept outside the repo).
   with an error, "Opening ... failed (exit code N)". Finished openers are collected every frame.
 - `--pick-color <key>` opens the picker on a theme colour (screenshots; self-test `picker`).
 
+
+## Playback fixes (2026-11-25, owner: "keys seem to get stuck and the piano sounds very out of tune")
+
+Checked on piano-midi.de's `bk_xmas2.mid` against FluidSynth rendering the raw file with the same SoundFont: the
+notes, pitches and timing already matched (tuning identical, -4 cents from equal temperament in both); the sound
+did not, for these reasons, now fixed in `src/play/timeline.c3` and `src/play/session.c3`:
+- **Repeated notes were silenced:** a key released and struck again at the same moment (266 times in that piece)
+  had its new note-on queued before the old note-off, so the release cut the new note. Releases are now queued
+  first, then the pedal, then new notes.
+- **PV151 One sound per key and hand:** a key struck again while it still sounds ends the earlier note there (as
+  on a piano; otherwise the earlier release silences the new note); the same key twice at once (unisons between
+  voices) sounds once, as loud and long as the louder and longer.
+- **The end never let go:** the pedal release after the last barline was dropped and nothing was sent once the
+  piece finished, so the last chords rang on under a held pedal. Pedal events after the last bar now stay (at the
+  last bar's tempo), and when the piece finishes all outstanding releases and pedal changes are still sent.
+- **PV152 Pedal on resume:** going on (resume, a jump, a restart) inside a pedalled passage presses the pedal again
+  at once (pausing lets it up).
+Still different from the provider's mp3 by design or for now: the steady tempo (D156; the Rubato switch follows the
+file's tempo map), the file's reverb and volume controllers (CC91, CC7) are not applied, and the mp3 is a
+different piano sound.

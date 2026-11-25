@@ -567,3 +567,122 @@ fn void loop_while_waiting() @test
 	ses.key_down(60, 0.5);
 	assert(ses.chord == 1, "and on again");
 }
+
+<* Listen session output from start to finish at 100 Hz (no count-in). *>
+fn void run_listen(Session* ses, Timeline* t, double until = 1e9)
+{
+	ses.init(t, LISTEN, LISTEN, 1, false);
+	ses.start(0, 0, false);
+	for (double now = 0; now < until && ses.state != FINISHED; now += 0.01) ses.update(now);
+}
+
+fn void repeated_notes_sound_again() @test
+{
+	Score s = bars(1);
+	defer s.free();
+	s.tempos.push({ 0, 1e6 });
+	// The same key three times, each starting where the last ends; then struck again while still sounding.
+	note(&s, 0, 1, 60);
+	note(&s, 1, 1, 60);
+	note(&s, 2, 1, 60);
+	note(&s, 3, 1, 64);
+	note(&s, 3.25, 0.5, 64);
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	assert(t.notes.len() == 5);
+	assert(math::abs(t.notes[3].off - 3.25) < 1e-9, "a key struck again ends its earlier note there");
+	Session ses;
+	run_listen(&ses, &t);
+	defer ses.free();
+	// Applied by frame (stable), a key must never be released after it was struck again at the same moment.
+	double last_on = -1;
+	foreach (&o : ses.out)
+	{
+		if (o.a != 60 || (o.kind != NOTE_ON && o.kind != NOTE_OFF)) continue;
+		if (o.kind == NOTE_OFF) assert(o.at > last_on + 1e-9 || last_on < 0 || o.at < last_on - 1e-9, "release after the re-strike at %f", o.at);
+		if (o.kind == NOTE_ON) last_on = o.at;
+	}
+	// The release at 1.0 is queued before the strike at 1.0.
+	int off_at_1 = -1;
+	int on_at_1 = -1;
+	foreach (i, &o : ses.out)
+	{
+		if (o.a != 60 || math::abs(o.at - 1) > 1e-9) continue;
+		if (o.kind == NOTE_OFF) off_at_1 = (int)i;
+		if (o.kind == NOTE_ON) on_at_1 = (int)i;
+	}
+	assert(off_at_1 >= 0 && on_at_1 > off_at_1, "release first, then strike");
+}
+
+fn void unisons_sound_once() @test
+{
+	Score s = bars(1);
+	defer s.free();
+	s.tempos.push({ 0, 1e6 });
+	note(&s, 0, 1, 67);
+	note(&s, 0, 2, 67); // a second voice on the same key
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	assert(t.notes.len() == 1 && math::abs(t.notes[0].off - 2) < 1e-9, "one note, as long as the longer");
+}
+
+fn void the_end_lets_go() @test
+{
+	Score s = bars(1);
+	defer s.free();
+	s.tempos.push({ 0, 1e6 });
+	note(&s, 0, 4, 60);
+	s.notes[0].perf_duration = 6 * Q; // a recording holds the last chord past the barline
+	s.pedals.push({ 0, true });
+	s.pedals.push({ 6 * Q, false }); // and lets the pedal up after the end
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	assert(t.pedals.len() == 2 && math::abs(t.pedals[1].sec - 6) < 1e-9, "the pedal up after the last bar stays");
+	Session ses;
+	run_listen(&ses, &t);
+	defer ses.free();
+	assert(ses.state == FINISHED);
+	bool off = false;
+	int ups = 0;
+	foreach (&o : ses.out)
+	{
+		if (o.kind == NOTE_OFF && o.a == 60 && math::abs(o.at - 6) < 1e-9) off = true;
+		if (o.kind == PEDAL && o.a == 0 && math::abs(o.at - 6) < 1e-9) ups++;
+	}
+	assert(off, "the release after the end is still sent");
+	assert(ups == 2, "the pedal goes up on both hands' channels: %d", ups);
+}
+
+fn void resuming_in_a_pedalled_passage() @test
+{
+	Score s = bars(2);
+	defer s.free();
+	s.tempos.push({ 0, 1e6 });
+	note(&s, 0, 8, 60);
+	s.pedals.push({ Q, true });
+	s.pedals.push({ 6 * Q, false });
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	Session ses;
+	ses.init(&t, LISTEN, LISTEN, 1, false);
+	defer ses.free();
+	ses.start(0, 0, false);
+	for (double now = 0; now < 3; now += 0.01) ses.update(now);
+	ses.pause(3);
+	ses.out.clear();
+	ses.resume(10);
+	bool down = false;
+	foreach (&o : ses.out) if (o.kind == PEDAL && o.a == 1 && math::abs(o.at - 10) < 1e-9) down = true;
+	assert(down, "the pedal goes down again when the music goes on");
+	ses.out.clear();
+	ses.seek(0.5, 11); // before the pedal
+	foreach (&o : ses.out) assert(o.kind != PEDAL || o.a == 0 || o.at > 11.4, "no pedal before it is pressed");
+}
