@@ -53,6 +53,7 @@ fn void settings_roundtrip_and_fallbacks() @test
 	s.show_fps = true;
 	s.window_mode = BORDERLESS;
 	s.colors.accent = gfx::rgba(1, 2, 3);
+	s.colors.highlight = gfx::rgba(4, 5, 6, 7); // D187: one of the colours added later
 	s.set_source_disabled("Launchkey MK4 49:Launchkey MK4 49 DAW In", true);
 	s.set_source_disabled("Racing Pedal:Sustain", true);
 	s.set_source_disabled("Launchkey MK4 49:Launchkey MK4 49 DAW In", false);
@@ -62,6 +63,8 @@ fn void settings_roundtrip_and_fallbacks() @test
 	defer t.free_strings();
 	assert(t.ui_scale == 1.25f && t.fps_cap == 0 && t.window_mode == BORDERLESS && t.show_fps);
 	assert(t.colors.accent.r == 1 && t.colors.accent.g == 2 && t.colors.accent.b == 3);
+	assert(t.colors.highlight.b == 6 && t.colors.highlight.a == 7);
+	assert(t.colors.paper.r == 248, "colours missing from the file keep their defaults");
 	assert(t.source_disabled("Racing Pedal:Sustain"));
 	assert(!t.source_disabled("Launchkey MK4 49:Launchkey MK4 49 DAW In"));
 	// Hand-edited garbage falls back to defaults instead of failing.

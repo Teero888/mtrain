@@ -14,14 +14,16 @@ enum WindowMode : char (String name)
 	BORDERLESS { "borderless" }, // D50
 }
 
-<* D17: the built-in theme's colours, user-configurable. Defaults = PV20. *>
+<* D17: the built-in theme's colours, user-configurable. Defaults = PV20, the ones added by D187 = PV148. *>
 struct ThemeColors
 {
 	Color bg_top, bg_bottom, panel, panel_hover, accent, accent2, text, text_dim, border, good, bad;
+	Color overlay, well, key_white, key_black, paper, paper_ink, highlight;
 }
 
-const String[11] THEME_KEYS = { "bg_top", "bg_bottom", "panel", "panel_hover", "accent", "accent2", "text",
-                                "text_dim", "border", "good", "bad" };
+const String[18] THEME_KEYS = { "bg_top", "bg_bottom", "panel", "panel_hover", "accent", "accent2", "text",
+                                "text_dim", "border", "good", "bad", "overlay", "well", "key_white", "key_black",
+                                "paper", "paper_ink", "highlight" };
 
 fn Color* ThemeColors.at(&self, sz i) => &(&self.bg_top)[i];
 
@@ -90,7 +92,14 @@ fn void Settings.set_defaults(&self)
 		.auto_save_pb = true,
 		.language = "en".copy(mem),
 		.last_folder = "".copy(mem),
-		.colors = {
+		.colors = default_colors(),
+	};
+}
+
+<* The built-in theme (PV20, PV148). *>
+fn ThemeColors default_colors()
+{
+	return {
 			.bg_top = gfx::rgba(36, 30, 60),
 			.bg_bottom = gfx::rgba(14, 13, 22),
 			.panel = gfx::rgba(34, 31, 50, 235),
@@ -102,7 +111,13 @@ fn void Settings.set_defaults(&self)
 			.border = gfx::rgba(255, 255, 255, 28),
 			.good = gfx::rgba(120, 220, 140),
 			.bad = gfx::rgba(255, 90, 90),
-		},
+			.overlay = gfx::rgba(0, 0, 0, 120),
+			.well = gfx::rgba(10, 10, 18, 200),
+			.key_white = gfx::rgba(236, 236, 242),
+			.key_black = gfx::rgba(28, 28, 36),
+			.paper = gfx::rgba(248, 246, 240),
+			.paper_ink = gfx::rgba(20, 20, 24),
+			.highlight = gfx::rgba(255, 196, 64),
 	};
 }
 

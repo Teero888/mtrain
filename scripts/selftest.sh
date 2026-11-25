@@ -62,6 +62,16 @@ else
 	echo "FAIL  play (see $log)"
 	fail=1
 fi
+# The colour picker (D188) over the settings.
+log=build/shots/picker.log
+if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \
+   xvfb-run -a -s "-screen 0 1280x720x24" "$bin" --selftest settings --pick-color accent --frames 30 \
+   --screenshot build/shots/picker.png >"$log" 2>&1 && ! grep -q '^layout:' "$log"; then
+	echo "ok    picker"
+else
+	echo "FAIL  picker (see $log)"
+	fail=1
+fi
 # Symbol info (D178): the panel for a symbol that starts under it (the view glides aside, D183).
 log=build/shots/play-info.log
 if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \

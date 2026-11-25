@@ -13,7 +13,6 @@ import std::io, std::math, std::collections::list;
 const float CLICK_SLOP = 4;       // logical px a press may move and still be a click (D178)
 const float INFO_GAP = 24;        // the symbol keeps this far from the panel and the sheet's left edge (D183)
 const float INFO_REACH_PX = 6;    // how far from a symbol a click still finds it
-const Color INFO_COLOUR = { 255, 196, 64, 255 }; // the open symbol: gold, apart from the hands' pink and blue
 
 <* The tagged item under (mx, my) (screen) with the engraving placed at ox, oy, sp; -1 for none. *>
 fn int App.play_item_at(&self, float mx, float my, float ox, float oy, float sp)
@@ -99,7 +98,8 @@ fn float App.info_shift_for(&self, gfx::Rect area, float ox, float sp)
 	return math::clamp(need, 0.0f, math::max(room, 0.0f));
 }
 
-<* The open symbol in gold, the one under the mouse (D184) half-way to it. *>
+<* The open symbol in the highlight colour (gold, apart from the hands' pink and blue), the one under the mouse
+   (D184) most of the way to it. *>
 fn void App.draw_info_highlights(&self, float ox, float oy, float sp, int hover, Color ink)
 {
 	PlayScreen* p = &self.play_screen;
@@ -113,13 +113,13 @@ fn void App.draw_info_highlights(&self, float ox, float oy, float sp, int hover,
 		foreach (k : p.info_parts) if (p.info_open && k == (sz)hover) open = true;
 		if (!open)
 		{
-			Color c = ink.mix(INFO_COLOUR, 0.6f);
+			Color c = ink.mix(self.ui.theme.highlight, 0.6f);
 			foreach (k : parts) draw_item(&self.r, &self.fonts, e, &e.items[k], ox, oy, sp, c);
 		}
 	}
 	if (p.info_open)
 	{
-		foreach (k : p.info_parts) draw_item(&self.r, &self.fonts, e, &e.items[k], ox, oy, sp, INFO_COLOUR);
+		foreach (k : p.info_parts) draw_item(&self.r, &self.fonts, e, &e.items[k], ox, oy, sp, self.ui.theme.highlight);
 	}
 }
 

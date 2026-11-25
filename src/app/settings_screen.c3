@@ -9,8 +9,13 @@ struct SettingsScreenState
 {
 	String status;
 	double status_time;
-	DString[11] color_text; // theme colour hex fields
+	DString[ui::THEME_COLORS] color_text; // theme colour hex fields
 	bool color_text_init;
+	// D188: the colour picker popup
+	bool picker_open;
+	int pick_index;      // the colour being picked (store::THEME_KEYS)
+	float pick_h, pick_s, pick_v, pick_a;
+	Color pick_old;      // its colour when the picker opened (click "Before" to go back)
 	float ui_scale_edit; // D97: the slider's value; applied when the mouse lets go
 	float ui_scale_seen; // settings.ui_scale as last seen here (detects changes from elsewhere)
 }
@@ -46,22 +51,11 @@ fn void App.apply_display_settings(&self)
 	self.ui_scale_mult = self.settings.ui_scale;
 }
 
-<* Copies the theme colours (D17) from the settings into the UI theme. *>
+<* Copies the theme colours (D17, D187) from the settings into the UI theme. *>
 fn void App.apply_theme(&self)
 {
-	ThemeColors* c = &self.settings.colors;
-	ui::Theme* t = &self.ui.theme;
-	t.bg_top = c.bg_top;
-	t.bg_bottom = c.bg_bottom;
-	t.panel = c.panel;
-	t.panel_hover = c.panel_hover;
-	t.accent = c.accent;
-	t.accent2 = c.accent2;
-	t.text = c.text;
-	t.text_dim = c.text_dim;
-	t.border = c.border;
-	t.good = c.good;
-	t.bad = c.bad;
+	$assert store::THEME_KEYS.len == ui::THEME_COLORS;
+	for (sz i = 0; i < ui::THEME_COLORS; i++) *self.ui.theme.color(i) = *self.settings.colors.at(i);
 }
 
 fn void App.settings_changed(&self)
@@ -80,7 +74,7 @@ fn void App.set_status(&self, String s)
 fn void App.reset_color_fields(&self)
 {
 	SettingsScreenState* st = &self.settings_screen;
-	for (int i = 0; i < 11; i++)
+	for (int i = 0; i < ui::THEME_COLORS; i++)
 	{
 		if (!st.color_text_init) st.color_text[i].init(mem);
 		st.color_text[i].clear();
@@ -102,6 +96,10 @@ fn void App.draw_settings(&self)
 	float h = self.r.view_h - 100;
 	Settings* s = &self.settings;
 	bool changed = false;
+	// D188: under the colour picker the panels get no input.
+	bool modal = st.picker_open;
+	UiInput saved;
+	if (modal) saved = u.suspend_input();
 
 	u.begin_panel({ x, 40, col_w, h }, i18n::tr("settings.title"));
 	// Below the list: the button row (with the status message beside the buttons), ending at the panel padding.
@@ -206,12 +204,20 @@ fn void App.draw_settings(&self)
 	foreach (i, key : store::THEME_KEYS)
 	{
 		u.begin_row(u.theme.widget_h);
+		// D188: the swatch opens the picker.
+		String name = i18n::tr(string::tformat("settings.color.%s", key));
 		gfx::Rect sw = u.next_rect(u.theme.widget_h, u.theme.widget_h);
-		self.r.rounded_rect(sw.shrink(4), 8, *s.colors.at(i));
-		self.r.rounded_rect(sw.shrink(4), 8, u.theme.border, 1);
-		gfx::Rect name = u.next_rect(130, u.theme.widget_h);
-		u.text_in(&self.fonts.regular, key, name, 16, u.theme.text);
-		if (u.text_input(string::tformat("##color%d", i), &st.color_text[i], key))
+		ulong sw_id = u.id(string::tformat("##swatch-%s", key));
+		if (u.clickable(sw_id, sw, name)) self.picker_start((int)i);
+		float hover = u.animate(sw_id, u.mouse_over(sw) ? 1 : 0);
+		gfx::Rect chip = sw.shrink(4 - 2 * hover);
+		u.checkerboard(chip.shrink(2), 5);
+		self.r.rounded_rect(chip, 8, *s.colors.at(i));
+		self.r.rounded_rect(chip, 8, u.theme.border.mix(u.theme.text, hover * 0.5f), 1 + hover);
+		u.nav_ring(sw_id, sw, 10);
+		gfx::Rect label = u.next_rect(190, u.theme.widget_h);
+		u.text_in(&self.fonts.regular, name, label, 16, u.theme.text);
+		if (u.text_input(string::tformat("##color-%s", key), &st.color_text[i], key))
 		{
 			if (try c = gfx::parse_hex(st.color_text[i].str_view()))
 			{
@@ -224,5 +230,111 @@ fn void App.draw_settings(&self)
 	u.end_scroll(cscroll);
 	u.end_panel();
 
+	if (modal)
+	{
+		u.resume_input(saved);
+		if (self.draw_color_picker()) changed = true;
+	}
 	if (changed) self.settings_changed();
+}
+
+<* Opens the picker (D188) on colour i. *>
+fn void App.picker_start(&self, int i)
+{
+	SettingsScreenState* st = &self.settings_screen;
+	Color c = *self.settings.colors.at(i);
+	st.picker_open = true;
+	st.pick_index = i;
+	st.pick_old = c;
+	st.pick_h = 0;
+	c.to_hsv(&st.pick_h, &st.pick_s, &st.pick_v);
+	st.pick_a = (float)c.a / 255;
+	self.ui.nav_focus = self.ui.id(i18n::tr("settings.picker_done"));
+}
+
+<* Sets the picked colour (live, D190) and its hex field; with from_hsv false the HSV values follow c. *>
+fn void App.picker_set(&self, Color c, bool from_hsv)
+{
+	SettingsScreenState* st = &self.settings_screen;
+	int i = st.pick_index;
+	*self.settings.colors.at(i) = c;
+	if (!from_hsv)
+	{
+		c.to_hsv(&st.pick_h, &st.pick_s, &st.pick_v);
+		st.pick_a = (float)c.a / 255;
+	}
+	if (self.ui.focus != self.ui.id(string::tformat("##pick-hex-%s", store::THEME_KEYS[i])))
+	{
+		st.color_text[i].clear();
+		st.color_text[i].append(c.to_hex(tmem));
+	}
+}
+
+<* The picker popup over the settings; returns true when the colour changed. Esc or a click outside closes it. *>
+fn bool App.draw_color_picker(&self)
+{
+	Ui* u = &self.ui;
+	SettingsScreenState* st = &self.settings_screen;
+	int i = st.pick_index;
+	String key = store::THEME_KEYS[i];
+	float w = self.r.view_w;
+	float h = self.r.view_h;
+	float size = math::clamp(h - 330, 160.0f, 260.0f);
+	float pw = ui::picker_width(size) + 2 * u.theme.padding;
+	// Title (heading + its gap), the picker, two rows, padding.
+	float ph = u.font_bold.line_height(24) + u.theme.spacing + 8 + ui::picker_height(size) + u.theme.spacing
+	         + 2 * (u.theme.widget_h + u.theme.spacing) + 2 * u.theme.padding;
+	gfx::Rect box = centred(w, h, math::max(pw, 420.0f), ph);
+	if (u.in.pressed && !u.mouse_over(box))
+	{
+		st.picker_open = false;
+		return false;
+	}
+	bool changed = false;
+	self.r.rect({ 0, 0, w, h }, u.theme.overlay);
+	u.begin_panel(box, i18n::tr(string::tformat("settings.color.%s", key)));
+	u.space(4);
+	if (u.color_picker("##picker", &st.pick_h, &st.pick_s, &st.pick_v, &st.pick_a, size))
+	{
+		self.picker_set(gfx::hsv(st.pick_h, st.pick_s, st.pick_v, st.pick_a), true);
+		changed = true;
+	}
+	// Before (click to go back) and now, and the hex code.
+	u.begin_row(u.theme.widget_h);
+	gfx::Rect before = u.next_rect(64, u.theme.widget_h);
+	ulong before_id = u.id("##pick-before");
+	if (u.clickable(before_id, before, i18n::tr("settings.picker_before")))
+	{
+		self.picker_set(st.pick_old, false);
+		changed = true;
+	}
+	gfx::Rect now = u.next_rect(64, u.theme.widget_h);
+	foreach (k, r : (gfx::Rect[2]){ before, now })
+	{
+		gfx::Rect chip = r.shrink(4);
+		u.checkerboard(chip.shrink(2), 5);
+		self.r.rounded_rect(chip, 8, k == 0 ? st.pick_old : *self.settings.colors.at(i));
+		self.r.rounded_rect(chip, 8, u.theme.border, 1);
+	}
+	u.nav_ring(before_id, before, 10);
+	if (u.text_input(string::tformat("##pick-hex-%s", key), &st.color_text[i], "#rrggbbaa"))
+	{
+		if (try c = gfx::parse_hex(st.color_text[i].str_view()))
+		{
+			self.picker_set(c, false);
+			changed = true;
+		}
+	}
+	u.end_row();
+	u.begin_row(u.theme.widget_h);
+	if (u.button(i18n::tr("settings.picker_done"), 0, true)) st.picker_open = false;
+	if (u.button(i18n::tr("settings.picker_default")))
+	{
+		ThemeColors d = store::default_colors();
+		self.picker_set(*d.at(i), false);
+		changed = true;
+	}
+	u.end_row();
+	u.end_panel();
+	return changed;
 }

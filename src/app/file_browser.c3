@@ -812,7 +812,7 @@ fn void App.draw_file_browser(&self)
 	}
 	b.update_preview();
 
-	self.r.rect({ 0, 0, self.r.view_w, self.r.view_h }, gfx::rgba(0, 0, 0, 150));
+	self.r.rect({ 0, 0, self.r.view_w, self.r.view_h }, self.ui.theme.overlay.fade(1.25f));
 	float pw = math::min(self.r.view_w - 48, 1360.0f);
 	float ph = math::min(self.r.view_h - 48, 860.0f);
 	gfx::Rect panel = { (self.r.view_w - pw) / 2, (self.r.view_h - ph) / 2, pw, ph };
@@ -882,7 +882,7 @@ fn void App.browser_sidebar(&self, gfx::Rect area)
 {
 	FileBrowser* b = &self.browser;
 	Ui* u = &self.ui;
-	self.r.rounded_rect(area, 12, gfx::rgba(0, 0, 0, 60));
+	self.r.rounded_rect(area, 12, self.ui.theme.overlay.fade(0.5f));
 	gfx::Rect inner = area.shrink(8);
 	u.begin_scroll(BROWSER_PLACES, inner);
 	self.browser_places(i18n::tr("browser.places"), &b.places, "place");
@@ -921,7 +921,7 @@ fn void App.browser_list(&self, gfx::Rect area, ulong filter_id)
 	if (u.text_input(BROWSER_FILTER, &b.filter, i18n::tr("browser.filter"), keep_focus: true, nav: false)) b.apply_filter();
 	gfx::Rect frame = u.next_rect(0, math::max(60.0f, area.bottom() - u.layout().y));
 	u.pop_layout();
-	self.r.rounded_rect(frame, 12, gfx::rgba(0, 0, 0, 60));
+	self.r.rounded_rect(frame, 12, self.ui.theme.overlay.fade(0.5f));
 	// The list is one navigation stop: up/down move the cursor, confirm opens or imports.
 	ulong list_id = u.id(BROWSER_LIST_NAV);
 	u.nav_item(list_id, frame);
@@ -1017,7 +1017,7 @@ fn void App.browser_preview(&self, gfx::Rect area)
 {
 	FileBrowser* b = &self.browser;
 	Ui* u = &self.ui;
-	self.r.rounded_rect(area, 12, gfx::rgba(0, 0, 0, 60));
+	self.r.rounded_rect(area, 12, self.ui.theme.overlay.fade(0.5f));
 	gfx::Rect inner = area.shrink(14);
 	self.r.push_clip(area);
 	u.push_layout(inner);

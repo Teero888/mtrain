@@ -37,6 +37,7 @@ Command-line options:
 | `--selftest <screen>` | start on a screen: `menu songs hub renderer text ui midi audio settings bindings library sheet` (uses the silent audio device) |
 | `--play <file>` | open a piece on the play screen (a file inside the library keeps its setup and segments) |
 | `--play-info <kind>` | with `--play`: open the symbol info of the first symbol of a kind (`notehead`, `key_sig`, `slur`, ...) |
+| `--pick-color <key>` | open Settings with the colour picker on a theme colour (`accent`, `panel`, ...) |
 | `--sheet <file>` | show a piece on the sheet-music test screen |
 | `--screenshot <file.png> --frames <n>` | render n frames, save the last one as PNG, exit |
 | `--size <w>x<h>` | window size |
@@ -55,7 +56,8 @@ Tab/Shift+Tab go in order, Enter/Space activate (Enter starts editing a text fie
 Ctrl+S/Ctrl+R search the screen's items. Hold Shift while dragging a slider or scrollbar to move 10× slower.
 Ctrl+Shift+F (or Settings → Show FPS) shows the FPS and a frame-time graph in the top-right corner. To import pieces, use **Import** in the main menu (the in-app file browser: type to
 filter, ↑/↓ and Shift to select, Enter to open or import, Backspace for the parent folder, Ctrl+H hidden files,
-Ctrl+L to type a path), type a path, or drop MIDI/MusicXML files onto the window.
+Ctrl+L to type a path), type a path, or drop MIDI/MusicXML files onto the window. In Settings, a colour's swatch
+opens a colour picker (changes show at once; Save keeps them).
 
 ## Tests
 

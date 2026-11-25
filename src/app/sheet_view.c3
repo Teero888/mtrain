@@ -122,8 +122,6 @@ fn void draw_slur(Renderer* r, float x0, float y0, float x1, float y1, float ben
 	r.curve(&pts, &hw, ink);
 }
 
-const Color PAPER = { 248, 246, 240, 255 };   // D144 paper look (warm white, like MuseScore's default paper)
-const Color PAPER_INK = { 20, 20, 24, 255 };
 
 // ---------------------------------------------------------------------------------------------
 // Test screen (milestone 2 step 1): the engraved piece in the horizontal scroll view.
@@ -269,8 +267,8 @@ fn void App.draw_sheet_test(&self)
 	Color ink = u.theme.text;
 	if (self.settings.sheet_paper)
 	{
-		self.r.rounded_rect(area, 12, PAPER);
-		ink = PAPER_INK;
+		self.r.rounded_rect(area, 12, u.theme.paper);
+		ink = u.theme.paper_ink;
 	}
 	self.r.push_clip(area);
 	draw_engraving(&self.r, &self.fonts, e, ox, oy, sp, x0, x1, ink);

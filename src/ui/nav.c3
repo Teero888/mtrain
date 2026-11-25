@@ -376,7 +376,7 @@ fn void Ui.draw_search_box(&self)
 		float size = self.theme.text_size;
 		float w = self.font.measure(text, size) + 48;
 		gfx::Rect r = { (self.r.view_w - w) / 2, self.r.view_h - 90, w, self.theme.widget_h };
-		self.r.rounded_rect(r.shrink(-4), r.h / 2 + 4, gfx::rgba(0, 0, 0, 120));
+		self.r.rounded_rect(r.shrink(-4), r.h / 2 + 4, self.theme.overlay);
 		self.r.rounded_rect(r, r.h / 2, self.theme.panel.with_alpha(1));
 		self.r.rounded_rect(r, r.h / 2, self.search_failed ? self.theme.bad : self.theme.accent, 2);
 		self.text_in(self.font, text, r, size, self.search_failed ? self.theme.bad : self.theme.text, 0.5f);

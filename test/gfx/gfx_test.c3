@@ -15,6 +15,33 @@ fn void color_hex_roundtrip() @test
 	assert(@catch(gfx::parse_hex("#gg0000")));
 }
 
+fn bool near(char a, char b) => (int)a - (int)b <= 1 && (int)b - (int)a <= 1;
+
+<* D188: the picker's HSV conversion goes there and back. *>
+fn void color_hsv_roundtrip() @test
+{
+	Color red = gfx::hsv(0, 1, 1);
+	assert(red.r == 255 && red.g == 0 && red.b == 0 && red.a == 255);
+	Color half = gfx::hsv(240, 1, 0.5f, 0.5f);
+	assert(half.r == 0 && half.g == 0 && half.b == 128 && half.a == 128, "%d %d %d %d", half.r, half.g, half.b, half.a);
+	foreach (c : (Color[*]){ gfx::rgba(255, 102, 170), gfx::rgba(102, 204, 255), gfx::rgba(36, 30, 60), gfx::rgba(120, 220, 140) })
+	{
+		float h;
+		float s;
+		float v;
+		c.to_hsv(&h, &s, &v);
+		Color b = gfx::hsv(h, s, v);
+		assert(near(b.r, c.r) && near(b.g, c.g) && near(b.b, c.b),
+		       "%s -> %s", c.to_hex(tmem), b.to_hex(tmem));
+	}
+	float h = 123;
+	float s;
+	float v;
+	gfx::rgba(128, 128, 128).to_hsv(&h, &s, &v);
+	assert(h == 123 && s == 0, "a grey keeps the hue it had");
+	assert(gfx::rgba(0, 0, 0, 120).fade(0.5f).a == 60);
+}
+
 fn void color_mix_and_pack() @test
 {
 	Color a = gfx::rgba(0, 0, 0, 0);

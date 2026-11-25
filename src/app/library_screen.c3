@@ -160,7 +160,7 @@ fn String midi_name(int n)
 <* Notes as blocks over time (x) and pitch (y): right hand pink, left hand blue (checks the hand split, D23). *>
 fn void draw_piano_roll(Renderer* r, Ui* u, Score* s, gfx::Rect area, double t0, double seconds)
 {
-	r.rounded_rect(area, 10, gfx::rgba(10, 10, 18, 200));
+	r.rounded_rect(area, 10, u.theme.well);
 	int lo, hi;
 	s.pitch_range(&lo, &hi);
 	lo -= 2;

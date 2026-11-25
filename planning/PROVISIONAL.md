@@ -693,3 +693,24 @@ six CC0 OpenScore Lieder piano parts (D169; kept outside the repo).
 - `--play-info <kind>` (with `--play`) opens the info of the first symbol of that kind, for screenshots; the
   self-tests use it (`play-info`).
 
+## Colours and colour picker (D187, D188, D190; 2026-11-25)
+
+`src/ui/ui.c3` (`Theme`), `src/store/settings.c3` (`ThemeColors`, `default_colors`), `src/ui/color_picker.c3`,
+`src/app/settings_screen.c3`.
+- **PV148 New theme colours (D187)** with the old fixed values as defaults: `overlay` #00000078 (behind dialogs and
+  menus), `well` #0a0a12c8 (piano rolls, the keyboard strip's frame, the minimap), `key_white` #ececf2,
+  `key_black` #1c1c24, `paper` #f8f6f0, `paper_ink` #141418, `highlight` #ffc440 (symbol info). Derived shades:
+  a primary button's hover is its accent 25 % towards the text colour, pressed 15 % towards it; a text field's hover
+  5 % towards it; the file browser's shade is the overlay at 1.25x opacity, its list areas at 0.5x; the minimap is
+  the well at 1.15x, the keyboard frame at 1.1x; the key labels sit 40 % from the black-key to the white-key colour;
+  the played part of the minimap is the text colour at 16 %. Pressed keys and the chord to play still lighten the
+  hand colours towards white (so they follow those colours). The renderer and text test screens keep fixed colours.
+  The settings list shows each colour's name (translated) instead of its key, with a checkerboard behind
+  translucent ones.
+- **PV149 Picker (D188, D190):** a popup centred over the settings (the screen below gets no input); the square is
+  160-260 px depending on the window height; the markers are white with a dark edge; "Before" (the colour when the
+  picker opened) goes back to it when clicked; the hex field; Done and Default (this colour only). Esc or a click
+  outside closes it. The square and strips are mouse-only; the hex field is the keyboard way. Changes apply at once
+  and Save writes them, like the other settings.
+- `--pick-color <key>` opens the picker on a theme colour (screenshots; self-test `picker`).
+

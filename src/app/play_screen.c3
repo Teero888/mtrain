@@ -527,7 +527,7 @@ fn void App.draw_minimap(&self, float w)
 	bool over = u.in.my < MINIMAP_H && p.panel == NONE;
 	float mh = MINIMAP_H;
 	gfx::Rect r = { 0, 0, w, mh };
-	self.r.rect(r, gfx::rgba(8, 8, 14, 230));
+	self.r.rect(r, u.theme.well.fade(1.15f));
 	double len = p.tl.length;
 	foreach (i, &b : p.tl.bars)
 	{
@@ -541,7 +541,7 @@ fn void App.draw_minimap(&self, float w)
 	}
 	self.draw_minimap_practice(w, mh);
 	float px = (float)(math::clamp(p.ses.pos, 0.0, len) / len) * w;
-	self.r.rect({ 0, 0, px, mh }, gfx::rgba(255, 255, 255, 40));
+	self.r.rect({ 0, 0, px, mh }, u.theme.text.fade(0.16f));
 	self.r.rect({ px - 1, 0, 2, mh }, u.theme.text);
 	// Seeking.
 	if (over && u.in.pressed)
@@ -689,12 +689,12 @@ fn void App.draw_play_sheet(&self, gfx::Rect area)
 	Color ink = u.theme.text;
 	if (self.settings.sheet_paper)
 	{
-		self.r.rounded_rect(area, 12, PAPER);
-		ink = PAPER_INK;
+		self.r.rounded_rect(area, 12, u.theme.paper);
+		ink = u.theme.paper_ink;
 	}
 	// D68: while a hand waits, the staves of the hands played for you (or muted) are dimmed; muted always. The dim
 	// colour is opaque (ink mixed into the background), so overlapping symbols don't show through each other.
-	Color behind = self.settings.sheet_paper ? PAPER : u.theme.bg_top.mix(u.theme.bg_bottom, 0.5f);
+	Color behind = self.settings.sheet_paper ? u.theme.paper : u.theme.bg_top.mix(u.theme.bg_bottom, 0.5f);
 	Color dim = ink.mix(behind, 0.62f);
 	Color[5] inks = { ink, ink, ink, ink, ink };
 	for (int st = 1; st <= 2; st++)
@@ -826,7 +826,7 @@ fn void App.draw_keyboard_strip(&self, gfx::Rect r)
 		}
 		filled[k] = true;
 	}
-	self.r.rounded_rect(r.shrink(-4), 8, gfx::rgba(10, 10, 18, 220));
+	self.r.rounded_rect(r.shrink(-4), 8, u.theme.well.fade(1.1f));
 	int wi = 0;
 	float[128] key_x;
 	for (int k = p.key_lo; k <= p.key_hi; k++)
@@ -837,20 +837,20 @@ fn void App.draw_keyboard_strip(&self, gfx::Rect r)
 			continue;
 		}
 		gfx::Rect kr = { r.x + (float)wi * ww + 1, r.y, ww - 2, r.h };
-		self.r.rounded_rect(kr, 3, gfx::rgba(236, 236, 242));
+		self.r.rounded_rect(kr, 3, u.theme.key_white);
 		if (filled[k]) self.r.rounded_rect(kr, 3, fill[k]);
 		if (targeted[k] && !filled[k])
 		{
 			self.r.rounded_rect({ kr.x, kr.bottom() - r.h * 0.38f, kr.w, r.h * 0.38f }, 3, target[k]);
 		}
-		if (k % 12 == 0) self.r.text(&self.fonts.regular, midi_name(k), kr.x + 2, kr.y + 4, 11, gfx::rgba(90, 90, 110));
+		if (k % 12 == 0) self.r.text(&self.fonts.regular, midi_name(k), kr.x + 2, kr.y + 4, 11, u.theme.key_black.mix(u.theme.key_white, 0.4f));
 		wi++;
 	}
 	for (int k = p.key_lo; k <= p.key_hi; k++)
 	{
 		if (!is_black(k)) continue;
 		gfx::Rect kr = { key_x[k] - ww * 0.32f, r.y, ww * 0.64f, r.h * 0.62f };
-		self.r.rounded_rect(kr, 3, gfx::rgba(28, 28, 36));
+		self.r.rounded_rect(kr, 3, u.theme.key_black);
 		if (filled[k]) self.r.rounded_rect(kr, 3, fill[k]);
 		if (targeted[k] && !filled[k])
 		{
@@ -991,7 +991,7 @@ fn void App.draw_play_bar(&self, float w)
 
 fn gfx::Rect centred(float w, float h, float pw, float ph) => { (w - pw) / 2, (h - ph) / 2, pw, ph };
 
-fn void App.play_dim(&self, float w, float h) => self.r.rect({ 0, 0, w, h }, gfx::rgba(0, 0, 0, 120));
+fn void App.play_dim(&self, float w, float h) => self.r.rect({ 0, 0, w, h }, self.ui.theme.overlay);
 
 <* D139/D161: Continue / Restart / Quit (the settings are in the control bar, D158). *>
 fn void App.draw_play_pause(&self, float w, float h)

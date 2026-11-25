@@ -28,7 +28,7 @@ It was written for future AI agents (and humans) starting without any chat histo
    like `--include='*.rs'`).
 6. Pending items in section 4 are **not decided**. Ask before relying on them.
 7. **Current state:** milestone 1 is implemented, plus the follow-ups D87–D120 — see `planning/M1_STATUS.md`.
-   Milestone 2 (D121–D142, D143–D177) is built; symbol info is D178–D186 — see `planning/M2_PLAN.md`.
+   Milestone 2 (D121–D142, D143–D177) is built; symbol info is D178–D186, colours D187, D188, D190 — see `planning/M2_PLAN.md`.
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -238,6 +238,9 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D184 | Symbol info: hover | **Only while paused** (or with the panel open), the symbol under the mouse is highlighted |
 | D185 | Symbol info: texts | **In the i18n files** (`resources/i18n/en.ini`), translated with the rest of the UI |
 | D186 | Symbol info: hit test | **Tag every engraved item** with what it is and what it belongs to; a click finds the item under the mouse; the layout snapshots show the tags |
+| D187 | Configurable colours (D17) | **Derive + a few new entries:** hover / pressed shades are computed from the theme colours (they follow the accent); colours of their own become new theme entries (overlay, dark wells, keyboard keys, paper, paper ink, symbol highlight) |
+| D188 | Colour picker | **HSV popup:** clicking a colour's swatch opens a saturation/brightness square, a hue strip, an opacity slider, the hex field and the old and new colour side by side |
+| D190 | When a colour applies | **Live while picking;** Save writes settings.ini as for the other settings |
 
 ---
 
@@ -674,6 +677,11 @@ Owner: "finish number 3 first, then 5 and 6".
 - **D184 Hover:** **Only while paused (rec)** · Always · Never.
 - **D185 Texts:** **In the i18n files (rec)** · Own help file.
 - **D186 Hit test:** **Tag every engraved item (rec)** · Separate hit list.
+
+### Round 41 (2026-11-25): colours and folders (owner: "not all colors are configurable yet, for example the highlight color of buttons or other elements. We are missing a color picker in the settings. the directories in the settings should be clickable to open them.")
+- **D187 Colours:** **Derive + a few new entries (rec)** · Every colour its own entry · Derive only.
+- **D188 Picker:** **HSV square + hue + alpha (rec)** · RGBA sliders · Inline HSV under the row.
+- **D190 Apply:** **Live while picking (rec)** · On OK.
 
 ---
 

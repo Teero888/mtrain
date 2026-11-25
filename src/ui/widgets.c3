@@ -113,9 +113,10 @@ fn bool Ui.button(&self, String label, float w = 0, bool primary = false, bool d
 	float hover = self.animate(id, over ? 1 : 0);
 	bool held = self.active == id && over;
 	Color base = primary ? self.theme.accent : self.theme.panel_hover;
-	Color hi = primary ? gfx::rgba(255, 140, 195) : self.theme.accent.mix(self.theme.panel_hover, 0.55f);
+	// D187: the shades follow the theme (a primary button lightens its accent towards the text colour).
+	Color hi = primary ? self.theme.accent.mix(self.theme.text, 0.25f) : self.theme.accent.mix(self.theme.panel_hover, 0.55f);
 	Color bg = base.mix(hi, hover);
-	if (held) bg = bg.mix(gfx::rgba(255, 255, 255), 0.15f);
+	if (held) bg = bg.mix(self.theme.text, 0.15f);
 	if (disabled) bg = self.theme.panel_hover.with_alpha(0.5f);
 	float lift = hover * 2;
 	gfx::Rect br = { r.x, r.y - lift, r.w, r.h };

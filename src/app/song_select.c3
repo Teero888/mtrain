@@ -570,7 +570,7 @@ fn void App.draw_song_details(&self, gfx::Rect area)
 	}
 	else
 	{
-		self.r.rounded_rect(roll, 10, gfx::rgba(10, 10, 18, 200));
+		self.r.rounded_rect(roll, 10, u.theme.well);
 	}
 	u.end_panel();
 }
@@ -586,7 +586,7 @@ fn void App.draw_remove_confirm(&self, float w, float h)
 		ss.confirm_remove = false;
 		return;
 	}
-	self.r.rect({ 0, 0, w, h }, gfx::rgba(0, 0, 0, 120));
+	self.r.rect({ 0, 0, w, h }, u.theme.overlay);
 	u.begin_panel(centred(w, h, 520, 230), i18n::tr("songs.remove_title"));
 	u.label(string::tformat(i18n::tr("songs.remove_question"), e.title), u.theme.text);
 	u.label(i18n::tr("songs.remove_note"), u.theme.text_dim, 15);

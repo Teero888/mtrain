@@ -502,7 +502,7 @@ fn bool Ui.text_input(&self, String label, DString* text, String placeholder = "
 	// Drawing
 	String s = text.str_view();
 	float hover = self.animate(id, over || focused ? 1 : 0);
-	self.r.rounded_rect(r, self.theme.radius, self.theme.panel_hover.mix(gfx::rgba(70, 64, 100), hover * 0.5f));
+	self.r.rounded_rect(r, self.theme.radius, self.theme.panel_hover.mix(self.theme.text, hover * 0.05f));
 	self.r.rounded_rect(r, self.theme.radius, focused ? self.theme.accent : self.theme.border, focused ? 2 : 1);
 	float scroll_x = 0;
 	if (focused)

@@ -325,16 +325,20 @@ fn void Renderer.rect(&self, Rect r, Color c)
 }
 
 <* Vertical gradient from top to bottom colour. *>
-fn void Renderer.rect_gradient(&self, Rect r, Color top, Color bottom)
+fn void Renderer.rect_gradient(&self, Rect r, Color top, Color bottom) => self.rect_corners(r, top, top, bottom, bottom);
+
+<* Horizontal gradient from left to right colour. *>
+fn void Renderer.rect_gradient_h(&self, Rect r, Color left, Color right) => self.rect_corners(r, left, right, right, left);
+
+<* A rectangle with a colour per corner (top left, top right, bottom right, bottom left), blended between them. *>
+fn void Renderer.rect_corners(&self, Rect r, Color tl, Color tr, Color br, Color bl)
 {
 	self.use_texture(self.white_tex);
 	Vertex* v = self.alloc_quad();
-	uint ct = top.pack();
-	uint cb = bottom.pack();
-	v[0] = { .x = r.x, .y = r.y, .color = ct, .kind = ShapeKind.SOLID.ordinal };
-	v[1] = { .x = r.x + r.w, .y = r.y, .color = ct, .kind = ShapeKind.SOLID.ordinal };
-	v[2] = { .x = r.x + r.w, .y = r.y + r.h, .color = cb, .kind = ShapeKind.SOLID.ordinal };
-	v[3] = { .x = r.x, .y = r.y + r.h, .color = cb, .kind = ShapeKind.SOLID.ordinal };
+	v[0] = { .x = r.x, .y = r.y, .color = tl.pack(), .kind = ShapeKind.SOLID.ordinal };
+	v[1] = { .x = r.x + r.w, .y = r.y, .color = tr.pack(), .kind = ShapeKind.SOLID.ordinal };
+	v[2] = { .x = r.x + r.w, .y = r.y + r.h, .color = br.pack(), .kind = ShapeKind.SOLID.ordinal };
+	v[3] = { .x = r.x, .y = r.y + r.h, .color = bl.pack(), .kind = ShapeKind.SOLID.ordinal };
 }
 
 <*

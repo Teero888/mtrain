@@ -9,7 +9,10 @@ module mtrain::ui;
 import mtrain::gfx, glfw;
 import std::math, std::collections::map, std::collections::list, std::hash::fnv64a;
 
-<* Colours and metrics. D17: one built-in dark osu!-like theme whose colours are configurable. *>
+<*
+ Colours and metrics. D17: one built-in dark osu!-like theme whose colours are configurable; hover and pressed
+ shades are derived from them (D187). The colours come first, in the order of store::THEME_KEYS (color()).
+*>
 struct Theme
 {
 	Color bg_top, bg_bottom;  // window background gradient
@@ -18,6 +21,11 @@ struct Theme
 	Color text, text_dim;
 	Color border;
 	Color good, bad;
+	Color overlay;            // D187: dims what is under a dialog or menu
+	Color well;               // dark insets: piano rolls, the keyboard strip's frame, the minimap
+	Color key_white, key_black; // the play screen's keyboard strip
+	Color paper, paper_ink;   // D144 paper look of the sheet music
+	Color highlight;          // D184: the symbol whose info is open
 	float radius;
 	float text_size;
 	float spacing;
@@ -39,6 +47,13 @@ fn Theme default_theme()
 		.border = gfx::rgba(255, 255, 255, 28),
 		.good = gfx::rgba(120, 220, 140),
 		.bad = gfx::rgba(255, 90, 90),
+		.overlay = gfx::rgba(0, 0, 0, 120),
+		.well = gfx::rgba(10, 10, 18, 200),
+		.key_white = gfx::rgba(236, 236, 242),
+		.key_black = gfx::rgba(28, 28, 36),
+		.paper = gfx::rgba(248, 246, 240),
+		.paper_ink = gfx::rgba(20, 20, 24),
+		.highlight = gfx::rgba(255, 196, 64),
 		.radius = 12,
 		.text_size = 18,
 		.spacing = 8,
@@ -46,6 +61,11 @@ fn Theme default_theme()
 		.widget_h = 40,
 	};
 }
+
+const int THEME_COLORS = 18;
+
+<* Colour i of the theme, in the order of store::THEME_KEYS. *>
+fn Color* Theme.color(&self, sz i) => &(&self.bg_top)[i];
 
 <* One key press (or repeat) or typed character, in the order they happened this frame. *>
 struct UiKey
