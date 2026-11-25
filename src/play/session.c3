@@ -10,6 +10,9 @@
  - One hand waits, the other listens: after you complete a chord the music runs on in tempo, playing the other
    hand, and stops at your next chord (D140).
 
+ A loop (D12, step 5) repeats a stretch: in tempo each pass starts again with a count-in; when only waiting, the
+ chord after the loop's last one is the loop's first again.
+
  Time: `pos` is the song position in song seconds (Timeline, 100 % tempo). The caller passes the audio clock in
  seconds (D46); while running in tempo, pos = anchor_pos + (now - anchor_now) * tempo. What should sound is
  appended to `out` with the audio-clock time it is due, LOOKAHEAD ahead, for the caller to schedule
@@ -100,6 +103,10 @@ struct Session
 	double scheduled_to;   // song seconds scheduled so far
 	int count_in_beats;
 	double count_in_beat;  // seconds per count-in beat (song seconds)
+	// Loop (D12)
+	bool loop;
+	double loop_start;     // song seconds
+	double loop_end;
 	List{Out} out;
 }
 
@@ -149,6 +156,35 @@ fn bool Session.has_wait_key(&self, WaitChord* c)
 {
 	for (int k = c.first; k < c.first + c.count; k++) if (self.hand(self.tl.keys[k].hand) == WAIT) return true;
 	return false;
+}
+
+<* Loops [start, end) (song seconds); takes effect at once (a run past the end starts the next pass). *>
+fn void Session.set_loop(&self, bool on, double start, double end, double now)
+{
+	if (self.running()) self.update(now);
+	self.loop = on && end > start;
+	self.loop_start = start;
+	self.loop_end = end;
+	if (!self.running()) return;
+	if (self.loop && (self.pos >= end || self.pos < start - 1e-6))
+	{
+		self.start(now, start);
+		return;
+	}
+	self.reschedule(now);
+	self.wrap_chord();
+}
+
+<* With a loop, waiting: past the loop's last chord comes its first one again. *>
+fn void Session.wrap_chord(&self)
+{
+	if (!self.loop || !self.waiting()) return;
+	int n = (int)self.tl.chords.len();
+	if (self.chord < n && self.tl.chords[self.chord].sec < self.loop_end - 1e-6) return;
+	if (self.in_tempo()) return; // runs on to the loop's end and starts the next pass with a count-in
+	self.chord = self.wait_chord_from(self.loop_start);
+	self.pos = self.loop_start;
+	self.fresh[..] = false;
 }
 
 <* Where the music has to stop for the player (song seconds), or the end. *>
@@ -331,6 +367,7 @@ fn void Session.update(&self, double now)
 			self.pos = self.anchor_pos + (now - self.anchor_now) * self.tempo;
 			if (self.pos >= self.start_pos) self.state = RUNNING;
 			self.schedule(now);
+			if (self.loop && self.pos >= self.loop_end) self.start(now, self.loop_start);
 		case RUNNING:
 			if (!self.in_tempo())
 			{
@@ -353,6 +390,12 @@ fn void Session.update(&self, double now)
 			{
 				self.pos = p;
 			}
+			if (self.loop && self.pos >= self.loop_end - 1e-9)
+			{
+				// The next pass, with a count-in (D12).
+				self.start(now, self.loop_start);
+				return;
+			}
 			self.schedule(now);
 			if (self.pos >= self.tl.length + 0.3) self.state = FINISHED;
 	}
@@ -364,6 +407,7 @@ fn void Session.schedule(&self, double now)
 	Timeline* tl = self.tl;
 	double until = self.anchor_pos + (now + LOOKAHEAD - self.anchor_now) * self.tempo;
 	if (self.waiting() && self.chord < (int)tl.chords.len()) until = math::min(until, self.stop_sec());
+	if (self.loop && self.state == RUNNING) until = math::min(until, self.loop_end);
 	if (until <= self.scheduled_to) return;
 	while (self.next_on < tl.notes.len() && tl.notes[self.next_on].on < until)
 	{
@@ -469,6 +513,7 @@ fn void Session.try_complete(&self, double now)
 	double at = c.sec;
 	self.chord = self.next_wait_chord(self.chord);
 	self.fresh[..] = false;
+	self.wrap_chord();
 	// Stopped at it: the clock starts again now. Completed early: the music just goes on.
 	if (self.in_tempo() && self.state == RUNNING && self.pos >= at - 1e-6) self.anchor(now);
 }

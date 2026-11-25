@@ -71,6 +71,9 @@ struct UiInput
 	int press_mods;      // modifiers held at this frame's left press
 	int clicks;          // 1, 2 or 3 for this frame's press (single, double, triple click)
 	bool middle_pressed; // middle button went down this frame (X11 primary paste, D92)
+	bool right_down;     // right button held (D170: marking a loop on the sheet)
+	bool right_pressed;
+	bool right_released;
 	float scroll;        // wheel steps this frame (positive = up)
 	UiKey[64] keys;
 	int key_count;
@@ -225,6 +228,8 @@ fn void Ui.feed_events(&self, InputEvent[] events, float scale, float mouse_x_px
 	in.pressed = false;
 	in.released = false;
 	in.middle_pressed = false;
+	in.right_pressed = false;
+	in.right_released = false;
 	in.clicks = 0;
 	in.scroll = 0;
 	in.key_count = 0;
@@ -242,6 +247,20 @@ fn void Ui.feed_events(&self, InputEvent[] events, float scale, float mouse_x_px
 				if (ev.key == glfw::MOUSE_BUTTON_MIDDLE)
 				{
 					if (ev.action == (int)glfw::PRESS) in.middle_pressed = true;
+					break;
+				}
+				if (ev.key == glfw::MOUSE_BUTTON_RIGHT)
+				{
+					if (ev.action == (int)glfw::PRESS)
+					{
+						in.right_down = true;
+						in.right_pressed = true;
+					}
+					else if (ev.action == (int)glfw::RELEASE)
+					{
+						in.right_down = false;
+						in.right_released = true;
+					}
 					break;
 				}
 				if (ev.key != glfw::MOUSE_BUTTON_LEFT) break;
@@ -342,6 +361,8 @@ fn UiInput Ui.suspend_input(&self)
 	self.in.pressed = false;
 	self.in.released = false;
 	self.in.middle_pressed = false;
+	self.in.right_pressed = false;
+	self.in.right_released = false;
 	self.in.clicks = 0;
 	self.in.scroll = 0;
 	self.in.key_count = 0;
@@ -369,6 +390,9 @@ fn void Ui.begin_frame(&self, double time, float dt)
 		self.in.released = self.in.down; // releasing a captured press must not click UI below the overlay
 		self.in.down = false;
 		self.in.middle_pressed = false;
+		self.in.right_released = self.in.right_down;
+		self.in.right_down = false;
+		self.in.right_pressed = false;
 		self.in.clicks = 0;
 		self.in.scroll = 0;
 		self.in.key_count = 0;

@@ -593,3 +593,31 @@ six CC0 OpenScore Lieder piano parts (D169; kept outside the repo).
   staves apart for the whole piece (D149); grace notes after a note in the middle of a measure count as before
   the next note; only one ornament per chord is drawn and played; no "cresc." dash lines (the words are shown);
   wrong-note ghosts ignore ottavas.
+
+## Milestone 2 step 5: practice tools (D12, D68, D70, D86, D132, D170–D172; 2026-11-25)
+
+`src/app/play_practice.c3`, looping in `Session` (`set_loop`).
+- **PV126 Loops:** bars are counted in playing order (the first and second time through a repeat are different
+  bars). L with nothing marked loops the bar at the playhead; [ sets the loop's start to the playhead's bar (the
+  end stays when it is after it), ] its end. In tempo each pass starts again with a one-bar count-in (D12) and
+  nothing after the loop's end is scheduled; when only waiting, the loop's first chord comes right after its last
+  (no count-in, as PV102). Moving the position outside the loop by hand (sheet, minimap, bar keys) switches the
+  loop off (the range stays marked). R restarts at the loop's start while it is on.
+- **PV127 Marking by mouse (D170, D141):** a right-drag marks whole bars from the bar where it starts to the bar
+  under the mouse (shaded while dragging) and switches the loop on when released. A left-drag starting within
+  0.6 staff spaces (at least 6 px) of the shaded range's edge moves that edge to the nearest bar line.
+- **PV128 Segments (D172):** saved in piece.ini as `[segment.N]` name, from, to (bars in playing order from 0),
+  right, left (hand modes), tempo. A new segment is named after its bars ("bars 5-12", the written numbers); S
+  saves the loop (or selects the saved segment with the same bars). Choosing a segment applies its hand modes and
+  tempo, loops it and starts at its first bar (with a count-in when running). While a segment is active, changes
+  to hand modes and tempo are kept in it (written when leaving the piece, renaming with Enter, saving or deleting
+  a segment). ← / → go to the previous / next segment (from the active one, or the one around the playhead); with
+  none saved they move a bar. Keys 1–9 pick segments 1–9; more can be saved (clicked in the list or reached with
+  ← / →).
+- **PV129 Control bar (D171):** a row more (the second row on wide windows, else the third): the Loop switch, the
+  marked bars, Save as segment, the saved segments numbered like their keys, and for the active one its name
+  field and Delete. The minimap shades the loop and marks each segment with a thin line under the notes.
+- **PV130 `--play <file>`** with a file inside the library uses its folder's piece.ini (setup and segments), so
+  segments can be tried without the library screen.
+- **PV131 Known gap:** Nunito's en dash comes out as two dots from the SDF generator (probably its overlapping
+  contours), so bar ranges are written with a hyphen for now.

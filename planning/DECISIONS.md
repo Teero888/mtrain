@@ -221,6 +221,10 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D167 | MIDI pedal marks | **Shown, cleaned up:** snapped to the converted grid, a lift shorter than about a 16th becomes a change notch; Listen plays the pedal as recorded (D151) |
 | D168 | Fingering | **Setting "Show fingering", on by default** |
 | D169 | Step 3 test material | **Fixtures + CC0 scores:** hand-written MusicXML fixtures for the snapshot tests (committed) plus a few public-domain OpenScore piano scores exported to MusicXML with mscore, kept in a scratch folder (not committed) for checks against MuseScore |
+| D170 | Loop selection by mouse (changes D141) | **Right-drag on the sheet** marks whole bars (a plain drag still moves the position, D158) |
+| D171 | Segments UI | **In the control bar:** a Segments list (numbered 1–9 like the keys): click to loop it, rename and delete there; saved segments also show as marked ranges on the minimap |
+| D172 | What a segment remembers | **Bar range, hand modes (D68 per segment) and tempo %**; the metronome stays a global switch |
+| D173 | Flat full-velocity MIDI | **Played as they are:** no softening; the unbuilt test for it is removed |
 
 ---
 
@@ -633,6 +637,13 @@ Owner: "finish number 3 first, then 5 and 6".
 - **D167 MIDI pedal:** **Yes, cleaned up (rec)** · Yes, as recorded · No marks for MIDI.
 - **D168 Fingering:** **Setting, on by default (rec)** · Always shown.
 - **D169 Test material:** **Fixtures + CC0 scores (rec)** · Fixtures only · Owner provides scores.
+
+### Round 38 (2026-11-25): practice tools (M2 step 5)
+- **D170 Loop by mouse:** Shift+drag on the sheet (rec) · Drag on the minimap · **Right-drag on the sheet**.
+- **D171 Segments UI:** **In the control bar (rec)** · Own side panel.
+- **D172 Segment keeps (multi-select):** **Hand modes** · **Tempo %** · Metronome on/off (not chosen).
+- **D173 The failing test `flat_fortissimo_is_softened`** (an unbuilt, unrecorded "soften flat full-velocity MIDI
+  files" feature): Build it (rec) · **Delete the test**.
 
 ---
 

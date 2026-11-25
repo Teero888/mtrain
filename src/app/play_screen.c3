@@ -11,6 +11,7 @@
  ready at bar 1; Space or Play starts. The bar shows only while hovered (a small arrow tab under the minimap
  hints at it). Esc: pause menu (D139). The position: drag the sheet,
  or click / drag the minimap along the top edge (the whole piece, notes per bar in the hand colours).
+ Loops and saved segments (step 5): play_practice.c3.
 *>
 module mtrain::app;
 import mtrain::gfx, mtrain::ui, mtrain::engrave, mtrain::score, mtrain::importer, mtrain::library, mtrain::i18n;
@@ -57,6 +58,19 @@ struct PlayScreen
 	bool drag_resume;    // it was running: go on when released
 	float[] density_r;   // minimap: notes per bar, right / left hand (0..1), owned
 	float[] density_l;
+	// Practice (step 5, play_practice.c3)
+	bool practice;       // the lists below are initialised
+	bool loop_on;
+	int loop_a;          // the loop's first and last bar in playing order (-1: none marked)
+	int loop_b;
+	List{Segment} segments;
+	int segment;         // the active segment (-1 none)
+	bool marking;        // D170: right-dragging across bars
+	int mark_from;
+	int mark_a;          // the range being marked or dragged
+	int mark_b;
+	int edge_drag;       // dragging the loop's start (1) or end (2) edge
+	DString seg_name;    // the active segment's name being edited
 }
 
 fn void PlayScreen.free(&self)
@@ -71,6 +85,7 @@ fn void PlayScreen.free(&self)
 	foreach (s : (String[*]){ self.source, self.dir, self.error }) if (s.ptr) free(s);
 	if (self.density_r.ptr) free(self.density_r);
 	if (self.density_l.ptr) free(self.density_l);
+	self.practice_free();
 	*self = {};
 }
 
@@ -83,6 +98,7 @@ fn void App.play_open(&self, String path, String dir)
 	self.play_stop_sound();
 	PlayScreen* p = &self.play_screen;
 	p.free();
+	p.practice_init();
 	p.source = path.copy(mem);
 	p.dir = dir.copy(mem);
 	p.hands = { WAIT, WAIT };
@@ -108,6 +124,7 @@ fn void App.play_open(&self, String path, String dir)
 	}
 	self.play_load_options();
 	p.tl.build(&p.score, p.rubato);
+	self.play_load_options(true);
 	self.play_density();
 	self.play_new_session(0);
 }
@@ -160,13 +177,14 @@ fn void App.play_new_session(&self, double at)
 	p.ses.init(&p.tl, p.hands[Hand.RIGHT.ordinal], p.hands[Hand.LEFT.ordinal], p.tempo_pct / 100.0, p.metronome);
 	p.ses.down = down;
 	p.has_session = true;
+	if (p.loop_on) p.ses.set_loop(true, self.bar_sec(p.loop_a), self.bar_sec(p.loop_b + 1), self.play_now());
 	p.ses.ready(self.play_now(), at);
 	p.panel = NONE;
 	self.play_flush();
 }
 
-<* D158 setup per piece in piece.ini [play]. *>
-fn void App.play_load_options(&self)
+<* D158 setup per piece in piece.ini [play]; with segments: the saved segments (once the timeline is built). *>
+fn void App.play_load_options(&self, bool segments = false)
 {
 	PlayScreen* p = &self.play_screen;
 	if (!p.dir.len) return;
@@ -175,6 +193,11 @@ fn void App.play_load_options(&self)
 		IniDoc doc;
 		if (catch doc.load(paths::join(tmem, p.dir, "piece.ini"))) return;
 		defer doc.free();
+		if (segments)
+		{
+			self.play_load_segments(&doc);
+			return;
+		}
 		foreach (h : (Hand[2]){ RIGHT, LEFT })
 		{
 			String key = h == RIGHT ? "right" : "left";
@@ -204,7 +227,9 @@ fn void App.play_save_options(&self)
 		doc.set_float("play", "tempo", p.tempo_pct);
 		doc.set_bool("play", "metronome", p.metronome);
 		doc.set_bool("play", "rubato", p.rubato);
-		if (catch err = store::write_atomic(path, doc.to_string(tmem))) io::eprintfn("saving %s failed: %s", path, err);
+		IniDoc out = self.play_with_segments(&doc);
+		defer out.free();
+		if (catch err = store::write_atomic(path, out.to_string(tmem))) io::eprintfn("saving %s failed: %s", path, err);
 	};
 }
 
@@ -245,6 +270,15 @@ fn void App.play_stop_sound(&self)
 	self.audio.channel_notes_off(play::CHANNEL_LEFT);
 }
 
+<* After moving the position by hand: leaving the loop's bars ends the loop. *>
+fn void App.play_loop_left(&self)
+{
+	PlayScreen* p = &self.play_screen;
+	if (!p.loop_on || !p.has_session) return;
+	double pos = p.ses.pos;
+	if (pos < self.bar_sec(p.loop_a) - 1e-6 || pos >= self.bar_sec(p.loop_b + 1) - 1e-6) self.play_set_loop(p.loop_a, p.loop_b, false);
+}
+
 <* Play / pause / start (Space, the bar's play button). *>
 fn void App.play_toggle(&self)
 {
@@ -262,11 +296,12 @@ fn void App.play_toggle(&self)
 	self.play_flush();
 }
 
+<* D58 R: the run again from the start (of the loop, when one is on). *>
 fn void App.play_restart(&self)
 {
 	PlayScreen* p = &self.play_screen;
 	if (!p.has_session) return;
-	p.ses.start(self.play_now(), 0);
+	p.ses.start(self.play_now(), p.loop_on ? self.bar_sec(p.loop_a) : 0);
 	p.panel = NONE;
 	self.play_flush();
 }
@@ -322,6 +357,7 @@ fn void App.play_set_hand(&self, Hand h, HandMode m)
 	PlayScreen* p = &self.play_screen;
 	p.hands[h.ordinal] = m;
 	if (p.has_session) p.ses.set_hand(h, m, self.play_now());
+	self.play_segment_follow();
 	self.play_flush();
 }
 
@@ -330,6 +366,7 @@ fn void App.play_set_tempo(&self, float pct)
 	PlayScreen* p = &self.play_screen;
 	p.tempo_pct = math::clamp(pct, 20.0f, 200.0f);
 	if (p.has_session) p.ses.set_tempo(p.tempo_pct / 100.0, self.play_now());
+	self.play_segment_follow();
 	self.play_flush();
 }
 
@@ -381,7 +418,7 @@ fn void App.play_action(&self, Action a)
 				self.play_set_hand(RIGHT, LISTEN);
 			}
 		default:
-			break; // loops, segments: step 5
+			self.play_practice_action(a); // loops, bars and segments (step 5)
 	}
 	self.play_flush();
 }
@@ -477,6 +514,7 @@ fn void App.draw_minimap(&self, float w)
 		if (hr > 0) self.r.rect({ x0, mh / 2 - hr, x1 - x0, hr }, u.theme.accent.with_alpha(0.75f));
 		if (hl > 0) self.r.rect({ x0, mh / 2, x1 - x0, hl }, u.theme.accent2.with_alpha(0.75f));
 	}
+	self.draw_minimap_practice(w, mh);
 	float px = (float)(math::clamp(p.ses.pos, 0.0, len) / len) * w;
 	self.r.rect({ 0, 0, px, mh }, gfx::rgba(255, 255, 255, 40));
 	self.r.rect({ px - 1, 0, 2, mh }, u.theme.text);
@@ -493,6 +531,7 @@ fn void App.draw_minimap(&self, float w)
 		if (!u.in.down)
 		{
 			p.mini_dragging = false;
+			self.play_loop_left();
 			if (p.drag_resume) p.ses.resume(self.play_now());
 		}
 		self.play_flush();
@@ -522,6 +561,7 @@ fn void App.draw_play_header(&self, float w)
 	String number = p.tl.bars.len() ? p.score.measures[p.tl.bars[bar].measure].number : "";
 	String info = string::tformat(i18n::tr("play.info"), hand_mode_label(p.hands[Hand.RIGHT.ordinal]),
 	                              hand_mode_label(p.hands[Hand.LEFT.ordinal]), p.tempo_pct, number, state);
+	if (p.loop_on && p.loop_a >= 0) info = string::tformat("%s · %s %s", info, i18n::tr("play.loop"), self.bars_label(p.loop_a, p.loop_b));
 	u.text_in(&self.fonts.regular, info, { w * 0.45f, 22, w * 0.55f - 40, 24 }, 16, u.theme.text_dim, 1);
 	if (p.score.approximate_notation())
 	{
@@ -559,9 +599,11 @@ fn void App.draw_play_sheet(&self, gfx::Rect area)
 	float playhead = area.x + area.w / 3;
 	float oy = area.y + area.h / 2 - staff_h / 2 * sp;
 	long tick = p.ses.tick();
-	// Dragging the sheet moves the position (paused while dragging, going on when released).
+	// Dragging the sheet moves the position (paused while dragging, going on when released); right-dragging marks
+	// a loop (D170), dragging the loop's edges moves them (D141).
 	float bar_bottom = MINIMAP_H + (p.bar_open > 0.01f ? self.play_bar_height() * p.bar_open : 0);
-	if (p.panel == NONE && !p.mini_dragging && u.in.pressed && u.mouse_over(area) && u.in.my > bar_bottom)
+	bool loop_took = !p.dragging && self.play_loop_mouse(area, bar_bottom, playhead - e.x_at(math::max(tick, 0L)) * sp, sp);
+	if (!loop_took && p.panel == NONE && !p.mini_dragging && u.in.pressed && u.mouse_over(area) && u.in.my > bar_bottom)
 	{
 		p.dragging = true;
 		p.drag_mx = u.in.mx;
@@ -576,6 +618,7 @@ fn void App.draw_play_sheet(&self, gfx::Rect area)
 		if (!u.in.down)
 		{
 			p.dragging = false;
+			self.play_loop_left();
 			if (p.drag_resume) p.ses.resume(self.play_now());
 		}
 		self.play_flush();
@@ -608,6 +651,7 @@ fn void App.draw_play_sheet(&self, gfx::Rect area)
 		self.r.rounded_rect({ cx - 1.2f * sp, oy + (e.top - 0.5f) * sp, 3.6f * sp, (e.bottom - e.top + 1) * sp }, sp,
 		                    u.theme.accent.with_alpha(0.10f));
 	}
+	self.draw_loop_range(ox, oy, sp);
 	draw_engraving_inks(&self.r, &self.fonts, e, ox, oy, sp, x0, x1, inks);
 	if (c)
 	{
@@ -786,11 +830,12 @@ fn void App.play_sounding(&self, Color[128]* fill, bool[128]* has)
 
 fn bool App.play_bar_one_row(&self) => self.r.view_w >= 1600;
 
-<* Height of the control bar's controls (it hangs below the minimap). *>
+<* Height of the control bar's controls (it hangs below the minimap): the controls, then loop and segments (D171). *>
 fn float App.play_bar_height(&self)
 {
 	float row = math::round(self.ui.theme.widget_h * BAR_SCALE);
-	return 8 * 2 + (self.play_bar_one_row() ? row : row * 2 + self.ui.theme.spacing);
+	float rows = self.play_bar_one_row() ? 2 : 3;
+	return 8 * 2 + row * rows + self.ui.theme.spacing * (rows - 1);
 }
 
 const float BAR_SCALE = 0.8f; // the control bar's widgets are smaller than the menus'
@@ -880,6 +925,7 @@ fn void App.draw_play_bar(&self, float w)
 	bool rubato = p.rubato;
 	if (u.toggle(i18n::tr("play.rubato"), &rubato, 140)) self.play_set_rubato(rubato);
 	u.end_row();
+	self.draw_practice_row(row);
 	u.pop_layout();
 }
 

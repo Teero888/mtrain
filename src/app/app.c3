@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::app;
-import mtrain::gfx, mtrain::gfx::png, mtrain::store, mtrain::store::paths, mtrain::ui, mtrain::app::debug, mtrain::midi, mtrain::audio, mtrain::i18n, mtrain::bind, mtrain::library, mtrain::play;
+import mtrain::gfx, mtrain::gfx::png, mtrain::store, mtrain::store::paths, mtrain::store::dirs, mtrain::ui, mtrain::app::debug, mtrain::midi, mtrain::audio, mtrain::i18n, mtrain::bind, mtrain::library, mtrain::play;
 import glfw, std::io, std::math;
 
 <* Command-line options (PV10). *>
@@ -21,7 +21,7 @@ struct Options
 	int audio_periods;
 	bool audio_stress;    // --audio-stress: keep the synth busy with big chords, print callback timing at exit
 	String sheet;         // --sheet <file>: the sheet test screen shows this file
-	String play;          // --play <file>: open it on the play screen (options panel)
+	String play;          // --play <file>: open it on the play screen (a file in the library uses its piece.ini)
 	String play_start;    // --play-start wait|listen: start at once, both hands waiting or played (self-tests, development)
 	int sheet_measure;    // --sheet-measure N: start the sheet test screen at measure N
 }
@@ -225,7 +225,12 @@ fn void? App.init(&self)
 	}
 	if (self.opt.play.len)
 	{
-		self.play_open(self.opt.play, "");
+		// A file in the library keeps its per-piece data (setup, segments) in its folder's piece.ini.
+		@pool()
+		{
+			String dir = dirs::parent(dirs::normalize(tmem, self.opt.play));
+			self.play_open(self.opt.play, file::is_file(paths::join(tmem, dir, "piece.ini")) ? dir : "");
+		};
 		if (self.opt.play_start.len && self.play_screen.loaded)
 		{
 			HandMode m = self.opt.play_start == "listen" ? HandMode.LISTEN : HandMode.WAIT;
@@ -408,9 +413,19 @@ fn void App.run_actions(&self)
 			case TEMPO_DOWN:
 			case METRONOME_TOGGLE:
 			case CYCLE_HANDS:
+			case LOOP_TOGGLE: // practice (step 5): loops, bars, segments
+			case SET_SEGMENT_START:
+			case SET_SEGMENT_END:
+			case SAVE_LOOP_AS_SEGMENT:
+			case PREV_BAR:
+			case NEXT_BAR:
+			case PREV_SEGMENT:
+			case NEXT_SEGMENT:
+			case JUMP_SEGMENT_1: case JUMP_SEGMENT_2: case JUMP_SEGMENT_3: case JUMP_SEGMENT_4: case JUMP_SEGMENT_5:
+			case JUMP_SEGMENT_6: case JUMP_SEGMENT_7: case JUMP_SEGMENT_8: case JUMP_SEGMENT_9:
 				if (self.screen == PLAY) self.play_action(a);
 			default:
-				break; // loops, segments, hands, views: later steps
+				break; // views: later
 		}
 	}
 	self.bindings.fired.clear();

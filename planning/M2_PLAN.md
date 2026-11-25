@@ -76,7 +76,10 @@ Each step ends usable and tested (unit tests + layout snapshot tests, D36; self-
   notes and beams (D165) — `src/engrave/{grace,marks,lines}.c3`; played out in Listen mode and as steps in Wait
   mode (D162–D164, `src/play/ornaments.c3`). Fixture `test/data/engrave/notation.musicxml` and the `notation`
   snapshot. PV112–PV125.
-- **Next:** step 5 (practice tools), then step 6 (main menu + song select).
+- **Step 5 built (2026-11-25):** loops over bars (keys, right-drag D170, draggable edges), count-in each pass in
+  tempo, saved segments with their hand modes and tempo (D172) in the control bar (D171) and on the minimap, keys
+  1–9, ← / →, [ ], S, L, Shift+← / → (`src/app/play_practice.c3`, `Session.set_loop`). PV126–PV131.
+- **Next:** step 6 (main menu + song select).
 
 ## To propose to the owner when the step is built
 

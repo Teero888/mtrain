@@ -332,35 +332,6 @@ fn void muted_hand_and_seek() @test
 }
 
 
-<* A file at full velocity throughout is played calmer; one with dynamics is kept as it is. *>
-fn void flat_fortissimo_is_softened() @test
-{
-	Score s = bars(1);
-	defer s.free();
-	for (int i = 0; i < 4; i++)
-	{
-		note(&s, i, 1, 60 + i);
-		s.notes[^1].velocity = (char)(124 + i % 3);
-	}
-	finish(&s);
-	Timeline t;
-	t.build(&s, false);
-	defer t.free();
-	foreach (&n : t.notes) assert(n.velocity >= 78 && n.velocity <= 82, "velocity %d", n.velocity);
-	Score d = bars(1);
-	defer d.free();
-	for (int i = 0; i < 4; i++)
-	{
-		note(&d, i, 1, 60 + i);
-		d.notes[^1].velocity = (char)(40 + i * 25);
-	}
-	finish(&d);
-	Timeline td;
-	td.build(&d, false);
-	defer td.free();
-	assert(td.notes[3].velocity == 115 && td.notes[0].velocity == 40, "dynamics kept");
-}
-
 <* A note with its written pitch (ornaments need the step; C major). *>
 fn Note* pitched(Score* s, double q, double len, int midi, int step, int octave, Hand h = RIGHT)
 {
@@ -535,4 +506,64 @@ fn void rolled_chord_in_wait_mode() @test
 	ses.key_down(64, 0.3);
 	ses.key_down(68, 0.6);
 	assert(ses.chord == 1, "rolled over 600 ms");
+}
+
+<* D12: in tempo a loop starts each pass again with a count-in, and nothing after its end is scheduled. *>
+fn void loop_in_tempo() @test
+{
+	Score s = bars(3); // 120 bpm: a bar is 2 s
+	defer s.free();
+	for (int q = 0; q < 12; q++) note(&s, q, 1, 60 + q);
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	Session ses;
+	ses.init(&t, LISTEN, LISTEN, 1, false);
+	defer ses.free();
+	ses.set_loop(true, 2, 4, 0); // bar 2
+	ses.start(0, 2);
+	assert(ses.state == COUNT_IN);
+	int passes = 0;
+	bool after_end = false;
+	for (double now = 0; now < 12; now += 0.01)
+	{
+		RunState before = ses.state;
+		ses.update(now);
+		if (before == RUNNING && ses.state == COUNT_IN) passes++;
+		foreach (&o : ses.out) if (o.kind == NOTE_ON && (o.a < 64 || o.a > 67)) after_end = true;
+		ses.out.clear();
+	}
+	assert(passes >= 2, "passes %d", passes);
+	assert(!after_end, "only bar 2's notes sound");
+	ses.set_loop(false, 0, 0, 12);
+	assert(!ses.loop);
+}
+
+<* D12 in Wait mode: after the loop's last chord its first one comes again (no count-in). *>
+fn void loop_while_waiting() @test
+{
+	Score s = bars(2);
+	defer s.free();
+	note(&s, 0, 2, 60);
+	note(&s, 2, 2, 62);
+	note(&s, 4, 2, 64);
+	note(&s, 6, 2, 65);
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	Session ses;
+	ses.init(&t, WAIT, WAIT, 1, false);
+	defer ses.free();
+	ses.set_loop(true, 0, 2, 0); // the first bar: C and D
+	ses.start(0, 0);
+	ses.key_down(60, 0.1);
+	ses.key_up(60, 0.2);
+	assert(ses.chord == 1);
+	ses.key_down(62, 0.3);
+	assert(ses.chord == 0 && ses.pos == 0, "back to the loop's first chord");
+	ses.key_up(62, 0.4);
+	ses.key_down(60, 0.5);
+	assert(ses.chord == 1, "and on again");
 }
