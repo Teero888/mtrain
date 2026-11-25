@@ -90,7 +90,11 @@ Each step ends usable and tested (unit tests + layout snapshot tests, D36; self-
   self-test shot `play-info`. PV139-PV147.
 - **Colours and folders (2026-11-25, D187-D190):** seven more theme colours, shades derived from the theme, the HSV
   colour picker popup in Settings, folders that open in the file manager. PV148-PV150.
-- **Next:** the owner's review of milestone 2; open "to propose" items below.
+- **After that (2026-11-25):** playback fixes (D191–D192), right click and keyboard switch (D193–D194), playable key
+  range (D195–D202), text encoding of older files (PV163).
+- **Milestone 2 is complete (D203, 2026-11-25).** Bug fixes left from it come along the way; the provisional choices
+  PV70 onwards and the "to propose" items below are still open for review. The count-in of steps 2 and 5 was removed
+  afterwards (D204). Next: milestone 3, statistics (D205).
 
 ## To propose to the owner when the step is built
 

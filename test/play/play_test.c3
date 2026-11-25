@@ -208,27 +208,24 @@ fn void listen_mode_schedules_on_the_audio_clock() @test
 	ses.init(&t, LISTEN, LISTEN, 2, true); // 200 %
 	defer ses.free();
 	ses.start(10);
-	assert(ses.state == COUNT_IN);
-	// Count-in: four clicks half a second apart (one bar at 60 bpm, played at 200 %).
-	int clicks = 0;
-	foreach (&o : ses.out) if (o.kind == CLICK) assert(math::abs(o.at - (10 + 0.5 * clicks++)) < 1e-9);
-	assert(clicks == 4);
-	ses.out.clear();
+	assert(ses.state == RUNNING, "starts at once (no count-in, D204)");
 	for (double now = 10; now < 16.5; now += 0.01) ses.update(now);
 	Out* first = null;
 	Out* second = null;
 	Out* off = null;
+	Out* click = null;
 	int beats = 0;
 	foreach (&o : ses.out)
 	{
 		if (o.kind == NOTE_ON && o.a == 60) first = o;
 		if (o.kind == NOTE_ON && o.a == 72) second = o;
 		if (o.kind == NOTE_OFF && o.a == 60) off = o;
-		if (o.kind == CLICK) beats++;
+		if (o.kind == CLICK && !beats++) click = o;
 	}
-	assert(first && math::abs(first.at - 12) < 1e-9 && first.channel == play::CHANNEL_RIGHT, "C at the end of the count-in");
-	assert(off && math::abs(off.at - 12.5) < 1e-9);
-	assert(second && math::abs(second.at - 14) < 1e-9 && second.channel == play::CHANNEL_LEFT, "bar 2 two seconds later");
+	assert(first && math::abs(first.at - 10) < 1e-9 && first.channel == play::CHANNEL_RIGHT, "C at once");
+	assert(off && math::abs(off.at - 10.5) < 1e-9);
+	assert(second && math::abs(second.at - 12) < 1e-9 && second.channel == play::CHANNEL_LEFT, "bar 2 two seconds later");
+	assert(click && math::abs(click.at - 10) < 1e-9 && click.a == 1, "the metronome starts with the music, accented");
 	assert(beats == 8, "metronome: %d", beats);
 	assert(ses.state == FINISHED);
 }
@@ -247,16 +244,16 @@ fn void tempo_change_reschedules_from_the_playhead() @test
 	ses.init(&t, LISTEN, LISTEN, 1, false);
 	defer ses.free();
 	ses.start(0);
-	for (double now = 0; now < 6.0; now += 0.01) ses.update(now); // count-in 4 s, then two notes
+	for (double now = 0; now < 2.0; now += 0.01) ses.update(now); // two notes
 	ses.out.clear();
-	ses.set_tempo(0.5, 6.0);
+	ses.set_tempo(0.5, 2.0);
 	assert(ses.out.len() > 0 && ses.out[0].kind == CLEAR, "old schedule dropped, sounding notes go on");
-	foreach (&o : ses.out) assert(o.kind != NOTE_ON || o.at >= 6.0 + 1e-9 || o.a != 62, "the sounding note is not struck again");
-	for (double now = 6.0; now < 8.5; now += 0.01) ses.update(now);
+	foreach (&o : ses.out) assert(o.kind != NOTE_ON || o.at >= 2.0 + 1e-9 || o.a != 62, "the sounding note is not struck again");
+	for (double now = 2.0; now < 4.5; now += 0.01) ses.update(now);
 	Out* next = null;
 	foreach (&o : ses.out) if (o.kind == NOTE_ON && o.a == 63 && !next) next = o;
-	// At 6.0 s the playhead was at 2 song seconds; the note at 3 s comes 2 s later at half speed.
-	assert(next && math::abs(next.at - 8.0) < 1e-6, "next note at %f", next ? next.at : -1);
+	// At 2.0 s the playhead was at 2 song seconds; the note at 3 s comes 2 s later at half speed.
+	assert(next && math::abs(next.at - 4.0) < 1e-6, "next note at %f", next ? next.at : -1);
 }
 
 <* D140 + D157: the right hand waits, the left is played; the music runs in tempo and stops at each right-hand chord. *>
@@ -276,7 +273,7 @@ fn void one_hand_waits_the_other_plays() @test
 	ses.init(&t, WAIT, LISTEN, 1, false);
 	defer ses.free();
 	ses.start(0);
-	assert(ses.state == COUNT_IN, "a played hand runs in tempo: count-in");
+	assert(ses.state == RUNNING, "a played hand runs in tempo, from the start (no count-in, D204)");
 	for (double now = 0; now < 6; now += 0.01) ses.update(now);
 	assert(ses.state == RUNNING && math::abs(ses.pos - 0) < 1e-9, "stopped at the first right-hand chord");
 	int left_ons = 0;
@@ -508,7 +505,10 @@ fn void rolled_chord_in_wait_mode() @test
 	assert(ses.chord == 1, "rolled over 600 ms");
 }
 
-<* D12: in tempo a loop starts each pass again with a count-in, and nothing after its end is scheduled. *>
+<*
+ D12, D204: in tempo a loop's next pass follows straight on, in time (each pass starts exactly when the last one
+ ends, however late the update comes), and nothing after its end is scheduled.
+*>
 fn void loop_in_tempo() @test
 {
 	Score s = bars(3); // 120 bpm: a bar is 2 s
@@ -523,18 +523,24 @@ fn void loop_in_tempo() @test
 	defer ses.free();
 	ses.set_loop(true, 2, 4, 0); // bar 2
 	ses.start(0, 2);
-	assert(ses.state == COUNT_IN);
+	assert(ses.state == RUNNING);
 	int passes = 0;
+	int firsts = 0;
 	bool after_end = false;
-	for (double now = 0; now < 12; now += 0.01)
+	for (double now = 0; now < 11.9; now += 0.013)
 	{
-		RunState before = ses.state;
+		double before = ses.pos;
 		ses.update(now);
-		if (before == RUNNING && ses.state == COUNT_IN) passes++;
-		foreach (&o : ses.out) if (o.kind == NOTE_ON && (o.a < 64 || o.a > 67)) after_end = true;
+		if (ses.pos < before - 1) passes++;
+		foreach (&o : ses.out)
+		{
+			if (o.kind == NOTE_ON && (o.a < 64 || o.a > 67)) after_end = true;
+			if (o.kind == NOTE_ON && o.a == 64) assert(math::abs(o.at - 2.0 * firsts++) < 1e-6, "pass %d starts at %f", firsts, o.at);
+		}
 		ses.out.clear();
 	}
-	assert(passes >= 2, "passes %d", passes);
+	assert(passes == 5, "passes %d", passes);
+	assert(firsts == 6, "bar 2's first note %d times", firsts);
 	assert(!after_end, "only bar 2's notes sound");
 	ses.set_loop(false, 0, 0, 12);
 	assert(!ses.loop);
@@ -568,11 +574,11 @@ fn void loop_while_waiting() @test
 	assert(ses.chord == 1, "and on again");
 }
 
-<* Listen session output from start to finish at 100 Hz (no count-in). *>
+<* Listen session output from start to finish at 100 Hz. *>
 fn void run_listen(Session* ses, Timeline* t, double until = 1e9)
 {
 	ses.init(t, LISTEN, LISTEN, 1, false);
-	ses.start(0, 0, false);
+	ses.start(0, 0);
 	for (double now = 0; now < until && ses.state != FINISHED; now += 0.01) ses.update(now);
 }
 
@@ -674,7 +680,7 @@ fn void resuming_in_a_pedalled_passage() @test
 	Session ses;
 	ses.init(&t, LISTEN, LISTEN, 1, false);
 	defer ses.free();
-	ses.start(0, 0, false);
+	ses.start(0, 0);
 	for (double now = 0; now < 3; now += 0.01) ses.update(now);
 	ses.pause(3);
 	ses.out.clear();
@@ -704,7 +710,7 @@ fn void file_controllers_follow_the_music() @test
 	Session ses;
 	ses.init(&t, LISTEN, MUTED, 1, false);
 	defer ses.free();
-	ses.start(0, 0, false);
+	ses.start(0, 0);
 	// At the start: every controller set (the reverb from the file, the rest at their defaults), on the listening
 	// hand's channel only.
 	int reverb = -1;
@@ -785,7 +791,7 @@ fn void notes_outside_the_keyboard_in_tempo() @test
 	ses.init(&t, WAIT, LISTEN, 1, false);
 	defer ses.free();
 	ses.set_range(36, 84, 0);
-	ses.start(0, 0, false);
+	ses.start(0, 0);
 	for (double now = 0; now < 3; now += 0.01) ses.update(now); // stops at beat 2 for the player
 	bool early = false;
 	foreach (&o : ses.out) if (o.kind == NOTE_ON && o.a == 100) early = true;

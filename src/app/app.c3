@@ -24,6 +24,7 @@ struct Options
 	String play;          // --play <file>: open it on the play screen (a file in the library uses its piece.ini)
 	String play_start;    // --play-start wait|listen: start at once, both hands waiting or played (self-tests, development)
 	String play_info;     // --play-info <what>: open the symbol info of the first such symbol (D178; self-tests)
+	bool play_bar;        // --play-bar: open the control bar as Enter does (D212; self-tests)
 	String pick_color;    // --pick-color <key>: open the colour picker on this theme colour (D188; self-tests)
 	int sheet_measure;    // --sheet-measure N: start the sheet test screen at measure N
 }
@@ -53,6 +54,7 @@ fn Options parse_args(String[] args)
 			case "--play": if (has_next) o.play = args[++i];
 			case "--play-start": if (has_next) o.play_start = args[++i];
 			case "--play-info": if (has_next) o.play_info = args[++i];
+			case "--play-bar": o.play_bar = true;
 			case "--pick-color": if (has_next) o.pick_color = args[++i];
 			case "--sheet-measure": if (has_next) o.sheet_measure = args[++i].to_int() ?? 0;
 			case "--size":
@@ -249,6 +251,7 @@ fn void? App.init(&self)
 			self.play_toggle();
 		}
 		if (self.opt.play_info.len) self.info_open_first(self.opt.play_info);
+		if (self.opt.play_bar && self.play_screen.loaded) self.play_bar_open();
 	}
 	if (self.opt.pick_color.len)
 	{
@@ -434,6 +437,7 @@ fn void App.run_actions(&self)
 			case SEARCH_FORWARD: self.ui.search_again(true);
 			case SEARCH_BACKWARD: self.ui.search_again(false);
 			case PLAY_PAUSE:
+			case CONTROL_BAR:
 			case RESTART:
 			case TEMPO_UP:
 			case TEMPO_DOWN:
@@ -457,11 +461,16 @@ fn void App.run_actions(&self)
 	self.bindings.fired.clear();
 }
 
-<* D100/D114: switches between menu and play bindings; the silenced notes follow the active actions. *>
-fn void App.set_binding_context(&self, bind::Context c)
+<*
+ D100/D114: switches between menu and play bindings; the silenced notes follow the active actions. play_below
+ (D214, MENU only): the play actions whose triggers the menu doesn't use stay active.
+*>
+fn void App.set_binding_context(&self, bind::Context c, bool play_below = false)
 {
-	if (self.bindings.context == c) return;
+	play_below = play_below && c == MENU;
+	if (self.bindings.context == c && self.bindings.play_below == play_below) return;
 	self.bindings.context = c;
+	self.bindings.play_below = play_below;
 	self.update_blocked_notes();
 }
 

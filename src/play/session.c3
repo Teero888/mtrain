@@ -10,8 +10,8 @@
  - One hand waits, the other listens: after you complete a chord the music runs on in tempo, playing the other
    hand, and stops at your next chord (D140).
 
- A loop (D12, step 5) repeats a stretch: in tempo each pass starts again with a count-in; when only waiting, the
- chord after the loop's last one is the loop's first again.
+ A loop (D12, step 5) repeats a stretch: in tempo the next pass follows straight on at the moment the loop's end is
+ reached (no count-in, D204); when only waiting, the chord after the loop's last one is the loop's first again.
 
  Time: `pos` is the song position in song seconds (Timeline, 100 % tempo). The caller passes the audio clock in
  seconds (D46); while running in tempo, pos = anchor_pos + (now - anchor_now) * tempo. What should sound is
@@ -41,7 +41,6 @@ enum HandMode : char (String key)
 enum RunState : char
 {
 	READY,    // opened, not started yet (D158)
-	COUNT_IN,
 	RUNNING,
 	PAUSED,
 	FINISHED,
@@ -107,8 +106,6 @@ struct Session
 	sz next_control;
 	sz next_beat;
 	double scheduled_to;   // song seconds scheduled so far
-	int count_in_beats;
-	double count_in_beat;  // seconds per count-in beat (song seconds)
 	// Loop (D12)
 	bool loop;
 	double loop_start;     // song seconds
@@ -136,7 +133,7 @@ fn bool Session.waiting(&self) => self.hands[0] == WAIT || self.hands[1] == WAIT
 fn bool Session.listening(&self) => self.hands[0] == LISTEN || self.hands[1] == LISTEN;
 <* The music moves in tempo (anything but pure waiting). *>
 fn bool Session.in_tempo(&self) => self.listening() || !self.waiting();
-fn bool Session.running(&self) => self.state == RUNNING || self.state == COUNT_IN;
+fn bool Session.running(&self) => self.state == RUNNING;
 
 <* Index of the first chord at or after sec with a key of a waiting hand (tl.chords.len() if none). *>
 fn int Session.wait_chord_from(&self, double sec)
@@ -214,7 +211,7 @@ fn void Session.wrap_chord(&self)
 	if (!self.loop || !self.waiting()) return;
 	int n = (int)self.tl.chords.len();
 	if (self.chord < n && self.tl.chords[self.chord].sec < self.loop_end - 1e-6) return;
-	if (self.in_tempo()) return; // runs on to the loop's end and starts the next pass with a count-in
+	if (self.in_tempo()) return; // runs on to the loop's end, then the next pass starts
 	self.chord = self.wait_chord_from(self.loop_start);
 	self.pos = self.loop_start;
 	self.fresh[..] = false;
@@ -236,28 +233,24 @@ fn void Session.ready(&self, double now, double at = 0)
 	self.ghosts.clear();
 }
 
-<* Starts (or restarts) at song position `at`; with a count-in when the music runs in tempo (unless count_in is off). *>
-fn void Session.start(&self, double now, double at = 0, bool count_in = true)
+<* Starts (or restarts) at song position `at`, at once (no count-in, D204). *>
+fn void Session.start(&self, double now, double at = 0)
 {
 	self.ready(now, at);
 	self.seek_schedule(self.start_pos, now);
-	if (!self.in_tempo() || !count_in)
-	{
-		self.state = RUNNING;
-		self.anchor(now);
-		return;
-	}
-	// One bar of count-in at the starting bar's tempo (D20).
-	Bar* bar = &self.tl.bars[self.tl.bar_at(self.tl.tick_at(self.start_pos))];
-	self.count_in_beats = math::max(bar.beats, 1);
-	self.count_in_beat = bar.beat_sec > 0 ? bar.beat_sec : 0.5;
-	self.state = COUNT_IN;
-	self.pos = self.start_pos - self.count_in_beats * self.count_in_beat;
+	self.state = RUNNING;
 	self.anchor(now);
-	for (int i = 0; i < self.count_in_beats; i++)
-	{
-		self.out.push({ self.when(self.pos + i * self.count_in_beat), CLICK, 0, i == 0 ? (char)1 : (char)0, 0 });
-	}
+}
+
+<*
+ In tempo, the loop's end reached: the next pass starts at the loop's start at the moment the end was reached (at,
+ audio-clock seconds, not later than now), so the passes keep the tempo exactly; what still sounds stops there.
+*>
+fn void Session.next_pass(&self, double at, double now)
+{
+	self.start(at, self.loop_start);
+	self.now = now;
+	self.schedule(now);
 }
 
 fn void Session.anchor(&self, double now)
@@ -309,11 +302,6 @@ fn void Session.resume(&self, double now)
 {
 	if (self.state != PAUSED) return;
 	self.state = self.before_pause;
-	if (self.state == COUNT_IN)
-	{
-		self.start(now, self.start_pos);
-		return;
-	}
 	self.anchor(now);
 	self.seek_schedule(math::max(self.pos, self.start_pos), now);
 }
@@ -326,11 +314,6 @@ fn void Session.resume(&self, double now)
 fn void Session.reschedule(&self, double now)
 {
 	self.out.push({ now, CLEAR, 0, 0, 0 });
-	if (self.state == COUNT_IN)
-	{
-		self.start(now, self.start_pos);
-		return;
-	}
 	self.anchor(now);
 	if (self.state != RUNNING) return;
 	self.seek_schedule(math::max(self.pos, self.start_pos), now);
@@ -369,11 +352,6 @@ fn void Session.set_hand(&self, Hand h, HandMode m, double now)
 	if (was_sounding) self.out.push({ now, CHANNEL_OFF, channel_of(h), 0, 0 });
 	self.fresh[..] = false;
 	self.chord = self.wait_chord_from(self.pos - 1e-3);
-	if (self.state == COUNT_IN && !self.in_tempo())
-	{
-		self.state = RUNNING;
-		self.pos = self.start_pos;
-	}
 	if (self.running()) self.reschedule(now);
 }
 
@@ -388,7 +366,6 @@ fn void Session.seek(&self, double sec, double now)
 	self.fresh[..] = false;
 	self.ghosts.clear();
 	if (self.state == FINISHED) self.state = PAUSED;
-	if (self.state == COUNT_IN) self.state = RUNNING;
 	self.anchor(now);
 	self.seek_schedule(sec, now);
 }
@@ -408,11 +385,6 @@ fn void Session.update(&self, double now)
 		case PAUSED:
 		case FINISHED:
 			return;
-		case COUNT_IN:
-			self.pos = self.anchor_pos + (now - self.anchor_now) * self.tempo;
-			if (self.pos >= self.start_pos) self.state = RUNNING;
-			self.schedule(now);
-			if (self.loop && self.pos >= self.loop_end) self.start(now, self.loop_start);
 		case RUNNING:
 			if (!self.in_tempo())
 			{
@@ -442,8 +414,8 @@ fn void Session.update(&self, double now)
 			}
 			if (self.loop && self.pos >= self.loop_end - 1e-9)
 			{
-				// The next pass, with a count-in (D12).
-				self.start(now, self.loop_start);
+				// The next pass (D12), from the moment the loop's end was reached.
+				self.next_pass(math::min(self.when(self.loop_end), now), now);
 				return;
 			}
 			self.schedule(now);

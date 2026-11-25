@@ -29,6 +29,9 @@ It was written for future AI agents (and humans) starting without any chat histo
 6. Pending items in section 4 are **not decided**. Ask before relying on them.
 7. **Current state:** milestone 1 is implemented, plus the follow-ups D87–D120 — see `planning/M1_STATUS.md`.
    Milestone 2 (D121–D142, D143–D177) is built; symbol info is D178–D186, colours and folders D187–D190, playback D191–D192, play screen D193–D194, key range D195–D202 — see `planning/M2_PLAN.md`.
+   The owner declared milestone 2 complete (D203); bug fixes from it come along the way. Milestone 3 is statistics:
+   judging, results screen and run history (D205), after removing the count-in (D204): D208–D211 and D216–D223,
+   plan in `planning/M3_PLAN.md`; the keyboard control bar is D212–D215.
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -42,6 +45,8 @@ It was written for future AI agents (and humans) starting without any chat histo
 > individual parts over and over again and also the falling blocks visualization. basically we want 2
 > visualization modes: the sheet music and the falling blocks. We need to be able to import any midi file
 > and all keybindings that exist will need to be able to bound to midi keys too, not just the keyboard.
+
+Later change (D207, 2026-11-25): **there will be no falling-blocks visualization**; the sheet music is the only view.
 
 Background: the owner is a piano beginner who wants to **learn classical pieces**. They tried Neothesia,
 PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hence building their own.
@@ -70,8 +75,8 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D16 | MIDI binding clash | **Anything, anywhere:** any MIDI message bindable at any time; a bound piano key never counts as a played note |
 | D17 | Look | **One built-in osu!-like theme, configurable colours** (no skin system) |
 | D18 | Key range shown | **Fit to piece/segment**; notes outside the configured physical keyboard range are marked |
-| D19 | Latency | **Calibration wizard + manual ms offset** |
-| D20 | Timing aids | **Metronome, Count-in, Live timing feedback.** No visual beat pulse |
+| D19 | Latency | **Calibration wizard + manual ms offset** (both in milestone 3, D210) |
+| D20 | Timing aids | **Metronome, Count-in, Live timing feedback.** No visual beat pulse (count-in removed by D204) |
 | D21 | Audio output | **miniaudio**; mtrain mixes FluidSynth + metronome + UI sounds itself |
 | D22 | File syntax | **INI** (settings, bindings, per-piece data) **+ append-only CSV** (run history) |
 | D23 | Hands for MIDI | **Auto + editable:** tracks/channels if present, else pitch/voice-continuity split; manual reassignment saved per piece |
@@ -95,28 +100,28 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D41 | Licence | **AGPL-3.0**; variant **AGPL-3.0-only** (D49) |
 | D42 | Data location | **XDG:** `~/.config/mtrain`, `~/.local/share/mtrain` |
 | D43 | UI language | **English, translatable later** (all strings through a lookup table) |
-| D44 | Hit windows | **Difficulty slider, medium default:** Perfect ±35 ms, Great ±70, Good ±120, Miss beyond ±180; windows saved with each run |
+| D44 | Hit windows | **Difficulty slider, medium default:** Perfect ±35 ms, Great ±70, Good ±120, Miss beyond ±180; windows saved with each run (**no slider: fixed medium windows, D211**) |
 | D45 | Mastery definition | **Best grade only:** mastery = best grade (SS/S/A/...) at full tempo |
 | D46 | Master clock | **Audio clock** |
 | D47 | Threads | **Main + audio + MIDI** (+ short-lived import workers) |
 | D48 | Language & project | **C3** (c3c 0.8.6), project `mtrain` at `~/software/mtrain`, git |
 | D49 | Licence variant | **AGPL-3.0-only** (SPDX text in `LICENSE`) |
 | D50 | Window modes | **Windowed + borderless fullscreen**; no exclusive fullscreen |
-| D51 | Accuracy % and grades | **Continuous timing error**, curve **plateau + linear**: 100 % within ±15 ms, falling linearly to 0 % at the Miss boundary (±180 ms at medium); the slope/Miss boundary scales with the difficulty slider, the ±15 ms plateau is fixed (D63). Wrong notes score 0 %. Grades: **SS 100 %, S ≥ 95 %, A ≥ 90 %, B ≥ 80 %, C ≥ 70 %, D below** |
+| D51 | Accuracy % and grades | **Continuous timing error**, curve **plateau + linear**: 100 % within ±15 ms, falling linearly to 0 % at the Miss boundary (±180 ms at medium); the slope/Miss boundary scales with the difficulty slider, the ±15 ms plateau is fixed (D63). Wrong notes score 0 %. Grades: **SS 100 %, S ≥ 95 %, A ≥ 90 %, B ≥ 80 %, C ≥ 70 %, D below** (no slider since D211: always ±180 ms) |
 | D52 | Judgement labels | **Kept:** Perfect/Great/Good/Miss pop up per note (windows from D44) as feedback and decide combo; **Miss and wrong notes break combo**. Accuracy % comes only from the D51 curve |
 | D53 | Tempo ramp | **Adaptive both ways:** start 70 %, +2.5 % after 3 runs in a row with ≥ 95 % accuracy, −5 % after 2 runs in a row below 85 %. Lower and upper limits **configurable** (globally and per segment), defaults **40 %–100 %** |
 | D54 | Pedal judging | Pedal down/up windows **2× the note windows**; counts toward accuracy; **never breaks combo** |
 | D55 | Replay file format | **Plain-text CSV:** header (piece hash, segment, mode, tempo, offsets) + one line per input event (song-timeline µs, raw MIDI bytes); export to `.mid` on demand |
 | D56 | Auto-save PB replays | **On by default** (setting). A personal best is per piece/segment, mode and tempo |
 | D57 | Sounds | No SoundFont in the repo; a setting points to an `.sf2`, default Salamander if found, else FluidR3/freepats. Metronome click **synthesized in code**. Synthesized UI sounds (menu clicks, hit feedback, combo break) **on by default** |
-| D58 | Default keyboard bindings | Space play/pause · Esc pause menu/back · R restart run/segment · ← previous segment · → next segment · ↑ tempo +5 % · ↓ tempo −5 % · Tab switch view (sheet ↔ blocks) · H cycle hands left → right → both (originally 1/2/3; changed by D86) · L loop on/off · M metronome on/off · F12 debug overlay (debug builds). **No MIDI bindings by default** |
+| D58 | Default keyboard bindings | Space play/pause · Esc pause menu/back · R restart run/segment · ← previous segment · → next segment · ↑ tempo +5 % · ↓ tempo −5 % · Tab switch view (sheet ↔ blocks; dropped, no blocks view, D207) · H cycle hands left → right → both (originally 1/2/3; changed by D86) · L loop on/off · M metronome on/off · F12 debug overlay (debug builds). **No MIDI bindings by default** |
 | D59 | Source layout | **Feature folders** in `src/` (see round 15); `test/` mirrors `src/` |
 | D60 | Milestone 1 order | **Visual first:** (a) window + GL 3.3 renderer + frame limiter → (b) SDF text (Nunito, Bravura) → (c) own UI + ImGui debug overlay → (d) ALSA MIDI + event monitor screen → (e) miniaudio + FluidSynth + metronome → (f) storage (INI/CSV), XDG paths, string table → (g) bindings + binding editor screen → (h) MIDI/MusicXML import into the score model. **Done** = every part works through debug/test screens and has unit tests; no play modes |
 | D61 | HiDPI | **Monitor content scale × a manual UI-scale multiplier** (setting, e.g. 90 %–150 %) |
 | D62 | Wait-mode stats | **Not scored:** no score, no run-history entry, no replay; only practice time is recorded |
-| D63 | Accuracy plateau | The **±15 ms** full-score zone is **fixed**; only the slope/Miss boundary scales with difficulty |
+| D63 | Accuracy plateau | The **±15 ms** full-score zone is **fixed**; only the slope/Miss boundary scales with difficulty (nothing scales since D211) |
 | D64 | Rhythm-only scoring | **One hit per onset** (single note or chord start needs one press, any key), judged with the D51 curve and D52 labels; extra presses ignored |
-| D65 | Personal bests | **Separate per difficulty setting** (per piece/segment, mode, tempo **and** difficulty) |
+| D65 | Personal bests | **Separate per difficulty setting** (per piece/segment, mode, tempo **and** difficulty) (no setting any more, D211: per piece/segment, mode and tempo) |
 | D66 | SPDX declaration | `// SPDX-License-Identifier: AGPL-3.0-only` (plus a copyright line) **at the top of every source file** |
 | D67 | Player level | **osu!-style performance points (pp)**; aggregation in D84, full pieces only (D85) |
 | D68 | Hands separately | Other hand **auto-played (audible) and shown greyed**; global default, overridable per segment |
@@ -124,7 +129,7 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D70 | Segment actions | Bindable, in addition to previous/next segment: **jump to segment N (1–9), set segment start/end at playhead, previous/next bar, save current loop as segment** |
 | D71 | Ornament judging | **Lenient:** grace notes, turns, mordents must be played (right pitches, right order) within a wide window around their beat, exact timing not judged; trills judged on alternating the right two notes for roughly the written duration; arpeggios: notes in order within the window; ornaments **never break combo** |
 | D72 | Calibration wizard | **Two steps:** (1) tap any key along to a click for ~30 s, median error = audio/input offset; (2) tap along to a flashing marker without sound = visual offset. Both saved and editable in ms |
-| D73 | Difficulty rating | **Automatic only**, from the notes (note density, speed, chord sizes, hand stretches/jumps, polyrhythm between hands), shown as stars; no manual override |
+| D73 | Difficulty rating | **Automatic only**, from the notes (note density, speed, chord sizes, hand stretches/jumps, polyrhythm between hands), shown as stars; no manual override (**dropped by D206**) |
 | D74 | Launchkey buttons | Capture what its buttons/pads send **during the bindings milestone** (the binding editor shows incoming messages) |
 | D75 | GLFW binding | **Official C3 binding** vendored into `lib/`; `c3lang/glfw` and `c3lang/glfw34` get inspected first and the one that links the system libglfw is chosen; **owner confirms the variant** |
 | D76 | OpenGL loading | **Official `c3lang/opengl` binding**, vendored |
@@ -134,8 +139,8 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D80 | Song select | **osu!-style carousel:** list on the right with search, sort (title, composer, difficulty, last played, mastery) and filters; details panel on the left (difficulty stars, best grades, segments, mastery) |
 | D81 | Stats dashboard | **Practice calendar + streaks** (calendar heatmap, current/longest streak, weekly totals) · **Player level & performance** (total pp, level, rank progress, top runs) · **Progress graphs** (accuracy and tempo over time per piece/segment). No mastery overview on the dashboard |
 | D82 | Notation edit mode | **Edit on the sheet:** select notes, fix via shortcuts / context menu: respell enharmonic, change duration, move to other voice or staff/hand, tie/untie, change clef/key/time at a bar; saved per piece as overrides |
-| D83 | Hand reassignment | **Paint in the falling-blocks edit mode:** click/drag blocks to toggle left/right hand, colours and sheet staves update live; saved per piece |
-| D84 | pp aggregation | **osu!-style weighted top runs:** run pp = piece difficulty × a steep accuracy factor (95 % worth much more than 90 %); only the best run per piece counts; total = best runs sorted, weighted 100 %, 95 %, 90 %, … (0.95^n) |
+| D83 | Hand reassignment | **Paint in the falling-blocks edit mode:** click/drag blocks to toggle left/right hand, colours and sheet staves update live; saved per piece (no blocks view any more, D207: needs a new place, e.g. D82's edit mode) |
+| D84 | pp aggregation | **osu!-style weighted top runs:** run pp = piece difficulty × a steep accuracy factor (95 % worth much more than 90 %); only the best run per piece counts; total = best runs sorted, weighted 100 %, 95 %, 90 %, … (0.95^n) (needs a new basis: no difficulty rating, D206) |
 | D85 | Segment pp | **Full pieces only:** segment runs earn no pp (still tracked in history and mastery) |
 | D86 | Default keys for D70 actions | **1–9** jump to segment 1–9 · **[** set segment start at playhead · **]** set segment end at playhead · **Shift+←** previous bar · **Shift+→** next bar · **S** save current loop as segment · **H** cycles hands left → right → both (replaces 1/2/3 from D58) |
 | D87 | File dialog | **Own in-app file browser** drawn with mtrain's UI: folder list, places sidebar (Home, Downloads, ~/midi, GTK bookmarks, recent folders), typed path, filter to .mid/.midi/.musicxml/.xml/.mxl, remembers the last folder; opened by "Browse…" on the Library screen |
@@ -172,9 +177,9 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D118 | System MIDI messages (PV31) | **SysEx bindable:** actions can be bound to a specific SysEx message; clock, active sensing and other system messages are still dropped |
 | D119 | GLFW binding bug (PV61) | **Not reported** upstream; our own correct declaration stays |
 | D120 | Saving settings (PV43) | **Confirmed:** Save button + always on exit |
-| D121 | Milestone 2 scope | **Sheet music first:** the engraver (scroll view), MusicXML + MIDI→sheet converter, a play screen with Wait and Listen modes and the practice tools, main menu, song select. Falling blocks, scoring, results and stats come later |
+| D121 | Milestone 2 scope | **Sheet music first:** the engraver (scroll view), MusicXML + MIDI→sheet converter, a play screen with Wait and Listen modes and the practice tools, main menu, song select. Falling blocks, scoring, results and stats come later (falling blocks dropped, D207) |
 | D122 | Song select | **osu!-style carousel now** (D80) |
-| D123 | Falling-blocks layout | **Both orientations, switchable:** keyboard at the bottom (blocks fall) and keyboard on the left (notes move right-to-left); built after milestone 2 |
+| D123 | Falling-blocks layout | **Both orientations, switchable:** keyboard at the bottom (blocks fall) and keyboard on the left (notes move right-to-left); built after milestone 2 (**dropped by D207**) |
 | D124 | Main menu | **osu!-like:** Play (song select), Import, Settings, Bindings, Quit; MIDI monitor and audio test under Settings → Diagnostics for everyone; renderer/text/UI test screens in debug builds only |
 | D125 | Sheet layout order (D08) | **Horizontal scroll first** (playing order, repeats written out, D39); page view in a later milestone |
 | D126 | Notation scope in M2 | **Full D33 scope** |
@@ -183,11 +188,11 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D129 | Scroll behaviour | **Fixed playhead** (about a third of the width); the music glides under it (in Wait mode to the next chord when it is played) |
 | D130 | Wait mode display | **Sheet + keyboard strip:** the chord to play highlighted on the sheet (pink right / blue left hand) and a slim on-screen keyboard under the staves showing its keys and the keys pressed |
 | D131 | Wrong notes (D28) | **Red ghost notehead** at the played pitch on the sheet (with accidental if needed), fading; the key also lights red on the strip |
-| D132 | M2 practice features | **All:** Listen mode · tempo % + metronome + count-in · loop a bar range + hands separately (D68) · saved segments with the D70/D86 keys |
+| D132 | M2 practice features | **All:** Listen mode · tempo % + metronome + count-in (removed, D204) · loop a bar range + hands separately (D68) · saved segments with the D70/D86 keys |
 | D133 | Converter: rhythm | **Adaptive per beat:** for each beat the simplest grid that fits its notes within a tolerance (4th, 8th, 16th, 32nd, triplets/sextuplets) |
 | D134 | Converter: voices | **Up to 2 voices per staff** (automatic separation) |
 | D135 | Converter: spelling | **Context-aware** (key + melodic/harmonic neighbours, line-of-fifths); key detected from the notes when the file has none |
-| D136 | Edit mode (D24/D82) | **Next milestone** |
+| D136 | Edit mode (D24/D82) | **Next milestone** (changed by D205: later) |
 | D137 | Starting a piece | **Options panel, then start:** mode, tempo %, hands, segment/loop; remembered per piece (Enter twice repeats the last setup) |
 | D138 | Sheet size | **Setting + zoom keys:** staff size in Settings (default: grand staff ≈ a third of the screen height), Ctrl+wheel and Ctrl+= / Ctrl+- (bindable) in the play screen |
 | D139 | Pause menu | **Continue / Restart / Options / Quit** (to song select); the music stops while it is open; navigable (D100) |
@@ -254,6 +259,27 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D200 | Manual range input | **Note name fields:** lowest and highest note typed, e.g. C2 and C6 |
 | D201 | Detecting the range | **Lowest, then highest:** after Detect, "play your lowest key", then "play your highest key" |
 | D202 | The keyboard's octave buttons | **Fixed until detected:** the range stays as set; after shifting octaves the range is detected (or typed) again |
+| D203 | Milestone 2 | **Complete** (owner, 2026-11-25); the bug fixes left from it are done along the way |
+| D204 | Count-in (changes D20, D12, D132) | **Removed, for good:** no count-in anywhere ("not needed and will never be"); playing starts at once and a loop's next pass follows straight on |
+| D205 | Milestone 3 scope (changes D136) | **Statistics: judging, results screen, run history.** Everything else (edit mode, page view, calibration, beat tracking, …) later |
+| D206 | Difficulty rating (changes D73) | **None:** no difficulty rating; what used it (stars and difficulty sort in D80, pp in D84) needs a new basis when it comes up |
+| D207 | Falling blocks (changes the vision, D123, D58, D83) | **Never:** no falling-blocks view, "it hinders learning actual pieces and reading notes"; the keyboard strip stays at the bottom, no orientation switch |
+| D208 | Scored play (D10 Realtime scored, D157) | **A "Play" hand mode:** a fourth mode per hand; the music runs in tempo and never waits, and that hand's notes are judged. A run is scored when at least one hand is on Play and no hand waits; Listen and Muted hands play along or stay silent as before |
+| D209 | Milestone 3 extras | **None:** Rhythm-only (D64), replays (D38/D55/D56), the weak-spot heatmap (D69) and the tempo ramp (D53) come later (none was picked) |
+| D210 | Latency correction (D19, D72) | **Calibration wizard in milestone 3:** D72's two steps (tap along to a click, then to a flash) plus the editable ms values |
+| D211 | Hit windows (changes D44, D51, D63, D65) | **One fixed set, no slider:** always the medium windows (Perfect ±35 ms, Great ±70, Good ±120, Miss beyond ±180); accuracy 100 % within ±15 ms, falling linearly to 0 % at ±180 ms; personal bests per piece/segment, mode and tempo |
+| D212 | Control bar from the keyboard (D158) | **Enter opens it while playing** (owner's request; a bindable action); while open, its controls are reached with the menu keys (D98) |
+| D213 | Music while the bar is open | **Keeps playing;** changes apply at once, as with the mouse |
+| D214 | Keys while the bar is open (D100) | **Non-clashing play keys work:** the menu keys go to the bar; play keys the menu doesn't use (R, M, 1–9, [ ], S, Shift+←/→, …) keep their meaning; the clashing ones (Space, arrows, H, L, Enter) belong to the bar |
+| D215 | Closing the bar | **Esc closes it** (it doesn't open the pause menu then); it stays open until then |
+| D216 | Scored runs with a loop or segment | **Each pass is a run** of that segment (D85: in history, no pp); the loop goes on, a short result for the pass shows briefly, the full results screen comes when you stop |
+| D217 | Runs left before their end (Quit, Restart, a jump) | **Not recorded:** only finished runs (the piece's end or a completed loop pass) go into the history |
+| D218 | Where the history shows | **Song select + a history screen:** song select's details panel shows the selected piece's best result and last runs; a history screen per piece lists every run with accuracy and tempo graphs (D13) |
+| D219 | Live view of a scored run (D52, D20) | **All four:** judgement pop-ups at each judged note · hit-error bar · combo + accuracy · noteheads tinted by their judgement once played |
+| D220 | Changes during a scored run | **The run stops counting:** a change of tempo, hand mode or rubato applies at once, but that run gets no result and is not recorded; the next start, restart or loop pass is scored with the new setup |
+| D221 | Run history storage (D22) | **One global file:** `~/.local/share/mtrain/runs.csv`, append-only, one line per run with the piece's hash (survives removing and re-importing a piece) |
+| D222 | Practice time (D13, D62) | **Recorded from milestone 3:** time spent playing on the play screen (any mode, while running) is logged per piece and day; shown once the stats dashboard exists |
+| D223 | Milestone 3 build order | **Thin slice first:** (1) Play hand mode + judging + live view, (2) results screen, (3) run history in song select + history screen, (4) calibration wizard — see `planning/M3_PLAN.md` |
 
 ---
 
@@ -714,6 +740,40 @@ Owner: "finish number 3 first, then 5 and 6".
 - **D200 Manual:** 88-key picture (rec) · **Note name fields** · Both.
 - **D201 Detect:** **Lowest, then highest (rec)** · Play freely.
 - **D202 Octaves:** Follow the shift (rec) · **Fixed until detected**.
+
+### Round 45 (2026-11-25): after milestone 2 (the owner's direction, no options offered)
+Owner: "i decide that milestone 2 is complete, only some bugfixes from it remain but we will move on for now. we
+first want to remove count-in, its not needed and will never be. afterwards we will start with the statistics which
+means judging, results screen and run history. we do not need a difficulty rating. i decided we will not be
+implementing a falling blocks visualization since it hinders learning actual pieces and reading notes. the keyboard
+will stay at the bottom, no need for a switch. everything else can be done later."
+→ D203 (milestone 2 complete), D204 (no count-in), D205 (milestone 3: judging, results, run history), D206 (no
+difficulty rating), D207 (no falling blocks, keyboard at the bottom).
+
+### Round 46 (2026-11-25): milestone 3, statistics
+- **D208 Scored play:** **Play hand mode (rec)** · Separate scored run (a "Scored run" button; Wait/Listen/Muted never
+  judged).
+- **D209 Extras in M3 (multi-select):** Rhythm-only mode · Replays · Weak-spot heatmap · Tempo ramp — **none picked**.
+- **D210 Latency:** Manual offset now, wizard later (rec) · **Calibration wizard now** · No offset yet.
+- **D211 Strictness:** Keep the slider (rec) · **One fixed set of windows**.
+
+### Round 47 (2026-11-25): keyboard control bar (owner: "the on-screen top UI should also be keyboard-accessible if open. it should be opened by the enter key while playing")
+- **D213 Music while open:** **Keeps playing (rec)** · Pauses while open.
+- **D214 Play keys while open:** All go to the bar (rec) · **Non-clashing ones work**.
+- **D215 Closing:** **Esc closes it (rec)** · Esc, or Enter on nothing · Esc or a click outside.
+
+### Round 48 (2026-11-25): milestone 3, runs and what you see
+- **D216 Loop runs:** **Each pass (rec)** · The whole session · Loops aren't scored.
+- **D217 Unfinished runs:** **Not recorded (rec)** · Kept as incomplete.
+- **D218 History:** **Song select + history screen (rec)** · Song select only · History screen only.
+- **D219 Live view (multi-select):** **Judgement pop-ups** · **Hit-error bar** · **Combo + accuracy** · **Coloured
+  noteheads** (all picked).
+
+### Round 49 (2026-11-25): milestone 3, rules, storage and order
+- **D220 Changes mid-run:** **Run stops counting (rec)** · Locked while scoring · Allowed, run kept.
+- **D221 Storage:** **One global file (rec)** · Per piece.
+- **D222 Practice time:** **Record it now (rec)** · Later, with the dashboard.
+- **D223 Order:** **Thin slice first (rec)** · Calibration first.
 
 ---
 

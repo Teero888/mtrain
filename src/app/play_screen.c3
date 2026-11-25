@@ -4,10 +4,12 @@
  The play screen (milestone 2 step 2): the engraved piece scrolling under a fixed playhead (D129), each hand
  waited for, played for you or muted (D157; D28/D160 waiting, D140 in tempo after your chord), the chord to play
  highlighted pink/blue (D130), wrong notes as fading red ghosts (D131), a keyboard strip in the hand colours
- (D159), tempo %, metronome and count-in (D20).
+ (D159), tempo % and metronome (D20; no count-in, D204).
 
  Controls (D158): a bar slides down from the top when the mouse goes to the top edge: play/pause, restart, each
- hand's mode, tempo, metronome, rubato; changes apply at once. A piece opens
+ hand's mode, tempo, metronome, rubato; changes apply at once. Enter opens it for the keyboard (D212-D215): it stays
+ open, the menu keys move through its controls while the music goes on and the other play keys still work; Esc
+ closes it. A piece opens
  ready at bar 1; Space or Play starts. The bar shows only while hovered (a small arrow tab under the minimap
  hints at it). Esc: pause menu (D139). The position: drag the sheet,
  or click / drag the minimap along the top edge (the whole piece, notes per bar in the hand colours).
@@ -50,6 +52,7 @@ struct PlayScreen
 	// D158 control bar
 	float bar_open;      // 0 hidden .. 1 shown (animated)
 	double bar_until;    // stays open until then (seconds, UI clock)
+	bool bar_keys;       // D212: opened with Enter: stays open, its controls take the menu keys, until Esc (D215)
 	// Seeking by dragging the sheet or the minimap
 	bool dragging;       // the left button went down on the sheet (a drag once it moves, else a click, D178)
 	bool drag_moved;
@@ -363,6 +366,7 @@ fn void App.play_pause_menu(&self)
 	if (p.has_session) p.ses.pause(self.play_now());
 	self.play_flush();
 	p.panel = PAUSE;
+	p.bar_keys = false;
 	self.ui.nav_focus = self.ui.id(i18n::tr("play.continue"));
 	self.ui.nav_visible = true;
 }
@@ -396,7 +400,11 @@ fn void App.play_back(&self)
 			self.play_flush();
 		case FINISHED: self.play_quit();
 		case NONE:
-			if (p.ses.state == READY)
+			if (p.bar_keys)
+			{
+				self.play_bar_close(); // D215: Esc closes the keyboard-opened control bar
+			}
+			else if (p.ses.state == READY)
 			{
 				self.play_quit();
 			}
@@ -438,7 +446,7 @@ fn void App.play_set_rubato(&self, bool on)
 	p.tl.build(&p.score, on);
 	self.play_density();
 	self.play_new_session(p.tl.sec_at(tick));
-	if (st == RUNNING || st == COUNT_IN) self.play_toggle();
+	if (st == RUNNING) self.play_toggle();
 }
 
 <* Play-context actions (D58). *>
@@ -449,6 +457,7 @@ fn void App.play_action(&self, Action a)
 	switch (a)
 	{
 		case PLAY_PAUSE: self.play_toggle();
+		case CONTROL_BAR: self.play_bar_open();
 		case RESTART: self.play_restart();
 		case TEMPO_UP: self.play_set_tempo(p.tempo_pct + 5);
 		case TEMPO_DOWN: self.play_set_tempo(p.tempo_pct - 5);
@@ -519,7 +528,9 @@ fn void App.draw_play(&self)
 		u.pop_layout();
 		return;
 	}
-	self.set_binding_context(p.panel == NONE ? bind::Context.PLAY : bind::Context.MENU);
+	// D214: with the control bar open from the keyboard, the menu keys go to it and the other play keys still work.
+	bool bar_keys = p.panel == NONE && p.bar_keys;
+	self.set_binding_context(p.panel == NONE && !bar_keys ? bind::Context.PLAY : bind::Context.MENU, bar_keys);
 	self.play_apply_range();
 	RunState before = p.ses.state;
 	p.ses.update(self.play_now());
@@ -528,6 +539,7 @@ fn void App.draw_play(&self)
 	{
 		self.info_close(false);
 		p.panel = FINISHED;
+		p.bar_keys = false;
 		self.ui.nav_focus = self.ui.id(i18n::tr("play.restart"));
 	}
 
@@ -610,7 +622,6 @@ fn void App.draw_play_header(&self, float w)
 	switch (p.ses.state)
 	{
 		case READY: state = i18n::tr("play.ready");
-		case COUNT_IN: state = i18n::tr("play.count_in");
 		case PAUSED: state = i18n::tr("play.paused");
 		case FINISHED: state = i18n::tr("play.finished");
 		default: state = "";
@@ -942,6 +953,25 @@ fn float App.play_bar_height(&self)
 }
 
 const float BAR_SCALE = 0.8f; // the control bar's widgets are smaller than the menus'
+const String BAR_TOGGLE_ID = "###play-toggle";
+
+<* D212: Enter while playing opens the control bar for the keyboard, focus on Play/Pause; the music goes on (D213). *>
+fn void App.play_bar_open(&self)
+{
+	PlayScreen* p = &self.play_screen;
+	p.bar_keys = true;
+	self.ui.nav_focus = self.ui.id(BAR_TOGGLE_ID);
+	self.ui.nav_visible = true;
+}
+
+<* D215: closes the keyboard-opened control bar (it stays while the mouse is on it, as before). *>
+fn void App.play_bar_close(&self)
+{
+	PlayScreen* p = &self.play_screen;
+	p.bar_keys = false;
+	p.bar_until = 0;
+	self.ui.nav_focus = 0;
+}
 
 <*
  D158: the control bar (compact: one row on wide windows, two otherwise). It slides down when the mouse is near
@@ -955,7 +985,7 @@ fn void App.draw_play_bar(&self, float w)
 	double t = gfx::time();
 	bool near = u.in.my < BAR_TRIGGER || (p.bar_open > 0.5f && u.in.my < MINIMAP_H + bar_h + 16);
 	if (near && !p.dragging) p.bar_until = t + BAR_LINGER;
-	bool want = t < p.bar_until; // owner: only while hovered
+	bool want = p.bar_keys || t < p.bar_until; // owner: only while hovered (or opened with Enter, D212)
 	float k = 1 - math::exp(-14 * u.dt);
 	p.bar_open += ((want ? 1.0f : 0.0f) - p.bar_open) * k;
 	if (p.bar_open < 0.01f)
@@ -990,7 +1020,8 @@ fn void App.draw_play_bar(&self, float w)
 
 	u.begin_row(row);
 	bool running = p.ses.running();
-	String toggle = string::tformat("%s##play-toggle", i18n::tr(running ? "play.pause" : "play.play"));
+	// A stable id (###) so the keyboard focus stays on it when Play turns into Pause.
+	String toggle = string::tformat("%s%s", i18n::tr(running ? "play.pause" : "play.play"), BAR_TOGGLE_ID);
 	if (u.button(toggle, 100, true)) self.play_toggle();
 	if (u.button(i18n::tr("play.restart"), 100)) self.play_restart();
 	u.space(16);

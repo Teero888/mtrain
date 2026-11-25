@@ -312,7 +312,7 @@ fn void App.songs_preview(&self)
 			ss.ses.init(&ss.tl, LISTEN, LISTEN, 1, false);
 			ss.has_session = true;
 			double now = self.play_now();
-			ss.ses.start(now, 0, false);
+			ss.ses.start(now, 0);
 			ss.started = now;
 		}
 	}

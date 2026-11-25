@@ -268,6 +268,7 @@ struct Bindings
 	HashMap{ulong, char} cc_state; // last value per (device, channel, controller), for press detection
 	List{Action} fired;            // actions fired since the last clear
 	Context context;               // D100: MENU or PLAY; GLOBAL actions always fire
+	bool play_below;               // D214: in MENU, PLAY actions fire too, on triggers no MENU action uses
 }
 
 fn void Bindings.init(&self)
@@ -414,6 +415,22 @@ fn bool repeats(Action a)
 
 fn bool Bindings.active(&self, Action a) => a.context == GLOBAL || a.context == self.context;
 
+<*
+ Whether trigger t of action a fires now: those of active actions; with play_below (D214, the control bar open
+ from the keyboard) also a PLAY action's trigger that no MENU action uses (the menu wins where they share one).
+*>
+fn bool Bindings.live(&self, Action a, Trigger* t)
+{
+	if (self.active(a)) return true;
+	if (!self.play_below || self.context != MENU || a.context != PLAY) return false;
+	foreach (m : Action::values)
+	{
+		if (m.context != MENU) continue;
+		foreach (&o : self.triggers[m.ordinal]) if (o.same(t)) return false;
+	}
+	return true;
+}
+
 <* Feeds a GLFW key event; fired actions are appended to `fired`. Returns true if it matched a binding. *>
 fn bool Bindings.handle_key(&self, int key, int action, int mods)
 {
@@ -422,10 +439,9 @@ fn bool Bindings.handle_key(&self, int key, int action, int mods)
 	bool matched = false;
 	foreach (a : Action::values)
 	{
-		if (!self.active(a)) continue;
 		foreach (&t : self.triggers[a.ordinal])
 		{
-			if (t.kind != KEY || t.key != key || t.mods != mods) continue;
+			if (t.kind != KEY || t.key != key || t.mods != mods || !self.live(a, t)) continue;
 			matched = true;
 			if (action == (int)glfw::PRESS || repeats(a)) self.fired.push(a);
 		}
@@ -454,10 +470,9 @@ fn bool Bindings.handle_midi(&self, MidiEvent* ev, String device)
 	}
 	foreach (a : Action::values)
 	{
-		if (!self.active(a)) continue;
 		foreach (&t : self.triggers[a.ordinal])
 		{
-			if (t.kind == KEY || !device_matches(t, device) || !channel_matches(t, ev.channel)) continue;
+			if (t.kind == KEY || !device_matches(t, device) || !channel_matches(t, ev.channel) || !self.live(a, t)) continue;
 			switch (t.kind)
 			{
 				case MIDI_NOTE:
@@ -490,10 +505,10 @@ fn void Bindings.bound_notes(&self, ulong[32]* bits)
 	*bits = {};
 	foreach (a : Action::values)
 	{
-		if (!self.active(a)) continue; // D114: a note bound to a menu action plays normally while playing
+		// D114: a note bound to a menu action plays normally while playing.
 		foreach (&t : self.triggers[a.ordinal])
 		{
-			if (t.kind != MIDI_NOTE) continue;
+			if (t.kind != MIDI_NOTE || !self.live(a, t)) continue;
 			for (int ch = 0; ch < 16; ch++)
 			{
 				if (t.channel >= 0 && t.channel != ch) continue;

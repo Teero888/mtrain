@@ -37,10 +37,10 @@ enum Action : char (String name, String default_keys, Context context)
 	NEXT_SEGMENT { "next_segment", "key:Right", PLAY },
 	TEMPO_UP { "tempo_up", "key:Up", PLAY },
 	TEMPO_DOWN { "tempo_down", "key:Down", PLAY },
-	SWITCH_VIEW { "switch_view", "key:Tab", PLAY },
 	CYCLE_HANDS { "cycle_hands", "key:H", PLAY },
 	LOOP_TOGGLE { "loop_toggle", "key:L", PLAY },
 	METRONOME_TOGGLE { "metronome_toggle", "key:M", PLAY },
+	CONTROL_BAR { "control_bar", "key:Enter, key:KeypadEnter", PLAY }, // D212
 	// Segments (D70, D86)
 	JUMP_SEGMENT_1 { "jump_segment_1", "key:1", PLAY },
 	JUMP_SEGMENT_2 { "jump_segment_2", "key:2", PLAY },

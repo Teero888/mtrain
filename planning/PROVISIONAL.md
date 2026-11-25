@@ -470,7 +470,8 @@ of the Liszt Rhapsody No. 2 and four Für Elise files from `~/midi`.
   No metronome and no count-in in Wait mode (answers the M2 plan's question provisionally). A wrong key leaves a
   red notehead for 1.2 s, just right of the chord, on the staff of the closest key in the chord, spelled in the
   key with an accidental when needed, plus ledger lines; its key on the strip lights red while held.
-- **PV103 Listen mode:** a one-bar count-in at the starting bar's tempo (the plan's "count-in length"); the
+- **PV103 Listen mode:** a one-bar count-in at the starting bar's tempo (the plan's "count-in length"; removed by
+  D204, see PV164); the
   metronome clicks the timeline's beats (dotted beats in compound meters), accented on the downbeat. Tempo 20–200 %
   in 5 % steps (↑/↓, slider); a change, pause or metronome toggle reschedules from the playhead (notes sounding
   there are struck again).
@@ -599,7 +600,8 @@ six CC0 OpenScore Lieder piano parts (D169; kept outside the repo).
 `src/app/play_practice.c3`, looping in `Session` (`set_loop`).
 - **PV126 Loops:** bars are counted in playing order (the first and second time through a repeat are different
   bars). L with nothing marked loops the bar at the playhead; [ sets the loop's start to the playhead's bar (the
-  end stays when it is after it), ] its end. In tempo each pass starts again with a one-bar count-in (D12) and
+  end stays when it is after it), ] its end. In tempo each pass starts again with a one-bar count-in (D12; replaced by
+  PV164) and
   nothing after the loop's end is scheduled; when only waiting, the loop's first chord comes right after its last
   (no count-in, as PV102). Moving the position outside the loop by hand (sheet, minimap, bar keys) switches the
   loop off (the range stays marked). R restarts at the loop's start while it is on.
@@ -609,7 +611,7 @@ six CC0 OpenScore Lieder piano parts (D169; kept outside the repo).
 - **PV128 Segments (D172):** saved in piece.ini as `[segment.N]` name, from, to (bars in playing order from 0),
   right, left (hand modes), tempo. A new segment is named after its bars ("bars 5-12", the written numbers); S
   saves the loop (or selects the saved segment with the same bars). Choosing a segment applies its hand modes and
-  tempo, loops it and starts at its first bar (with a count-in when running). While a segment is active, changes
+  tempo, loops it and starts at its first bar (with a count-in when running; none since D204). While a segment is active, changes
   to hand modes and tempo are kept in it (written when leaving the piece, renaming with Enter, saving or deleting
   a segment). ← / → go to the previous / next segment (from the active one, or the one around the playhead); with
   none saved they move a bar. Keys 1–9 pick segments 1–9; more can be saved (clicked in the list or reached with
@@ -785,3 +787,32 @@ tempo map exactly) and the piano sound itself (the mp3 is not Salamander).
   anything else is read as Windows-1252 and converted (`src/score/text.c3`): MIDI titles and track names, and
   titles, composers and words from MusicXML (for files declaring Latin-1). Library entries imported before this are
   repaired when the library loads, and their piece.ini is written back in UTF-8.
+
+## Count-in removed, falling blocks dropped (D204, D207; 2026-11-25)
+
+- **PV164 Loop passes without a count-in (D204):** in tempo, the next pass starts at the loop's start at the moment
+  its end was reached on the audio clock, not when the frame noticed it, so the passes keep the tempo exactly (no
+  drift). What still sounds at the loop's end stops there, as before. Known limit: the next pass's first notes are
+  sent when the frame notices the end, so they can sound up to about one frame plus one audio buffer late (at the
+  default FPS cap a few ms, at most ~15 ms); everything after them is on time. Starting, restarting, resuming,
+  jumping to a bar and choosing a segment all start the music at once.
+- **PV165 No blocks view (D207):** the "Switch view (sheet / blocks)" action (Tab while playing, D58) is removed; a
+  `switch_view` line left in an older bindings.ini is ignored.
+
+## Keyboard control bar (D212-D215; 2026-11-25)
+
+`App.play_bar_open` / `play_bar_close` (`src/app/play_screen.c3`), `Bindings.play_below` / `Bindings.live`
+(`src/bind/bindings.c3`).
+- **PV166 Opening (D212):** the action "Open the control bar" (`control_bar`, PLAY), default Enter and keypad Enter.
+  The keyboard focus starts on Play/Pause (which keeps its focus when it turns from Play into Pause). The mouse
+  works on the open bar as before.
+- **PV167 What gets the focus:** every control the play screen shows while the bar is open: the bar's (including
+  the loop and segment row) and, when the symbol info is open, its Close button. A segment name being edited takes
+  all keys until it is confirmed or cancelled (as every text field).
+- **PV168 The menu wins per trigger (D214):** a play action keeps working through each of its triggers that no menu
+  action uses, MIDI triggers included; a piano key bound to both a menu and a play action is the menu's while the
+  bar is open (and stays silent, D114).
+- **PV169 Closing (D215):** Esc closes the symbol info first (D179), then the bar; the bar then slides up unless the
+  mouse is on it. It also closes when the pause menu or the end-of-piece panel opens.
+- `--play-bar` (with `--play`) opens the bar as Enter does, for screenshots (self-test `play-bar`).
+

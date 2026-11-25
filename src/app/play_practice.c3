@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 <*
- Practice tools on the play screen (milestone 2 step 5): a loop over a range of bars (D12, count-in each pass in
- tempo), set by keys at the playhead (D86: [ and ]) or by right-dragging across bars on the sheet (D170), its edges
+ Practice tools on the play screen (milestone 2 step 5): a loop over a range of bars (D12; in tempo the next pass
+ follows straight on, D204), set by keys at the playhead (D86: [ and ]) or by right-dragging across bars on the sheet (D170), its edges
  draggable (D141); saved segments per piece (D70/D132) that remember their bars, hand modes and tempo (D172),
  listed in the control bar (D171, keys 1-9) and marked on the minimap. Bars are counted in playing order (D39), so
  the first and second time through a repeat are different bars.
@@ -96,7 +96,7 @@ fn void App.play_clear_loop(&self)
 	self.play_flush();
 }
 
-<* Jumps to song second sec, keeping the run going (with a count-in) or ready. Leaving the loop ends it. *>
+<* Jumps to song second sec, keeping the run going or ready. Leaving the loop ends it. *>
 fn void App.play_jump(&self, double sec)
 {
 	PlayScreen* p = &self.play_screen;

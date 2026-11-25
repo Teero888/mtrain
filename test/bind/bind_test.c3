@@ -92,6 +92,45 @@ fn void menu_and_play_contexts() @test
 	assert(b.conflicts(NAV_DOWN, &b.triggers[Action.NAV_DOWN.ordinal][1]) == 1, "global vs menu is a conflict");
 }
 
+<* D212/D214: the control bar opened with Enter takes the menu keys; play keys the menu doesn't use still work. *>
+fn void control_bar_keys() @test
+{
+	Bindings b;
+	b.init();
+	defer b.free();
+	b.context = PLAY;
+	b.handle_key(glfw::KEY_ENTER, (int)glfw::PRESS, 0);
+	assert(b.fired.len() == 1 && b.fired[0] == CONTROL_BAR, "Enter opens the control bar while playing");
+	b.fired.clear();
+	b.context = MENU;
+	b.play_below = true;
+	int[*] keys = { glfw::KEY_SPACE, glfw::KEY_UP, glfw::KEY_LEFT, glfw::KEY_H, glfw::KEY_L, glfw::KEY_ENTER,
+	                glfw::KEY_R, glfw::KEY_M, glfw::KEY_3, glfw::KEY_LEFT_BRACKET, glfw::KEY_S, glfw::KEY_LEFT };
+	int[*] mods = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, glfw::MOD_SHIFT };
+	Action[*] want = { NAV_CONFIRM, NAV_UP, NAV_LEFT, NAV_LEFT, NAV_RIGHT, NAV_CONFIRM,
+	                   RESTART, METRONOME_TOGGLE, JUMP_SEGMENT_3, SET_SEGMENT_START, SAVE_LOOP_AS_SEGMENT, PREV_BAR };
+	foreach (i, k : keys) b.handle_key(k, (int)glfw::PRESS, mods[i]);
+	assert(b.fired.len() == want.len, "fired %d", b.fired.len());
+	foreach (i, a : want) assert(b.fired[i] == a, "%d: %s", i, b.fired[i].name);
+	// A piano key bound to a play action stays an action (and silent) while the bar is open; one bound to the
+	// same note as a menu action belongs to the menu.
+	b.set_from_string(RESTART, "midi:*:ch1:note:50");
+	b.set_from_string(LOOP_TOGGLE, "midi:*:ch1:note:52");
+	b.set_from_string(NAV_DOWN, "midi:*:ch1:note:52");
+	ulong[32] bits;
+	b.bound_notes(&bits);
+	assert(note_blocked(&bits, 0, 50) && note_blocked(&bits, 0, 52));
+	b.fired.clear();
+	MidiEvent restart = { .kind = NOTE_ON, .channel = 0, .data1 = 50, .data2 = 90 };
+	MidiEvent shared = { .kind = NOTE_ON, .channel = 0, .data1 = 52, .data2 = 90 };
+	assert(b.handle_midi(&restart, "dev") && b.handle_midi(&shared, "dev"));
+	assert(b.fired.len() == 2 && b.fired[0] == RESTART && b.fired[1] == NAV_DOWN, "the menu wins a shared note");
+	b.play_below = false;
+	b.fired.clear();
+	b.handle_key(glfw::KEY_R, (int)glfw::PRESS, 0);
+	assert(b.fired.len() == 0, "D100: other menus keep play keys quiet");
+}
+
 fn void midi_notes_cc_and_program() @test
 {
 	Bindings b;

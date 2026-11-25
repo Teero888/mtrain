@@ -82,6 +82,16 @@ else
 	echo "FAIL  play-info (see $log)"
 	fail=1
 fi
+# The control bar opened with Enter (D212): it stays open with the keyboard focus on Play/Pause while the music runs.
+log=build/shots/play-bar.log
+if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \
+   xvfb-run -a -s "-screen 0 1280x720x24" "$bin" --selftest play --play test/data/features.musicxml --play-start listen \
+   --play-bar --frames 60 --screenshot build/shots/play-bar.png >"$log" 2>&1 && ! grep -q '^layout:' "$log"; then
+	echo "ok    play-bar"
+else
+	echo "FAIL  play-bar (see $log)"
+	fail=1
+fi
 # The file browser (D87), opened on test/data so the preview shows the MusicXML fixture.
 log=build/shots/browser.log
 if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \

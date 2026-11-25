@@ -80,7 +80,6 @@ struct Bar
 	long tick;    // play tick of its start
 	long length;
 	double sec;
-	double beat_sec; // length of one beat at its tempo (count-in)
 	int beats;
 }
 
@@ -350,12 +349,10 @@ fn void Timeline.build(&self, Score* s, bool rubato)
 				self.knots.push({ tick + (tc.tick - m.tick), sec + tm.at(tc.tick) - base });
 			}
 			bar_secs = tm.at(m.tick + m.length) - base;
-			bar.beat_sec = tm.at(m.tick + bt) - base;
 		}
 		else
 		{
 			bar_secs = (double)m.length * rate;
-			bar.beat_sec = (double)bt * rate;
 		}
 		self.bars.push(bar);
 		for (long b = 0; b < m.length; b += bt) self.beats.push({ sec, b == 0 });
