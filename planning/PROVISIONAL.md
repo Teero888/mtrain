@@ -625,7 +625,7 @@ six CC0 OpenScore Lieder piano parts (D169; kept outside the repo).
 ## Milestone 2 step 6: main menu and song select (D124, D80, D122, D174–D177; 2026-11-25)
 
 `src/app/main_menu.c3`, `src/app/song_select.c3`; `Library.touch_played`, `Library.remove`.
-- **PV132 Main menu (D174):** a pink treble clef and "mtrain" with the tagline "learn the piano, bar by bar"; the
+- **PV132 Main menu (D174):** a pink treble clef and "mtrain"; the
   app starts on it. Five big buttons; Import opens the file browser over it. Esc does nothing there (Quit is a
   button). Debug builds add "Developer: test screens", the former hub with the renderer, text, UI, library and
   sheet test screens (D124).

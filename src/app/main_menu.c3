@@ -21,8 +21,8 @@ fn void App.draw_main_menu(&self)
 	float logo_h = 150;
 	float total = logo_h + 40 + (bh + u.theme.spacing * 1.5f) * (float)buttons;
 	float y = math::max(24.0f, (h - total) / 2);
-	// Logo: a treble clef (a little taller than the name) and the name, with the tagline below.
-	float size = 88;
+	// Logo: a treble clef (a little taller than the name) and the name
+	float size = 78;
 	float base = y + logo_h * 0.62f;                  // baseline of the name
 	float cap = self.fonts.bold.ascender(size) * 0.72f; // about the height of its letters
 	float csp = size * 0.16f;                          // the clef's staff space
@@ -34,9 +34,6 @@ fn void App.draw_main_menu(&self)
 	float clef_origin = base - cap / 2 + (clef.y0 + clef.y1) / 2 * csp;
 	self.r.glyph(&self.fonts.music, clef.cp, lx - clef.x0 * csp, clef_origin, 4 * csp, u.theme.accent);
 	self.r.text(&self.fonts.bold, "mtrain", lx + clef_w + 14, base - self.fonts.bold.ascender(size), size, u.theme.text);
-	String tagline = i18n::tr("menu.tagline");
-	float tw = self.fonts.regular.measure(tagline, 18);
-	self.r.text(&self.fonts.regular, tagline, (w - tw) / 2, base + 46, 18, u.theme.text_dim);
 	y += logo_h + 40;
 	// The buttons, big (only here).
 	Theme saved = u.theme;
