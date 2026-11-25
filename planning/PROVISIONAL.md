@@ -742,3 +742,12 @@ did not, for these reasons, now fixed in `src/play/timeline.c3` and `src/play/se
   from the piece before. MusicXML pieces play as before (the defaults: no reverb).
 Still different from the provider's mp3: the steady tempo (D191 keeps it; the Rubato switch follows the file's
 tempo map exactly) and the piano sound itself (the mp3 is not Salamander).
+
+## Ghost keys (2026-11-25)
+
+- **PV154 Score channels out of reach (fix):** the score played on synth channels 1 and 2 while the keyboard's own
+  notes, pitch bend and controllers go to the synth on whatever channel they arrive (D07). A keyboard sending on
+  MIDI channel 2 or 3 (a split zone, another setting) struck, released, bent or detuned the hands mtrain plays
+  ("that hand sounds completely out of tune"). The synth now has 32 channels; the score plays on 16 (right) and 17
+  (left), which no MIDI device can address. (A future MIDI out for the score, D03, has to map them to real
+  channels.) A test bends all 16 MIDI channels and checks the score's channel stays in tune.

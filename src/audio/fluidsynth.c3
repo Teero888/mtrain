@@ -19,6 +19,7 @@ extern fn CInt fluid_synth_noteon(FluidSynth* synth, CInt chan, CInt key, CInt v
 extern fn CInt fluid_synth_noteoff(FluidSynth* synth, CInt chan, CInt key);
 extern fn CInt fluid_synth_cc(FluidSynth* synth, CInt chan, CInt ctrl, CInt val);
 extern fn CInt fluid_synth_pitch_bend(FluidSynth* synth, CInt chan, CInt val);
+extern fn CInt fluid_synth_get_pitch_bend(FluidSynth* synth, CInt chan, CInt* val);
 extern fn CInt fluid_synth_program_change(FluidSynth* synth, CInt chan, CInt program);
 extern fn CInt fluid_synth_all_notes_off(FluidSynth* synth, CInt chan);
 extern fn CInt fluid_synth_all_sounds_off(FluidSynth* synth, CInt chan);
@@ -29,6 +30,8 @@ extern fn CInt fluid_synth_write_float(FluidSynth* synth, CInt len, void* lout, 
 
 <* Measured with Salamander: a loud five-note chord peaks at about -6.7 dBFS at gain 0.4; 1.0 clips. *>
 const float DEFAULT_GAIN = 0.4f;
+
+const int SYNTH_CHANNELS = 32; // FluidSynth wants a multiple of 16
 
 <* D57: no SoundFont is bundled; use the first of these that exists. *>
 const String[3] SOUNDFONT_CANDIDATES = {
@@ -80,6 +83,9 @@ fn void? Synth.init(&self, float sample_rate)
 	self.settings = new_fluid_settings();
 	fluid_settings_setnum(self.settings, "synth.sample-rate", sample_rate);
 	fluid_settings_setint(self.settings, "synth.polyphony", 256);
+	// Channels 0-15 belong to the keyboards played live (their own channels); the score plays on 16 and up, which
+	// no MIDI device can reach (play::CHANNEL_RIGHT / CHANNEL_LEFT).
+	fluid_settings_setint(self.settings, "synth.midi-channels", SYNTH_CHANNELS);
 	fluid_settings_setint(self.settings, "synth.chorus.active", 0); // chorus sounds wrong on a piano
 	fluid_settings_setint(self.settings, "synth.reverb.active", 1);
 	self.synth = new_fluid_synth(self.settings);

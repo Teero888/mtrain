@@ -26,8 +26,10 @@ const double LOOKAHEAD = 0.15;      // seconds of sound scheduled ahead of the a
 const double GHOST_SECONDS = 1.2;   // D131: wrong-note ghosts fade over this long
 const double GLIDE_RATE = 14;       // Wait mode: 1/s, exponential glide to the next chord
 const double CHORD_WINDOW = 0.12;   // D160: a chord's keys must be struck within this many seconds of each other
-const char CHANNEL_RIGHT = 1;       // score playback channels (live playing uses the keyboard's own)
-const char CHANNEL_LEFT = 2;
+// Score playback channels on the synth: above MIDI's 16, so nothing played live (it keeps its own channel, 0-15)
+// can ever stop, bend or detune what the score plays.
+const char CHANNEL_RIGHT = 16;
+const char CHANNEL_LEFT = 17;
 
 enum HandMode : char (String key)
 {

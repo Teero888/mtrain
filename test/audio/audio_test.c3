@@ -112,6 +112,27 @@ fn void synth_plays_and_releases_notes() @test
 	assert(peak(released[SR * 2 ..]) < peak(on) * 0.05f, "note decays after release");
 }
 
+<* The score's channels lie above MIDI's 16: live input on any channel leaves them alone. *>
+fn void score_channels_are_out_of_reach_of_live_input() @test
+{
+	assert(play::CHANNEL_RIGHT >= 16 && play::CHANNEL_LEFT >= 16 && play::CHANNEL_LEFT < audio::SYNTH_CHANNELS);
+	String? sf = test_soundfont();
+	if (catch sf) return;
+	Audio* a = mem::new(Audio);
+	defer { a.destroy(); free(a); }
+	a.init_offline(SR)!!;
+	assert(a.synth.load(sf));
+	a.note_on(play::CHANNEL_LEFT, 60, 110);
+	// A keyboard bending its own channels (all 16) as far as it goes.
+	for (char ch = 0; ch < 16; ch++) assert(a.live_midi.push({ .kind = PITCH_BEND, .channel = ch, .bend = 8191 }));
+	float[] on = render_left(a, SR / 2);
+	defer free(on);
+	assert(peak(on) > 0.01f, "a score channel above 15 sounds (peak %f)", peak(on));
+	int bend = -1;
+	audio::fluid_synth_get_pitch_bend(a.synth.synth, play::CHANNEL_LEFT, &bend);
+	assert(bend == 8192, "the score channel is not bent: %d", bend);
+}
+
 fn void live_midi_reaches_the_synth() @test
 {
 	String? sf = test_soundfont();
