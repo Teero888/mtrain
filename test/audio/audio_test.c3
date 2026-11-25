@@ -152,3 +152,25 @@ fn void null_device_runs_callbacks_and_clock() @test
 	double secs = a.clock.seconds_now();
 	assert(secs > 0.2 && secs < 0.6, "clock %f s", secs);
 }
+
+fn void scheduled_commands_apply_at_their_frame() @test
+{
+	Audio* a = mem::new(Audio);
+	defer { a.destroy(); free(a); }
+	a.init_offline(SR)!!;
+	// Out of order on purpose; a frame in the middle of a 256-frame device block.
+	a.schedule({ .kind = CLICK, .a = 0 }, 30000);
+	a.schedule({ .kind = CLICK, .a = 1 }, 1000);
+	float[] l = render_left(a, 40000);
+	defer free(l);
+	assert(peak(l[0:1000]) == 0, "nothing before frame 1000");
+	assert(peak(l[1000:4]) > 0, "the click starts exactly at frame 1000");
+	assert(peak(l[5000:25000]) == 0 && peak(l[30000:4]) > 0, "the second at frame 30000");
+	// Cleared before it is due: never heard.
+	a.schedule({ .kind = CLICK, .a = 1 }, 60000);
+	a.clear_scheduled();
+	float[] later = render_left(a, 30000);
+	defer free(later);
+	assert(peak(later[5000..]) == 0, "cleared");
+}
+

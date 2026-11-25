@@ -183,3 +183,23 @@ fn void installed_fonts_through_fontconfig() @test
 	assert(ff.nunito.glyph(0x3044).owner == g.owner, "い comes from the same, already loaded font");
 	assert(ff.chain.system.len() == 1);
 }
+
+<* Tall big-variant glyphs mixed with small ones: small glyphs reuse the rows of their size. *>
+fn void atlas_packs_mixed_heights() @test
+{
+	gfx::headless = true;
+	GlyphAtlas* a = mem::new(GlyphAtlas);
+	defer { a.destroy(); free(a); }
+	a.init();
+	char[] bmp = mem::new_array(char, 300 * 1100);
+	defer free(bmp);
+	// 11 tall glyphs (a brace at 4x) between 2000 text-sized ones: about 55 % of the atlas area.
+	for (int i = 0; i < 2011; i++)
+	{
+		bool tall = i % 200 == 0;
+		int w = tall ? 260 : 40 + i % 23;
+		int h = tall ? 1050 : 50 + i % 17;
+		assert(@ok(a.add(w, h, bmp.ptr)), "glyph %d didn't fit (%d shelves, next row at %d)", i, a.shelf_count, a.next_y);
+	}
+	assert(a.next_y < gfx::ATLAS_SIZE * 3 / 4, "rows used: %d of %d", a.next_y, gfx::ATLAS_SIZE);
+}

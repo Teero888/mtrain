@@ -37,6 +37,16 @@ else
 	echo "FAIL  sheet (see $log)"
 	fail=1
 fi
+# The play screen (milestone 2 step 2), Wait mode on the features fixture.
+log=build/shots/play.log
+if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \
+   xvfb-run -a -s "-screen 0 1280x720x24" "$bin" --selftest play --play test/data/features.musicxml --play-start wait \
+   --frames 60 --screenshot build/shots/play.png >"$log" 2>&1 && ! grep -q '^layout:' "$log"; then
+	echo "ok    play"
+else
+	echo "FAIL  play (see $log)"
+	fail=1
+fi
 # The file browser (D87), opened on test/data so the preview shows the MusicXML fixture.
 log=build/shots/browser.log
 if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \

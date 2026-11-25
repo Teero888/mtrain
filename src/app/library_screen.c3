@@ -131,6 +131,9 @@ fn void App.draw_library(&self)
 	}
 	u.label(e.title, u.theme.text, 22);
 	if (e.composer.len) u.label(e.composer, u.theme.text_dim, 16);
+	u.begin_row(u.theme.widget_h);
+	if (u.button(i18n::tr("library.play"), 0, true)) self.play_open(e.file, e.dir);
+	u.end_row();
 	u.label(string::tformat("%s  ·  %d notes (right %d, left %d)  ·  %d measures  ·  %d:%02d",
 	        e.format, e.notes, e.right_notes, e.left_notes, e.measures, (int)e.duration_s / 60, (int)e.duration_s % 60),
 	        u.theme.text_dim, 15);

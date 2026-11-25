@@ -384,7 +384,10 @@ Values were measured from MuseScore 4.7.7's own SVG and MusicXML output of the L
 - **PV83 Bar numbers:** lifted above notes and stems that reach higher at the start of the bar (0.5 clear).
 - **PV84 Big symbols:** glyphs drawn above 96 device pixels per em use a second distance field rasterised at 4×
   (256 px per em), cached with the others (glyph cache version 3). Without it the brace's thin middle tip broke
-  up; big symbols at high zoom are also sharper.
+  up; big symbols at high zoom are also sharper. Fix after the owner saw letters missing (2026-11-24): with these
+  the 2048² atlas filled up at HiDPI, and a glyph that didn't fit was cached as blank. The atlas is now 4096²
+  (16 MB) with a best-fit shelf packer (a glyph goes into the lowest row it fits, never one more than twice its
+  height); glyphs lost to a full atlas are never saved; cache version 4 drops the old caches.
 - **PV85 Paper colours (D144):** Settings toggle "Sheet music on paper (dark ink)", `[display] sheet_colors =
   dark|paper`, default dark. Paper is warm white (248, 246, 240) with near-black ink (20, 20, 24), drawn as a
   rounded card in the sheet area.
@@ -450,4 +453,68 @@ of the Liszt Rhapsody No. 2 and four Für Elise files from `~/midi`.
   performance without a beat grid: the notation is only approximate." (`--inspect` prints the share). Upbeats the file doesn't
   encode stay full bars (Beethoven_Fur_Elise.mid). No grace-note detection (D153 chose finer grids). Staccato
   marks are stored but drawn with step 3. No mid-bar clef changes; no duplets in compound meters.
+
+## Milestone 2 step 2: play screen, Wait + Listen (D28, D129–D131, D137, D139, D156; 2026-11-24)
+
+- **PV100 Sound on the audio clock (D46):** audio commands can carry a target frame; the audio thread keeps them
+  (up to 4096) and splits its rendering at their frames, so score notes, pedal and clicks land sample-accurately.
+  The play screen schedules 0.15 s ahead. Score playback uses MIDI channels 1 (right hand) and 2 (left hand), so
+  stopping it never cuts off what the player is playing.
+- **PV101 Timeline (D156 details):** a bar more than 15 % faster or slower than its section's median, followed
+  by another such bar close to it, starts a new section; each section plays at its median tempo. Listen mode
+  plays the notes as played (D151) through the bars in playing order, with the pedal; grace notes sound for a
+  64th. Wait-mode chords: written notes starting together in both hands and all voices; a key written twice
+  counts once; tied continuations and grace notes are not chords.
+- **PV102 Wait mode:** a chord is complete when all its keys are down, each pressed after the previous chord was
+  completed (so a repeated note must be struck again); the music then glides to the next chord (about 70 ms).
+  No metronome and no count-in in Wait mode (answers the M2 plan's question provisionally). A wrong key leaves a
+  red notehead for 1.2 s, just right of the chord, on the staff of the closest key in the chord, spelled in the
+  key with an accidental when needed, plus ledger lines; its key on the strip lights red while held.
+- **PV103 Listen mode:** a one-bar count-in at the starting bar's tempo (the plan's "count-in length"); the
+  metronome clicks the timeline's beats (dotted beats in compound meters), accented on the downbeat. Tempo 20–200 %
+  in 5 % steps (↑/↓, slider); a change, pause or metronome toggle reschedules from the playhead (notes sounding
+  there are struck again).
+- **PV104 Screen:** title and status line on top (mode · tempo · metronome · bar · state), the sheet with the
+  playhead at a third, the keyboard strip below (whole octaves C–B covering the piece, at least three); the chord
+  to play gets a soft band and its noteheads in pink (right) / blue (left), brighter once held; Listen lights the
+  sounding keys. The options panel (Wait/Listen, tempo, metronome, rubato) opens with Start focused, so Enter
+  starts; the setup is saved in the piece's `piece.ini` [play]. Esc: running → pause menu; pause menu → continue;
+  options → back to the pause menu (or out before the first start); finished → out. Space pauses without the
+  menu. Reached from a Play button on the Library screen (song select comes with step 6); `--play <file>`,
+  `--play-start wait|listen` open it directly (self-test `play`).
+- **PV105 Not yet:** hands separately, loops and segments (step 5); audio/visual offset calibration (D72) isn't
+  applied; Listen mode doesn't mark the sounding notes on the sheet (only the keyboard strip); no score or
+  judging (later milestones); the computer keyboard can't play notes.
+
+### Play screen after the owner's first review (D157–D160, 2026-11-24)
+
+- **PV106 Control bar (D158):** opens when the mouse is within 48 px of the top, stays while the mouse is on it
+  and 0.6 s after; compact (80 % sized widgets), one row from 1600 px width, else two: Play/Pause, Restart, each
+  hand's Wait / Listen / Muted, tempo (20–200 %, 5 % steps), metronome, rubato. Owner's follow-up: no position
+  slider; instead the sheet is dragged to move (paused while held, going on when released), and an 8 px
+  minimap (12 px) along the top edge, also the top row of the bar, shows the whole piece by time (notes per bar: right hand pink above, left blue
+  below, the part played lighter, the playhead); clicking or dragging it jumps. A setting hides the keyboard
+  strip (`[display] play_keyboard`, Settings: "Keyboard under the sheet while playing"). A piece opens ready
+  at bar 1 with the bar shown; Space, the Play button, or (when only waiting) playing the first chord starts.
+  The bar shows only while hovered; a small arrow tab under the minimap marks it (D161). Esc:
+  ready → back to the library; running → pause menu. H cycles left hand alone → right alone → both (D86).
+- **PV107 Hand modes (D157, D140):** when any hand is played for you the music runs in tempo with a one-bar
+  count-in, stopping exactly at the waiting hand's chords (the other hand's notes on that beat sound when the
+  chord is complete); a chord completed before the music gets there doesn't make it jump. While a hand waits,
+  the staves of the other hands are dimmed (D68); a muted hand's staff is always dimmed. Each hand's mode is
+  saved per piece (`piece.ini` [play] right/left).
+- **PV108 Chord rule (D160):** the keys must be struck within 120 ms of each other; a key that the score still
+  holds from an earlier note (e.g. a held bass) isn't wrong; releasing a wrong key, or the previous chord's keys
+  played legato, completes the chord at that moment.
+- **PV109 Keyboard strip (D159):** keys to play get a band in their hand's colour; keys sounding (hands played
+  for you) and keys pressed right fill in that colour; a wrong key fills red; other pressed keys are tinted by
+  the hand side of middle C.
+- **PV110 Changes while playing:** tempo, metronome and hand changes no longer strike sounding notes again (they
+  only drop and redo what is scheduled; sounding notes get their new release times); resuming after a pause
+  doesn't strike them again either.
+- **PV111 Drawing fixes (owner's screenshots):** ties are one filled shape (a strip of quads sharing their edges
+  with a one-pixel fading fringe, `Renderer.curve`) instead of 14 round-capped segments whose overlaps showed as
+  dots when translucent; dimmed staves (D68) use an opaque mix of ink and background instead of transparency.
+  Settings screen: the status message sits beside Save / Reload / Defaults, so the button row ends at the panel
+  padding at every UI scale, with a divider above it.
 

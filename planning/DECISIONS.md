@@ -207,6 +207,12 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D153 | Converter fast runs | **Finer grids when needed:** 64ths and finer tuplets only in beats where the D133 grids would merge separate notes |
 | D154 | Converter note lengths | **Simplify + staccato:** a note lasts until the next note in its voice when the gap is small; clearly shortened notes keep their value and get a staccato dot |
 | D155 | MIDI recordings without a beat grid | **Notice now, beat tracking later:** files whose notes don't fit the bar grid get a notice that the notation is approximate; beat tracking is a later item |
+| D156 | Steady tempo (D26) | **Steady per section:** sections where the file's tempo stays about the same (a change of more than ~15 % that lasts starts a new one) each play at one steady tempo; big tempo changes are kept, rubato is not |
+| D157 | Hand modes | **Wait, Listen or Muted for each hand separately** (owner's request); a Listen hand is played in tempo (D140 when the other hand waits), a Muted hand is silent and not waited for; hands not being played are shown dimmed (D68) |
+| D158 | Play controls | **A control bar that slides down from the top** when the mouse goes to the top edge (owner's request): position in the piece, play/pause, restart, each hand's mode, tempo, metronome, rubato; changes apply at once while playing. Replaces the options panel before starting (D137) and the pause menu's Options (D139): a piece opens ready at bar 1, Space or Play starts |
+| D159 | Keyboard strip colours | **Each hand in its own colour** (owner's request): pink right, blue left, for the keys to play, the keys sounding and the keys pressed; wrong keys red |
+| D160 | Wait-mode chord (changes D28/D131) | **Struck together, nothing wrong held** (owner's request): a chord counts when all its keys are down, struck within a short window of each other (PV: 120 ms), and no other key is down except keys the score still holds from earlier notes; wrong keys block until released (they still show as red ghosts) |
+| D161 | Pause menu (changes D139) | **Continue / Restart / Quit** (owner: the Options entry did nothing useful once the control bar exists); the control bar shows only while hovered, with a small arrow tab under the minimap when hidden |
 
 ---
 
@@ -588,6 +594,24 @@ lengths; quantization, rests and staccato come with the converter).
 - **D154 Note lengths:** **Simplify + staccato (rec)** · As played.
 - **D155 Recordings without a beat grid** (e.g. fur-elise.mid): **Notice now, tracking later (rec)** · Beat
   tracking now · Nothing for now.
+
+### Round 35 (2026-11-24): play screen (M2 step 2)
+- **D156 Steady tempo:** **Steady per section (rec)** · One tempo for the piece · Written marks only.
+
+### Round 36 (2026-11-24): owner's feedback on the play screen
+- "instead of having to pause and go to options we want good UX. make an extendable UI from the top if you move
+  your mouse to the top that lets you adjust the position we are in and lets us do what the settings lets us do
+  right now. we want to be able to set the modes to wait or listen or muted individually for each hand." → D157,
+  D158.
+- "the different hands should be visualized in different colors on the piano on the bottom. also why is there a
+  start button in the options menu that doesn't make any sense" → D159; D158 drops the panel with Start.
+- Bugs reported: changing the tempo re-struck the sounding notes; "notes don't match the sound" (being located).
+- "also the waiting mode is incorrectly implemented. it shouldn't let you forward if you have wrong keys pressed
+  or pressed the keys not at the same." → D160.
+- Follow-ups: no position slider (drag the sheet; a minimap on top); "the minimap should not overlay the settings,
+  it should be at the top of the settings"; "the settings should hide if not hovered. just make a small downwards
+  arrow on a sliver on the top when its hidden"; "remove the options button from the esc menu it does nothing"
+  → D161.
 
 ---
 

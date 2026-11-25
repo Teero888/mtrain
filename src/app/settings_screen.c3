@@ -104,8 +104,8 @@ fn void App.draw_settings(&self)
 	bool changed = false;
 
 	u.begin_panel({ x, 40, col_w, h }, i18n::tr("settings.title"));
-	// Below the list: the button row and the status line (space kept for it so nothing jumps).
-	gfx::Rect scroll = u.next_rect(0, u.fill_h(2 * u.theme.spacing + u.theme.widget_h + u.font.line_height(15)));
+	// Below the list: the button row (with the status message beside the buttons), ending at the panel padding.
+	gfx::Rect scroll = u.next_rect(0, u.fill_h(u.theme.spacing + u.theme.widget_h));
 	u.begin_scroll("settings-left", scroll);
 	u.label(i18n::tr("settings.paths"), u.theme.text_dim, 15);
 	u.label(string::tformat("config  %s", self.config_dir), u.theme.text, 14);
@@ -138,6 +138,7 @@ fn void App.draw_settings(&self)
 	u.toggle(i18n::tr("settings.show_fps"), &s.show_fps);
 	u.slider(i18n::tr("settings.sheet_zoom"), &s.sheet_zoom, 0.4f, 3.0f, "%.2f", 0.1f);
 	u.toggle(i18n::tr("settings.sheet_paper"), &s.sheet_paper);
+	u.toggle(i18n::tr("settings.play_keyboard"), &s.play_keyboard);
 	if (u.toggle(i18n::tr("settings.vsync"), &s.vsync)) changed = true;
 	bool borderless = self.win.borderless;
 	if (u.toggle(i18n::tr("settings.borderless"), &borderless))
@@ -158,6 +159,7 @@ fn void App.draw_settings(&self)
 	u.slider(i18n::tr("settings.audio_offset"), &s.audio_offset_ms, -200, 200, "%.0f", 1);
 	u.slider(i18n::tr("settings.visual_offset"), &s.visual_offset_ms, -200, 200, "%.0f", 1);
 	u.end_scroll(scroll);
+	self.r.rect({ scroll.x, scroll.bottom() + u.theme.spacing / 2 - 0.5f, scroll.w, 1 }, u.theme.border);
 	u.begin_row(u.theme.widget_h);
 	if (u.button(i18n::tr("settings.save"), 0, true))
 	{
@@ -182,8 +184,12 @@ fn void App.draw_settings(&self)
 		self.reset_color_fields();
 		changed = true;
 	}
+	if (st.status.len && gfx::time() - st.status_time < 3)
+	{
+		gfx::Rect rest = u.next_rect(0, u.theme.widget_h);
+		u.text_in(u.font, st.status, { rest.x + 8, rest.y, rest.w - 8, rest.h }, 15, u.theme.good);
+	}
 	u.end_row();
-	if (st.status.len && gfx::time() - st.status_time < 3) u.label(st.status, u.theme.good, 15);
 	u.end_panel();
 
 	u.begin_panel({ x + col_w + 24, 40, col_w, h }, i18n::tr("settings.theme"));

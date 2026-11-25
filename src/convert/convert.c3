@@ -11,8 +11,8 @@
  2. Voices (D134): a note still sounding well after the next onset on its staff is "held". Where held notes
     overlap other notes, the held ones form one voice and the moving ones the other (the higher one is voice
     1); elsewhere a staff has one voice.
- 3. Lengths (D154): a note lasts until the next onset of its voice when the silence before it is small (a
-    quarter beat at most); otherwise it ends with the beat it was released in (or at the next onset). A note
+ 3. Lengths (D154): a note lasts until the next onset of its voice when the silence before it is small (at
+    most a quarter beat and a quarter of the time from its onset to the next); otherwise it ends with the beat it was released in (or at the next onset). A note
     played for at most half of its written value gets a staccato mark.
  4. Spelling (D135, spell.c3), note values with ties, tuplets and rests (notate.c3), clefs (D152, clefs.c3).
 
@@ -22,16 +22,19 @@ module mtrain::convert;
 import mtrain::score;
 import std::collections::list, std::math, std::sort;
 
-<* All grids (down to 128ths, 64th-note sextuplets, quintuplets and septuplets) fall on whole ticks when a quarter is a multiple of this. *>
-const int TICK_GRAIN = 96 * 5 * 7;
+<* All grids (down to 128ths, 64th-note sextuplets, quintuplets, septuplets, 9-tuplets over two beats) fall on whole ticks when a quarter is a multiple of this (MuseScore uses 10080 too). *>
+const int TICK_GRAIN = 96 * 5 * 7 * 3;
 const int[*] SIMPLE_GRIDS = { 1, 2, 3, 4, 6, 8, 12, 16, 24, 32 };
 const int[*] COMPOUND_GRIDS = { 1, 3, 6, 12, 24 };
 // Uneven groups (quintuplets, septuplets): only where no grid above fits (D153: finer tuplets when needed).
 const int[*] IRREGULAR_GRIDS = { 5, 10, 20, 7, 14, 28 };
+// Tuplets over two beats or a whole bar (9 sixteenths in the time of 8 across a 2/4 bar): only where a beat
+// fits no grid of its own.
+const int[*] SPAN_GRIDS = { 3, 5, 6, 7, 9, 10, 12, 14, 15, 18 };
 const int TOL_DIV = 16;      // an onset may be off by a sixteenth of its beat ...
 const int GRID_TOL_DIV = 5;  // ... and by at most a fifth of the grid step
 const int CHORD_DIV = 24;    // onsets closer than a 24th of a quarter are struck together
-const int LEGATO_GAP_DIV = 4; // D154: a silence of up to a quarter beat before the next note is "small"
+const int LEGATO_GAP_DIV = 4; // D154: a silence of up to a quarter beat, and a quarter of the time to the next note, is "small"
 
 struct Src
 {
@@ -59,7 +62,13 @@ struct Beat
 	long start;
 	long len;
 	bool compound;   // a dotted beat (6/8, 9/8, 12/8)
+	int measure;
 	int[2] grid;     // chosen subdivision per staff (1 = the whole beat)
+	bool[2] loose;   // no grid fitted its notes (a fallback was used)
+	// A tuplet over several beats this beat belongs to (per staff; span_n 0 = none).
+	long[2] span_start;
+	long[2] span_len;
+	int[2] span_n;
 }
 
 struct Cluster
@@ -74,6 +83,7 @@ struct Conv
 	List{Src} src;
 	List{Beat} beats;
 	long end;      // end of the last measure
+	bool loose_last; // choose_grid fell back
 	int beats_played; // beats with onsets ...
 	int beats_loose;  // ... and those needing more than 16ths / sextuplets, or fitting no grid within the tolerance
 }
@@ -195,13 +205,14 @@ fn long beat_len(TimeSig t, int ppq, bool* compound)
 fn void Conv.build_beats(&self)
 {
 	Score* s = self.s;
-	foreach (&m : s.measures)
+	foreach (mi, &m : s.measures)
 	{
 		bool compound;
 		long bl = beat_len(m.time, s.ppq, &compound);
 		for (long p = 0; p < m.length; p += bl)
 		{
-			self.beats.push({ .start = m.tick + p, .len = math::min(bl, m.length - p), .compound = compound, .grid = { 1, 1 } });
+			self.beats.push({ .start = m.tick + p, .len = math::min(bl, m.length - p), .compound = compound,
+			                  .measure = (int)mi, .grid = { 1, 1 } });
 		}
 	}
 	self.end = s.measures[^1].tick + s.measures[^1].length;
@@ -239,7 +250,18 @@ fn long Conv.beat_ceil(&self, long t)
 fn long Conv.step_at(&self, long t, char st)
 {
 	Beat* b = &self.beats[self.beat_at(t)];
+	if (b.span_n[st - 1] > 0) return b.span_len[st - 1] / b.span_n[st - 1];
 	return b.len / b.grid[st - 1];
+}
+
+<* Nearest point of n equal steps over [start, start + len), clamped like snap(). *>
+fn long snap_span(long start, long len, int n, long t, long end)
+{
+	long step = len / n;
+	long k = math::clamp((long)math::round((double)(t - start) / (double)step), 0L, (long)n);
+	long p = start + k * step;
+	if (p >= end) p = start + math::max(k - 1, 0L) * step;
+	return p;
 }
 
 <* Nearest point of grid g in beat b, never at or after `end` (unless it is the beat start). *>
@@ -276,6 +298,7 @@ fn int Conv.choose_grid(&self, Beat* b, Cluster[] cs)
 {
 	int[] grids = b.compound ? (int[])&COMPOUND_GRIDS : (int[])&SIMPLE_GRIDS;
 	long tol = self.tolerance(b);
+	self.loose_last = false;
 	int fallback = 0;
 	int finest = 1;
 	foreach (g : grids)
@@ -310,6 +333,7 @@ fn int Conv.choose_grid(&self, Beat* b, Cluster[] cs)
 	}
 	self.beats_played++;
 	self.beats_loose++;
+	self.loose_last = true;
 	return fallback ? fallback : finest;
 }
 
@@ -327,19 +351,47 @@ fn void Conv.quantize(&self, char st)
 		x.cluster = (int)cl.len() - 1;
 	}
 	// Clusters per beat: those inside it (one played just before the next beat snaps forward onto it).
+	sz nb = self.beats.len();
+	int[] cl_from = mem::new_array(int, nb);
+	int[] cl_to = mem::new_array(int, nb);
+	defer
+	{
+		free(cl_from);
+		free(cl_to);
+	}
 	sz b = 0;
 	sz i = 0;
 	while (i < cl.len())
 	{
-		while (b + 1 < self.beats.len() && cl[i].tick >= self.beats[b].start + self.beats[b].len) b++;
+		while (b + 1 < nb && cl[i].tick >= self.beats[b].start + self.beats[b].len) b++;
 		Beat* bt = &self.beats[b];
-		long limit = b + 1 < self.beats.len() ? bt.start + bt.len : (1L << 62);
+		long limit = b + 1 < nb ? bt.start + bt.len : (1L << 62);
 		sz k = i;
 		while (k < cl.len() && cl[k].tick < limit) k++;
 		int g = self.choose_grid(bt, cl.array_view()[i:k - i]);
 		bt.grid[st - 1] = g;
+		bt.loose[st - 1] = self.loose_last;
+		cl_from[b] = (int)i;
+		cl_to[b] = (int)k;
 		for (sz j = i; j < k; j++) cl[j].snapped = snap(bt, g, cl[j].tick, self.end);
 		i = k;
+	}
+	// Tuplets over two beats or the whole bar where a beat fitted nothing (D153).
+	for (sz q = 0; q < nb; q++)
+	{
+		Beat* bt = &self.beats[q];
+		if (!bt.loose[st - 1] || bt.span_n[st - 1] > 0 || bt.compound) continue;
+		sz first = q;
+		while (first > 0 && self.beats[first - 1].measure == bt.measure) first--;
+		sz last = q;
+		while (last + 1 < nb && self.beats[last + 1].measure == bt.measure) last++;
+		sz pair = first + ((q - first) & ~(sz)1);
+		sz[2][2] spans = { { pair, math::min(pair + 1, last) }, { first, last } };
+		foreach (sp : spans)
+		{
+			if (sp[1] == sp[0] && sp[0] != first) continue; // a single beat was tried already
+			if (self.fit_span(st, sp[0], sp[1], cl.array_view(), cl_from, cl_to)) break;
+		}
 	}
 	foreach (&x : self.src)
 	{
@@ -352,6 +404,48 @@ fn void Conv.quantize(&self, char st)
 		if (x.staff != st) continue;
 		x.off = math::min(x.on + x.dur, self.end);
 	}
+}
+
+<* Tries n equal steps (SPAN_GRIDS) over beats b0..b1 for their clusters; on a fit, snaps them and marks the span. *>
+fn bool Conv.fit_span(&self, char st, sz b0, sz b1, Cluster[] cl, int[] cl_from, int[] cl_to)
+{
+	long start = self.beats[b0].start;
+	long len = self.beats[b1].start + self.beats[b1].len - start;
+	int from = -1;
+	int to = -1;
+	for (sz b = b0; b <= b1; b++)
+	{
+		if (cl_to[b] <= cl_from[b]) continue;
+		if (from < 0) from = cl_from[b];
+		to = cl_to[b];
+	}
+	if (from < 0 || b1 == b0) return false;
+	long tol = self.tolerance(&self.beats[b0]);
+	foreach (n : SPAN_GRIDS)
+	{
+		if (len % n != 0) continue;
+		long step = len / n;
+		long prev = -(1L << 62);
+		bool ok = true;
+		for (int j = from; j < to && ok; j++)
+		{
+			long p = snap_span(start, len, n, cl[j].tick, self.end);
+			if (p <= prev || math::abs(cl[j].tick - p) > math::min(tol, step / GRID_TOL_DIV)) ok = false;
+			prev = p;
+		}
+		if (!ok) continue;
+		for (int j = from; j < to; j++) cl[j].snapped = snap_span(start, len, n, cl[j].tick, self.end);
+		for (sz b = b0; b <= b1; b++)
+		{
+			Beat* bt = &self.beats[b];
+			bt.span_start[st - 1] = start;
+			bt.span_len[st - 1] = len;
+			bt.span_n[st - 1] = n;
+			bt.loose[st - 1] = false;
+		}
+		return true;
+	}
+	return false;
 }
 
 <* Indices of the notes of a staff (and voice, 0 = any), sorted by snapped onset, then pitch. Caller frees. *>
@@ -476,7 +570,7 @@ fn void Conv.written_ends(&self, char st, char v)
 			Src* x = &src[ix[q]];
 			long played = x.off - on;
 			long we;
-			long small_gap = self.beats[self.beat_at(x.off)].len / LEGATO_GAP_DIV;
+			long small_gap = next >= 0 ? math::min(self.beats[self.beat_at(x.off)].len, next - on) / LEGATO_GAP_DIV : 0;
 			if (next >= 0 && next - x.off <= small_gap)
 			{
 				we = next; // legato (or overlapping, or a small gap): up to the next note

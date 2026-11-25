@@ -1158,7 +1158,7 @@ fn void Engraver.draw_chord(&self, Chord* c, long play_tick)
 		NoteInfo* inf = &self.ni[(sz)(c.start + k)];
 		float hx = c.x + (inf.disp > 0 ? c.head_w - STEM_THICKNESS : (inf.disp < 0 ? -(c.head_w - STEM_THICKNESS) : 0));
 		out.glyph(head, hx, inf.y, ni);
-		out.heads.push({ ni, play_tick, hx, inf.y });
+		out.heads.push({ ni, play_tick, hx, inf.y, head });
 		left_x = math::min(left_x, hx);
 		right_x = math::max(right_x, hx + c.head_w);
 		min_y = math::min(min_y, inf.y);
@@ -1265,8 +1265,23 @@ fn void Engraver.compute_beams(&self, Measure* m)
 	{
 		if (c.flags == 0 || c.stemless) continue;
 		if (c.beams[0] != NONE) continue; // already in a group
-		// Collect the run of beamable chords of this voice in the same beat.
+		// Collect the run of beamable chords of this voice in the same beat (or the same tuplet, when a tuplet
+		// spans several beats, e.g. 9 sixteenths over a 2/4 bar).
 		long beat_start = m.tick + (c.tick - m.tick) / beat * beat;
+		long group_end = beat_start + beat;
+		if (c.tup_actual)
+		{
+			for (sz j = ci; j < self.chords.len(); j++)
+			{
+				Chord* d = &self.chords[j];
+				if (d.staff != c.staff || d.voice != c.voice) continue;
+				if (d.tup_stop)
+				{
+					group_end = math::max(group_end, d.tick + 1);
+					break;
+				}
+			}
+		}
 		int[64] run;
 		int len = 0;
 		run[len++] = (int)ci;
@@ -1274,7 +1289,7 @@ fn void Engraver.compute_beams(&self, Measure* m)
 		{
 			Chord* d = &self.chords[j];
 			if (d.staff != c.staff || d.voice != c.voice) continue;
-			if (d.tick >= beat_start + beat) break;
+			if (d.tick >= group_end) break;
 			if (d.flags == 0 || d.stemless) break;
 			if (self.rest_between(c.staff, c.voice, self.chords[run[len - 1]].tick, d.tick)) break;
 			run[len++] = (int)j;

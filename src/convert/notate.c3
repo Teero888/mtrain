@@ -4,7 +4,7 @@
  Converter, last step: the chords of a voice become written notes and rests. Measures are filled (voice 1
  everywhere, voice 2 only in measures where it plays); durations become note values with ties, split at
  barlines and, where needed, at beats: a value shorter than a beat stays inside its beat and starts on a
- multiple of its own length; notes of whole beats may start on any beat; other longer values (and all
+ multiple of its own length (a note also halfway, for 16th-8th-16th); notes of whole beats may start on any beat; other longer values (and all
  longer rests) start on a multiple of their undotted length (none in compound meters). Where a voice uses a beat's triplet grid, the smallest part of the beat holding those notes becomes a
  tuplet (see tuplet_spans).
 *>
@@ -46,7 +46,8 @@ fn int note_values(int ppq, Val[16]* out)
 fn bool aligned(Val v, long pos, long beat, bool compound, bool rest)
 {
 	long base = v.dots ? v.ticks * 2 / 3 : v.ticks;
-	if (v.ticks < beat) return pos % base == 0 && pos % beat + v.ticks <= beat;
+	// Inside a beat: a note may start halfway into its own value (16th-8th-16th), a rest only on it.
+	if (v.ticks < beat) return pos % (rest ? base : base / 2) == 0 && pos % beat + v.ticks <= beat;
 	// Notes of whole beats may start on any beat (a half on beat 2 of 3/4); rests show the beats.
 	if (!rest && v.ticks % beat == 0 && pos % beat == 0) return true;
 	if (compound) return false;
@@ -132,6 +133,26 @@ fn void Conv.tuplet_spans(&self, char st, Event[] ev, sz b0, sz b1, List{Span}* 
 	for (sz b = b0; b < b1; b++)
 	{
 		Beat* bt = &self.beats[b];
+		if (bt.span_n[st - 1] > 0)
+		{
+			// A tuplet over several beats (once, at its first beat): when the voice uses its steps.
+			if (bt.start != bt.span_start[st - 1]) continue;
+			long sx = bt.span_start[st - 1];
+			long sl = bt.span_len[st - 1];
+			int n = bt.span_n[st - 1];
+			int normal = 1;
+			while (normal * 2 <= n) normal *= 2;
+			bool used = false;
+			foreach (&e : ev)
+			{
+				foreach (p : (long[2]){ e.a, e.b })
+				{
+					if (p > sx && p < sx + sl && ((p - sx) * normal) % sl != 0) used = true;
+				}
+			}
+			if (used) out.push({ sx, sl, n, n, normal });
+			continue;
+		}
 		int g = bt.grid[st - 1];
 		int t = odd_part(g);
 		if (bt.compound || t == 1) continue;

@@ -285,3 +285,56 @@ fn void recordings_without_a_beat_grid_are_flagged() @test
 	assert(!seq.approximate_notation(), "sequenced 16ths: %.2f loose", seq.loose_beats);
 }
 
+
+<* Nine even notes across a 2/4 bar: one 9:8 tuplet of sixteenths (as MuseScore writes Liszt's bar 98). *>
+fn void tuplet_over_a_whole_bar() @test
+{
+	Score s = midi_score(2, 4, 1);
+	defer s.free();
+	for (int i = 0; i < 9; i++) play(&s, 2.0 * i / 9 + (i % 2 ? 0.004 : 0), 0.2, 68 + i % 3);
+	play(&s, 0, 2, 40, 2);
+	convert(&s);
+	int n = 0;
+	foreach (&x : s.notes)
+	{
+		if (x.staff != 1) continue;
+		n++;
+		assert(x.type == N16TH && x.tuplet_actual == 9 && x.tuplet_normal == 8 && !x.tie_start && !x.tie_stop,
+		       "note at %d: %s tuplet %d:%d", x.tick, x.type, x.tuplet_actual, x.tuplet_normal);
+	}
+	assert(n == 9);
+}
+
+<* 16th rest, 8th chord, 16th; a full 16th of silence stays a rest (MuseScore: Liszt's bar 444). *>
+fn void syncopation_and_real_rests() @test
+{
+	Score s = midi_score(2, 4, 1);
+	defer s.free();
+	for (int b = 0; b < 2; b++)
+	{
+		play(&s, b + 0.25, 0.25, 68);
+		play(&s, b + 0.25, 0.25, 73);
+		play(&s, b + 0.75, 0.25, 66);
+	}
+	convert(&s);
+	Note* c = at(&s, 68, 0.25);
+	Note* o = at(&s, 66, 0.75);
+	assert(c && c.type == EIGHTH && c.dots == 0 && !c.tie_start, "the chord is one eighth");
+	assert(o && o.type == N16TH && !o.tie_start, "the 16th isn't tied over the beat");
+	int rests = 0;
+	foreach (&r : s.rests) if (r.staff == 1 && r.type == N16TH) rests++;
+	assert(rests == 2, "a 16th rest on each beat: %d", rests);
+}
+
+<* G natural up to G#, not F double-sharp. *>
+fn void no_needless_double_sharps() @test
+{
+	Score s = midi_score(4, 4, 1, 4); // E major
+	defer s.free();
+	play(&s, 0, 1, 80);
+	play(&s, 1, 1, 79);
+	play(&s, 2, 1, 80);
+	convert(&s);
+	Note* g = at(&s, 79, 1);
+	assert(g && g.step == 4 && g.alter == 0, "G natural");
+}

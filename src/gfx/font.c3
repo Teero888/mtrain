@@ -33,17 +33,30 @@ const uint BIG_GLYPH = 0x8000_0000;
 const int SDF_BIG_FACTOR = 4;
 const float SDF_BIG_ABOVE = 1.5f * SDF_BASE_PX;
 const float SDF_DIST_SCALE = 128.0f / SDF_PADDING;
-const int ATLAS_SIZE = 2048;
+const int ATLAS_SIZE = 4096;   // 16 MB: room for the big variants of a whole piece's symbols at HiDPI
+const int MAX_SHELVES = 512;
 const uint CACHE_MAGIC = 0x46445353; // "SSDF"
-const uint CACHE_VERSION = 3; // 2: own SDF generator (csrc/font_shim.c); 3: big variants (BIG_GLYPH)
+// 2: own SDF generator (csrc/font_shim.c); 3: big variants (BIG_GLYPH); 4: glyphs lost to a full atlas are
+// never saved (version 3 caches could hold them as blank).
+const uint CACHE_VERSION = 4;
 
 faultdef FONT_LOAD_FAILED, ATLAS_FULL, BAD_CACHE;
+
+<* A row of the atlas: glyphs up to its height go side by side. *>
+struct Shelf
+{
+	int y;
+	int h;
+	int x;   // next free column
+}
 
 <* Shelf-packed single-channel texture shared by all fonts. *>
 struct GlyphAtlas
 {
 	uint tex;
-	int shelf_x, shelf_y, shelf_h;
+	Shelf[MAX_SHELVES] shelves;
+	int shelf_count;
+	int next_y;    // where the next shelf starts
 	char[] pixels; // CPU mirror (used to write the disk cache)
 }
 
@@ -60,21 +73,35 @@ fn void GlyphAtlas.destroy(&self)
 	free(self.pixels);
 }
 
-<* Reserves a w*h slot (with 1 px gap) and uploads the bitmap. Returns the slot position. *>
+<*
+ Reserves a w*h slot (with 1 px gap) and uploads the bitmap. Returns the slot position. The glyph goes into the
+ lowest existing shelf it fits (so tall big-variant glyphs don't waste the rows of small ones); a new shelf,
+ a little taller than the glyph, only when none fits.
+*>
 fn int[2]? GlyphAtlas.add(&self, int w, int h, char* bitmap)
 {
 	if (w + 1 > ATLAS_SIZE || h + 1 > ATLAS_SIZE) return ATLAS_FULL~;
-	if (self.shelf_x + w + 1 > ATLAS_SIZE)
+	int best = -1;
+	for (int i = 0; i < self.shelf_count; i++)
 	{
-		self.shelf_y += self.shelf_h;
-		self.shelf_x = 0;
-		self.shelf_h = 0;
+		Shelf* s = &self.shelves[i];
+		if (h + 1 > s.h || s.x + w + 1 > ATLAS_SIZE) continue;
+		if (s.h > (h + 1) * 2 && h > 8) continue; // don't put a glyph into a shelf twice its height
+		if (best < 0 || s.h < self.shelves[best].h) best = i;
 	}
-	if (self.shelf_y + h + 1 > ATLAS_SIZE) return ATLAS_FULL~;
-	int x = self.shelf_x;
-	int y = self.shelf_y;
-	self.shelf_x += w + 1;
-	self.shelf_h = math::max(self.shelf_h, h + 1);
+	if (best < 0)
+	{
+		int sh = h + 1 + (h + 1) / 8; // a little headroom for similar glyphs
+		if (self.next_y + h + 1 > ATLAS_SIZE || self.shelf_count == MAX_SHELVES) return ATLAS_FULL~;
+		sh = math::min(sh, ATLAS_SIZE - self.next_y);
+		self.shelves[self.shelf_count] = { self.next_y, sh, 0 };
+		best = self.shelf_count++;
+		self.next_y += sh;
+	}
+	Shelf* s = &self.shelves[best];
+	int x = s.x;
+	int y = s.y;
+	s.x += w + 1;
 	for (int row = 0; row < h; row++)
 	{
 		sz dst = (sz)(y + row) * ATLAS_SIZE + x;
@@ -92,6 +119,7 @@ struct Glyph
 	int xoff, yoff, w, h; // bitmap offset from the pen on the baseline and size, at SDF_BASE_PX (0 size = blank;
 	                      // big variants: at SDF_BIG_FACTOR * SDF_BASE_PX)
 	int ax, ay;    // atlas position
+	bool lost;     // it didn't fit into the atlas: not drawn, and never saved to the disk cache
 }
 
 struct Font
@@ -185,6 +213,7 @@ fn Glyph* Font.glyph(&self, uint codepoint)
 		else
 		{
 			io::eprintfn("glyph atlas full, U+%04X of %s not drawn", codepoint, self.name);
+			g.lost = true;
 		}
 	}
 	self.glyphs[codepoint] = g;
@@ -335,11 +364,11 @@ fn void? Font.save_cache(&self, String cache_dir)
 		put_u32(&w, (uint)self.data_hash);
 		put_u32(&w, (uint)(self.data_hash >> 32));
 		uint own = 0;
-		self.glyphs.@each(; uint cp, Glyph g) { if (g.owner == self) own++; };
+		self.glyphs.@each(; uint cp, Glyph g) { if (g.owner == self && !g.lost) own++; };
 		put_u32(&w, own);
 		self.glyphs.@each(; uint cp, Glyph g)
 		{
-			if (g.owner == self) // borrowed glyphs belong to (and are cached by) their fallback font
+			if (g.owner == self && !g.lost) // borrowed glyphs belong to (and are cached by) their fallback font
 			{
 				put_u32(&w, cp);
 				put_u32(&w, (uint)g.index);

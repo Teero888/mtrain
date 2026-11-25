@@ -1,0 +1,362 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Teero888
+module mtrain::play_test;
+import mtrain::score, mtrain::play;
+import std::math;
+
+const int Q = 480;
+
+<* n bars of 4/4. *>
+fn Score bars(int n)
+{
+	Score s;
+	s.init(MUSICXML, Q);
+	for (int i = 0; i < n; i++)
+	{
+		s.measures.push({ .tick = (long)i * 4 * Q, .length = 4 * Q, .time = { 4, 4 }, .number = string::format(mem, "%d", i + 1),
+		                  .ending = "".copy(mem) });
+	}
+	return s;
+}
+
+fn void note(Score* s, double q, double len, int midi, Hand h = RIGHT, bool tie_stop = false)
+{
+	long t = (long)math::round(q * Q);
+	long d = (long)math::round(len * Q);
+	s.notes.push({ .tick = t, .duration = d, .perf_tick = t, .perf_duration = d, .midi = (char)midi, .velocity = 70,
+	               .hand = h, .staff = h == RIGHT ? 1 : 2, .voice = 1, .tie_stop = tie_stop });
+}
+
+fn void finish(Score* s)
+{
+	s.sort();
+	s.assign_measures();
+}
+
+fn void steady_tempo_per_section() @test
+{
+	Score s = bars(8);
+	defer s.free();
+	// 60 bpm with small wobbles for four bars, then 120 bpm with one slower bar.
+	double[8] bpm = { 60, 58, 62, 60, 120, 120, 100, 120 };
+	foreach (i, b : bpm) s.tempos.push({ (long)i * 4 * Q, 60e6 / b });
+	note(&s, 0, 1, 60);
+	finish(&s);
+	Timeline steady;
+	steady.build(&s, false);
+	defer steady.free();
+	assert(math::abs(steady.bars[1].sec - 4) < 1e-9 && math::abs(steady.bars[4].sec - 16) < 1e-9, "section 1 at 60 bpm");
+	assert(math::abs(steady.bars[7].sec - 22) < 1e-9 && math::abs(steady.length - 24) < 1e-9, "the one slow bar stays in tempo");
+	Timeline rubato;
+	rubato.build(&s, true);
+	defer rubato.free();
+	assert(math::abs(rubato.length - s.tick_to_seconds(8 * 4 * Q)) < 1e-9, "rubato follows the tempo map");
+	assert(math::abs(rubato.sec_at(6 * 4 * Q + Q) - s.tick_to_seconds(6 * 4 * Q + Q)) < 1e-9);
+	assert(rubato.tick_at(rubato.sec_at(12345)) == 12345, "tick_at inverts sec_at");
+	assert(steady.beats.len() == 32 && steady.beats[0].downbeat && !steady.beats[1].downbeat);
+	assert(math::abs(steady.beats[17].sec - 16.5) < 1e-9, "beat 2 of bar 5 at 120 bpm");
+}
+
+fn void repeats_and_chords() @test
+{
+	Score s = bars(2);
+	defer s.free();
+	s.measures[1].repeat_backward = true;
+	note(&s, 0, 1, 60);
+	note(&s, 0, 1, 64);
+	note(&s, 0, 1, 64, LEFT);      // the same key in two voices: one key to press
+	note(&s, 1, 3, 67);
+	note(&s, 4, 4, 67, RIGHT, true); // tied continuation: not a chord of its own
+	note(&s, 4, 4, 48, LEFT);
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	assert(t.bars.len() == 4 && t.end_tick == 16 * Q, "repeat written out");
+	assert(t.chords.len() == 6, "chords: %d", t.chords.len());
+	assert(t.chords[0].count == 2 && t.chords[1].count == 1 && t.chords[2].count == 1);
+	assert(t.chords[3].tick == 8 * Q, "the repeat starts again at bar 1");
+	PlayNote* g = null;
+	foreach (&n : t.notes) if (n.midi == 67 && g == null) g = n;
+	assert(g && math::abs(g.on - 0.5) < 1e-9 && math::abs(g.off - 4.0) < 1e-9, "tied G sounds as one note");
+}
+
+fn Timeline two_chords(Score* s)
+{
+	note(s, 0, 1, 60);
+	note(s, 0, 1, 64);
+	note(s, 1, 1, 67);
+	note(s, 2, 1, 67);
+	finish(s);
+	Timeline t;
+	t.build(s, false);
+	return t;
+}
+
+fn void wait_mode_needs_the_whole_chord() @test
+{
+	Score s = bars(1);
+	defer s.free();
+	Timeline t = two_chords(&s);
+	defer t.free();
+	Session ses;
+	ses.init(&t, WAIT, WAIT, 1, false);
+	defer ses.free();
+	ses.start(0);
+	assert(ses.state == RUNNING && ses.chord == 0);
+	ses.key_down(60, 0.10);
+	assert(ses.chord == 0, "one of two keys");
+	ses.key_down(62, 0.12);
+	assert(ses.ghosts.len() == 1 && ses.ghosts[0].midi == 62, "a wrong key leaves a ghost");
+	ses.key_down(64, 0.16);
+	assert(ses.chord == 0, "D160: the wrong key is still down");
+	ses.key_up(62, 0.20);
+	assert(ses.chord == 1, "released: C and E (struck 60 ms apart) count");
+	ses.key_up(60, 0.3);
+	ses.key_up(64, 0.3);
+	ses.key_down(67, 0.4);
+	assert(ses.chord == 2, "G");
+	ses.key_up(67, 0.5);
+	ses.key_down(67, 0.6);
+	assert(ses.chord == 3, "repeated G struck again");
+	for (double now = 0.6; now < 3; now += 0.016) ses.update(now);
+	assert(ses.state == FINISHED, "glides to the end");
+	assert(ses.ghosts.len() == 0, "ghosts fade");
+}
+
+fn void chord_keys_must_be_struck_together() @test
+{
+	Score s = bars(1);
+	defer s.free();
+	Timeline t = two_chords(&s);
+	defer t.free();
+	Session ses;
+	ses.init(&t, WAIT, WAIT, 1, false);
+	defer ses.free();
+	ses.start(0);
+	ses.key_down(60, 0.0);
+	ses.key_down(64, 0.3);
+	assert(ses.chord == 0, "D160: C and E 300 ms apart are not a chord");
+	ses.key_up(60, 0.4);
+	ses.key_down(60, 0.45);
+	assert(ses.chord == 0, "still 150 ms after E");
+	ses.key_up(60, 0.5);
+	ses.key_up(64, 0.5);
+	ses.key_down(64, 0.6);
+	ses.key_down(60, 0.65);
+	assert(ses.chord == 1, "struck again together");
+}
+
+fn void held_key_blocks_until_released() @test
+{
+	Score s = bars(1);
+	defer s.free();
+	Timeline t = two_chords(&s);
+	defer t.free();
+	Session ses;
+	ses.init(&t, WAIT, WAIT, 1, false);
+	defer ses.free();
+	ses.start(0);
+	ses.key_down(67, 0);    // early: wrong for the first chord ...
+	ses.key_down(60, 0.5);
+	ses.key_down(64, 0.5);
+	assert(ses.chord == 0 && ses.ghosts.len() == 1, "... and it blocks while down");
+	ses.key_up(67, 0.6);
+	assert(ses.chord == 1, "released: the first chord counts");
+	ses.key_down(67, 0.7);
+	assert(ses.chord == 1, "C and E still down (their notes have ended): legato overlap");
+	ses.key_up(60, 0.75);
+	ses.key_up(64, 0.76);
+	assert(ses.chord == 2, "releasing them completes the G");
+}
+
+fn void keys_the_score_still_holds_are_not_wrong() @test
+{
+	Score s = bars(1);
+	defer s.free();
+	note(&s, 0, 2, 48);   // a half note held ...
+	note(&s, 0, 1, 64);
+	note(&s, 1, 1, 67);   // ... while G comes
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	Session ses;
+	ses.init(&t, WAIT, WAIT, 1, false);
+	defer ses.free();
+	ses.start(0);
+	ses.key_down(48, 0);
+	ses.key_down(64, 0.02);
+	assert(ses.chord == 1);
+	ses.key_up(64, 0.5);
+	ses.key_down(67, 0.6);  // C is still down: the score holds it
+	assert(ses.chord == 2 && ses.ghosts.len() == 0);
+}
+
+fn void listen_mode_schedules_on_the_audio_clock() @test
+{
+	Score s = bars(2);
+	defer s.free();
+	s.tempos.push({ 0, 1e6 }); // 60 bpm: a quarter is a second
+	note(&s, 0, 1, 60);
+	note(&s, 4, 2, 72, LEFT);
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	Session ses;
+	ses.init(&t, LISTEN, LISTEN, 2, true); // 200 %
+	defer ses.free();
+	ses.start(10);
+	assert(ses.state == COUNT_IN);
+	// Count-in: four clicks half a second apart (one bar at 60 bpm, played at 200 %).
+	int clicks = 0;
+	foreach (&o : ses.out) if (o.kind == CLICK) assert(math::abs(o.at - (10 + 0.5 * clicks++)) < 1e-9);
+	assert(clicks == 4);
+	ses.out.clear();
+	for (double now = 10; now < 16.5; now += 0.01) ses.update(now);
+	Out* first = null;
+	Out* second = null;
+	Out* off = null;
+	int beats = 0;
+	foreach (&o : ses.out)
+	{
+		if (o.kind == NOTE_ON && o.a == 60) first = o;
+		if (o.kind == NOTE_ON && o.a == 72) second = o;
+		if (o.kind == NOTE_OFF && o.a == 60) off = o;
+		if (o.kind == CLICK) beats++;
+	}
+	assert(first && math::abs(first.at - 12) < 1e-9 && first.channel == play::CHANNEL_RIGHT, "C at the end of the count-in");
+	assert(off && math::abs(off.at - 12.5) < 1e-9);
+	assert(second && math::abs(second.at - 14) < 1e-9 && second.channel == play::CHANNEL_LEFT, "bar 2 two seconds later");
+	assert(beats == 8, "metronome: %d", beats);
+	assert(ses.state == FINISHED);
+}
+
+fn void tempo_change_reschedules_from_the_playhead() @test
+{
+	Score s = bars(2);
+	defer s.free();
+	s.tempos.push({ 0, 1e6 });
+	for (int i = 0; i < 8; i++) note(&s, i, 1, 60 + i);
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	Session ses;
+	ses.init(&t, LISTEN, LISTEN, 1, false);
+	defer ses.free();
+	ses.start(0);
+	for (double now = 0; now < 6.0; now += 0.01) ses.update(now); // count-in 4 s, then two notes
+	ses.out.clear();
+	ses.set_tempo(0.5, 6.0);
+	assert(ses.out.len() > 0 && ses.out[0].kind == CLEAR, "old schedule dropped, sounding notes go on");
+	foreach (&o : ses.out) assert(o.kind != NOTE_ON || o.at >= 6.0 + 1e-9 || o.a != 62, "the sounding note is not struck again");
+	for (double now = 6.0; now < 8.5; now += 0.01) ses.update(now);
+	Out* next = null;
+	foreach (&o : ses.out) if (o.kind == NOTE_ON && o.a == 63 && !next) next = o;
+	// At 6.0 s the playhead was at 2 song seconds; the note at 3 s comes 2 s later at half speed.
+	assert(next && math::abs(next.at - 8.0) < 1e-6, "next note at %f", next ? next.at : -1);
+}
+
+<* D140 + D157: the right hand waits, the left is played; the music runs in tempo and stops at each right-hand chord. *>
+fn void one_hand_waits_the_other_plays() @test
+{
+	Score s = bars(2);
+	defer s.free();
+	s.tempos.push({ 0, 1e6 });
+	note(&s, 0, 1, 72);           // right: beat 1
+	note(&s, 2, 1, 74);           // right: beat 3
+	for (int i = 0; i < 4; i++) note(&s, i, 1, 48 + i, LEFT);
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	Session ses;
+	ses.init(&t, WAIT, LISTEN, 1, false);
+	defer ses.free();
+	ses.start(0);
+	assert(ses.state == COUNT_IN, "a played hand runs in tempo: count-in");
+	for (double now = 0; now < 6; now += 0.01) ses.update(now);
+	assert(ses.state == RUNNING && math::abs(ses.pos - 0) < 1e-9, "stopped at the first right-hand chord");
+	int left_ons = 0;
+	foreach (&o : ses.out) if (o.kind == NOTE_ON) left_ons++;
+	assert(left_ons == 0, "nothing played past the player's chord: %d", left_ons);
+	ses.out.clear();
+	ses.key_down(72, 6.0);
+	for (double now = 6.0; now < 10; now += 0.01) ses.update(now);
+	Out* l49 = null;
+	Out* l50 = null;
+	foreach (&o : ses.out)
+	{
+		assert(o.kind != NOTE_ON || o.channel == play::CHANNEL_LEFT, "only the left hand sounds");
+		if (o.kind == NOTE_ON && o.a == 48) assert(math::abs(o.at - 6.0) < 1e-9, "left note with the chord");
+		if (o.kind == NOTE_ON && o.a == 49) l49 = o;
+		if (o.kind == NOTE_ON && o.a == 50) l50 = o;
+	}
+	assert(l49 && math::abs(l49.at - 7.0) < 1e-9, "one beat later in tempo");
+	assert(!l50, "stopped again at the right hand's next chord (beat 3)");
+	assert(math::abs(ses.pos - 2) < 1e-9);
+}
+
+fn void muted_hand_and_seek() @test
+{
+	Score s = bars(2);
+	defer s.free();
+	s.tempos.push({ 0, 1e6 });
+	for (int i = 0; i < 8; i++)
+	{
+		note(&s, i, 1, 60 + i);
+		note(&s, i, 1, 40 + i, LEFT);
+	}
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	Session ses;
+	ses.init(&t, LISTEN, MUTED, 1, false);
+	defer ses.free();
+	ses.start(0);
+	for (double now = 0; now < 8; now += 0.01) ses.update(now);
+	foreach (&o : ses.out) assert(o.kind != NOTE_ON || o.channel == play::CHANNEL_RIGHT, "the muted hand is silent");
+	ses.out.clear();
+	ses.seek(6, 8);
+	assert(ses.out[0].kind == SILENCE && math::abs(ses.pos - 6) < 1e-9);
+	for (double now = 8; now < 8.5; now += 0.01) ses.update(now);
+	Out* first = null;
+	foreach (&o : ses.out) if (o.kind == NOTE_ON && !first) first = o;
+	assert(first && first.a == 66 && math::abs(first.at - 8) < 1e-9, "plays on from the new position at once");
+	// Switch the right hand to waiting: the next right-hand chord becomes the one to play.
+	ses.set_hand(RIGHT, WAIT, 8.5);
+	assert(ses.current_chord() && ses.current_chord().sec >= 6.5 - 1e-9);
+}
+
+
+<* A file at full velocity throughout is played calmer; one with dynamics is kept as it is. *>
+fn void flat_fortissimo_is_softened() @test
+{
+	Score s = bars(1);
+	defer s.free();
+	for (int i = 0; i < 4; i++)
+	{
+		note(&s, i, 1, 60 + i);
+		s.notes[^1].velocity = (char)(124 + i % 3);
+	}
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	foreach (&n : t.notes) assert(n.velocity >= 78 && n.velocity <= 82, "velocity %d", n.velocity);
+	Score d = bars(1);
+	defer d.free();
+	for (int i = 0; i < 4; i++)
+	{
+		note(&d, i, 1, 60 + i);
+		d.notes[^1].velocity = (char)(40 + i * 25);
+	}
+	finish(&d);
+	Timeline td;
+	td.build(&d, false);
+	defer td.free();
+	assert(td.notes[3].velocity == 115 && td.notes[0].velocity == 40, "dynamics kept");
+}

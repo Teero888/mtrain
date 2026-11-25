@@ -58,8 +58,9 @@ fn void App.update_midi(&self)
 				self.capture_midi(&ev, device);
 				continue;
 			}
-			// Bound events fire actions and never count as playing (D16); the rest is game input (milestone 2).
-			self.bindings.handle_midi(&ev, device);
+			// Bound events fire actions and never count as playing (D16); the rest is game input.
+			if (self.bindings.handle_midi(&ev, device)) continue;
+			if (self.screen == PLAY) self.play_midi(&ev);
 		};
 	}
 }

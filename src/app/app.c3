@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::app;
-import mtrain::gfx, mtrain::gfx::png, mtrain::store, mtrain::store::paths, mtrain::ui, mtrain::app::debug, mtrain::midi, mtrain::audio, mtrain::i18n, mtrain::bind, mtrain::library;
+import mtrain::gfx, mtrain::gfx::png, mtrain::store, mtrain::store::paths, mtrain::ui, mtrain::app::debug, mtrain::midi, mtrain::audio, mtrain::i18n, mtrain::bind, mtrain::library, mtrain::play;
 import glfw, std::io, std::math;
 
 <* Command-line options (PV10). *>
@@ -21,6 +21,8 @@ struct Options
 	int audio_periods;
 	bool audio_stress;    // --audio-stress: keep the synth busy with big chords, print callback timing at exit
 	String sheet;         // --sheet <file>: the sheet test screen shows this file
+	String play;          // --play <file>: open it on the play screen (options panel)
+	String play_start;    // --play-start wait|listen: start at once, both hands waiting or played (self-tests, development)
 	int sheet_measure;    // --sheet-measure N: start the sheet test screen at measure N
 }
 
@@ -46,6 +48,8 @@ fn Options parse_args(String[] args)
 			case "--audio-periods": if (has_next) o.audio_periods = args[++i].to_int() ?? 0;
 			case "--audio-stress": o.audio_stress = true;
 			case "--sheet": if (has_next) o.sheet = args[++i];
+			case "--play": if (has_next) o.play = args[++i];
+			case "--play-start": if (has_next) o.play_start = args[++i];
 			case "--sheet-measure": if (has_next) o.sheet_measure = args[++i].to_int() ?? 0;
 			case "--size":
 				if (has_next)
@@ -79,6 +83,7 @@ enum Screen : char (String name, String title)
 	BINDINGS { "bindings", "Bindings" },
 	LIBRARY { "library", "Library & import" },
 	SHEET_TEST { "sheet", "Sheet music" },
+	PLAY { "play", "Play" },        // milestone 2 step 2; reached from the Library (song select comes in step 6)
 }
 
 fn String Screen.label(self) => i18n::tr(string::tformat("screen.%s", self.name));
@@ -97,6 +102,7 @@ struct App
 	LibraryScreenState library_screen;
 	FileBrowser browser;    // D87 in-app file browser (modal)
 	SheetTestState sheet_test; // milestone 2 step 1
+	PlayScreen play_screen;    // milestone 2 step 2
 	Window* win;
 	Renderer r;
 	Fonts fonts;
@@ -217,6 +223,17 @@ fn void? App.init(&self)
 	{
 		if (s.name == self.opt.selftest) self.screen = s;
 	}
+	if (self.opt.play.len)
+	{
+		self.play_open(self.opt.play, "");
+		if (self.opt.play_start.len && self.play_screen.loaded)
+		{
+			HandMode m = self.opt.play_start == "listen" ? HandMode.LISTEN : HandMode.WAIT;
+			self.play_set_hand(RIGHT, m);
+			self.play_set_hand(LEFT, m);
+			self.play_toggle();
+		}
+	}
 	if (self.opt.browse.len)
 	{
 		free(self.settings.last_folder);
@@ -251,6 +268,7 @@ fn void App.destroy(&self)
 	if (self.browser.is_open) self.sync_browser_settings();
 	self.browser.free();
 	self.sheet_test.free();
+	self.play_screen.free();
 	// Settings changed through hot keys or screens (F11, MIDI sources, ...) persist across runs.
 	if (catch err = self.settings.save(self.config_dir)) io::eprintfn("saving settings failed: %s", err);
 	if (catch err = self.bindings.save(self.config_dir)) io::eprintfn("saving bindings failed: %s", err);
@@ -364,6 +382,10 @@ fn void App.run_actions(&self)
 				{
 					self.close_file_browser();
 				}
+				else if (self.screen == PLAY)
+				{
+					self.play_back();
+				}
 				else if (self.screen != HUB && self.ui.focus == 0)
 				{
 					// Back on the hub, the keyboard focus is on the screen we came from.
@@ -380,8 +402,15 @@ fn void App.run_actions(&self)
 			case NAV_CONFIRM: self.ui.nav_confirm();
 			case SEARCH_FORWARD: self.ui.search_again(true);
 			case SEARCH_BACKWARD: self.ui.search_again(false);
+			case PLAY_PAUSE:
+			case RESTART:
+			case TEMPO_UP:
+			case TEMPO_DOWN:
+			case METRONOME_TOGGLE:
+			case CYCLE_HANDS:
+				if (self.screen == PLAY) self.play_action(a);
 			default:
-				break; // play-mode actions arrive with the play modes (milestone 2)
+				break; // loops, segments, hands, views: later steps
 		}
 	}
 	self.bindings.fired.clear();
@@ -443,8 +472,10 @@ fn void App.draw_screen(&self)
 		case BINDINGS: self.draw_bindings();
 		case LIBRARY: self.draw_library();
 		case SHEET_TEST: self.draw_sheet_test();
+		case PLAY: self.draw_play();
 	}
-	if (self.screen != HUB)
+	if (self.screen != PLAY) self.set_binding_context(MENU);
+	if (self.screen != HUB && self.screen != PLAY) // on the play screen Esc pauses
 	{
 		self.r.text(&self.fonts.regular, i18n::tr("common.back_hint"), self.r.view_w - 170, self.r.view_h - 30, 15,
 		            self.ui.theme.text_dim);
@@ -468,7 +499,7 @@ fn void App.draw_hub(&self)
 	u.space(16);
 	foreach (s : Screen::values)
 	{
-		if (s == HUB) continue;
+		if (s == HUB || s == PLAY) continue; // the play screen needs a piece: from the Library
 		if (u.button(s.label())) self.screen = s;
 	}
 	u.space(16);

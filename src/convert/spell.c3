@@ -16,7 +16,7 @@ const double[12] MAJOR_PROFILE = { 6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.1
 const double[12] MINOR_PROFILE = { 6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17 };
 const double KEY_WEIGHT = 2;       // the key counts like this many recent notes
 const double MEMORY_QUARTERS = 2;  // recent notes fade with this time constant
-const double DOUBLE_ACCIDENTAL = 3;
+const double DOUBLE_ACCIDENTAL = 8;   // a double sharp/flat only where nothing else comes close (G, not F##)
 const double MELODIC = 6;          // a semitone step to the next note with the same letter
 const int[7] STEP_LOF = { 0, 2, 4, -1, 1, 3, 5 }; // C D E F G A B on the line of fifths
 

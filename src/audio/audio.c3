@@ -55,16 +55,22 @@ enum CommandKind : char
 	MASTER_VOLUME,
 	UI_VOLUME,
 	METRONOME_VOLUME,
+	CLICK,             // one metronome click (a = 1: accented); used with a frame
+	CHANNEL_NOTES_OFF, // all notes of one channel off
+	CLEAR_SCHEDULED,   // drops every command still waiting for its frame
 }
 
 struct Command
 {
 	CommandKind kind;
 	char channel;
-	char a;      // note / controller / UiSound / beats per bar
+	char a;      // note / controller / UiSound / beats per bar / accent
 	char b;      // velocity / value
 	float value; // bpm / volume
+	ulong frame; // when to apply it on the audio timeline (0 = at once); see Audio.schedule
 }
+
+const uint PENDING_MAX = 4096; // scheduled commands waiting for their frame
 
 const uint COMMAND_QUEUE_SIZE = 1024; // power of two
 
@@ -106,6 +112,8 @@ struct Audio
 	AudioClock clock;
 	CommandQueue commands;     // main thread -> audio
 	EventQueue live_midi;      // MIDI thread -> audio: live playing through the synth
+	Command[PENDING_MAX] pending; // audio thread only: scheduled commands, sorted by frame
+	uint pending_n;
 	ulong frames_done;         // audio thread only
 	float master_volume;       // audio thread only
 	float ui_volume;           // audio thread only
@@ -187,9 +195,9 @@ fn double Audio.buffer_latency_ms(&self) => self.sample_rate ? (double)self.peri
 // ---------------------------------------------------------------------------------------------
 // Main-thread API (all lock-free)
 
-fn void Audio.note_on(&self, char channel, char note, char velocity) => self.commands.push({ NOTE_ON, channel, note, velocity, 0 });
-fn void Audio.note_off(&self, char channel, char note) => self.commands.push({ NOTE_OFF, channel, note, 0, 0 });
-fn void Audio.control(&self, char channel, char controller, char value) => self.commands.push({ CONTROL, channel, controller, value, 0 });
+fn void Audio.note_on(&self, char channel, char note, char velocity) => self.commands.push({ NOTE_ON, channel, note, velocity, 0, 0 });
+fn void Audio.note_off(&self, char channel, char note) => self.commands.push({ NOTE_OFF, channel, note, 0, 0, 0 });
+fn void Audio.control(&self, char channel, char controller, char value) => self.commands.push({ CONTROL, channel, controller, value, 0, 0 });
 fn void Audio.all_notes_off(&self) => self.commands.push({ .kind = ALL_NOTES_OFF });
 fn void Audio.metronome_start(&self, float bpm, int beats_per_bar) => self.commands.push({ .kind = METRONOME_START, .a = (char)beats_per_bar, .value = bpm });
 fn void Audio.metronome_stop(&self) => self.commands.push({ .kind = METRONOME_STOP });
@@ -197,6 +205,20 @@ fn void Audio.ui_sound(&self, UiSound s) => self.commands.push({ .kind = UI_SOUN
 fn void Audio.set_master_volume(&self, float v) => self.commands.push({ .kind = MASTER_VOLUME, .value = v });
 fn void Audio.set_ui_volume(&self, float v) => self.commands.push({ .kind = UI_VOLUME, .value = v });
 fn void Audio.set_metronome_volume(&self, float v) => self.commands.push({ .kind = METRONOME_VOLUME, .value = v });
+
+<*
+ Sends c to be applied exactly at audio frame `frame` (D46: the audio clock is the timeline). Commands are
+ applied in frame order, sample-accurately: the synth renders up to the frame, then the command applies.
+ Frames already past apply at the start of the next block. Returns false when the queue is full.
+*>
+fn bool Audio.schedule(&self, Command c, ulong frame)
+{
+	c.frame = math::max(frame, 1UL);
+	return self.commands.push(c);
+}
+
+fn void Audio.channel_notes_off(&self, char channel) => self.commands.push({ .kind = CHANNEL_NOTES_OFF, .channel = channel });
+fn void Audio.clear_scheduled(&self) => self.commands.push({ .kind = CLEAR_SCHEDULED });
 
 // ---------------------------------------------------------------------------------------------
 // Audio thread
@@ -230,7 +252,55 @@ fn void Audio.apply_command(&self, Command* c)
 		case METRONOME_VOLUME:
 			self.metronome_volume = math::clamp(c.value, 0.0f, 2.0f);
 			self.metronome.volume = self.metronome_volume;
+		case CLICK:
+			if (c.a)
+			{
+				self.blips.trigger(0, 1760, 1760, 0.6f * self.metronome_volume, 0.045f);
+			}
+			else
+			{
+				self.blips.trigger(0, 1175, 1175, 0.4f * self.metronome_volume, 0.035f);
+			}
+		case CHANNEL_NOTES_OFF:
+			if (synth_ok)
+			{
+				fluid_synth_all_notes_off(self.synth.synth, c.channel);
+				fluid_synth_cc(self.synth.synth, c.channel, 64, 0);
+			}
+		case CLEAR_SCHEDULED: self.pending_n = 0;
 	}
+}
+
+<* Audio thread: keeps a scheduled command until its frame (sorted insert; usually it goes at the end). *>
+fn void Audio.add_pending(&self, Command* c)
+{
+	if (self.pending_n == PENDING_MAX)
+	{
+		self.apply_command(c); // full: better early than never
+		return;
+	}
+	uint i = self.pending_n;
+	while (i > 0 && self.pending[i - 1].frame > c.frame)
+	{
+		self.pending[i] = self.pending[i - 1];
+		i--;
+	}
+	self.pending[i] = *c;
+	self.pending_n++;
+}
+
+<* Audio thread: applies the scheduled commands due by frames_done. *>
+fn void Audio.apply_due(&self)
+{
+	uint k = 0;
+	while (k < self.pending_n && self.pending[k].frame <= self.frames_done)
+	{
+		self.apply_command(&self.pending[k]);
+		k++;
+	}
+	if (k == 0) return;
+	for (uint i = k; i < self.pending_n; i++) self.pending[i - k] = self.pending[i];
+	self.pending_n -= k;
 }
 
 fn void Audio.apply_midi(&self, MidiEvent* ev)
@@ -253,14 +323,27 @@ fn void Audio.render(&self, float* out, uint frames, uint channels = 2)
 {
 	// Commands and live MIDI apply at the start of the block (lowest latency for live playing).
 	Command c;
-	while (self.commands.pop(&c)) self.apply_command(&c);
+	while (self.commands.pop(&c))
+	{
+		if (c.frame > self.frames_done)
+		{
+			self.add_pending(&c);
+		}
+		else
+		{
+			self.apply_command(&c);
+		}
+	}
 	MidiEvent ev;
 	while (self.live_midi.pop(&ev)) self.apply_midi(&ev);
 
 	uint done = 0;
 	while (done < frames)
 	{
+		// Scheduled commands split the block at their frames.
+		self.apply_due();
 		uint n = math::min(frames - done, MAX_BLOCK);
+		if (self.pending_n && self.pending[0].frame < self.frames_done + n) n = (uint)(self.pending[0].frame - self.frames_done);
 		float* buf = &self.scratch;
 		if (self.synth.ready())
 		{

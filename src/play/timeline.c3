@@ -1,0 +1,481 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Teero888
+<*
+ A piece prepared for playing: the measures in playing order (repeats written out, D39) on one timeline of
+ "play ticks" (as the engraver lays them out) and "song seconds" (at 100 % tempo).
+
+ Tempo (D26, D156): steady by default, one tempo per section of the file's tempo map (bars whose average tempo
+ stays within SECTION_CHANGE of the section; a change must last two bars); rubato follows the tempo map.
+
+ For Listen mode the timeline holds the notes as played (D151: perf timing, tied pieces merged), the pedal and
+ the metronome beats; for Wait mode the chords to play: written notes struck together (D28).
+*>
+module mtrain::play;
+import mtrain::score;
+import std::collections::list, std::math, std::sort;
+
+const double SECTION_CHANGE = 0.15;  // D156: a bar this much faster or slower than its section (two in a row) starts a new one
+
+<* play tick -> song seconds, linear in between. *>
+struct Knot
+{
+	long tick;
+	double sec;
+}
+
+struct PlayNote
+{
+	double on;
+	double off;
+	char midi;
+	char velocity;
+	Hand hand;
+}
+
+struct PedalAt
+{
+	double sec;
+	bool down;
+}
+
+<* A key of a Wait-mode chord. *>
+struct ChordKey
+{
+	char midi;
+	Hand hand;
+	int note;   // index into Score.notes (the written note, for highlighting)
+}
+
+struct WaitChord
+{
+	long tick;  // play tick
+	double sec;
+	int first;  // into Timeline.keys
+	int count;
+	int held_first; // into Timeline.held: keys the score still holds from earlier notes (D160: not wrong)
+	int held_count;
+}
+
+struct BeatAt
+{
+	double sec;
+	bool downbeat;
+}
+
+<* One measure in playing order. *>
+struct Bar
+{
+	int measure;  // index into Score.measures
+	long tick;    // play tick of its start
+	long length;
+	double sec;
+	double beat_sec; // length of one beat at its tempo (count-in)
+	int beats;
+}
+
+struct Timeline
+{
+	int ppq;
+	bool rubato;
+	List{Knot} knots;
+	List{Bar} bars;
+	List{PlayNote} notes;   // sorted by on
+	List{int} by_off;       // note indices sorted by off
+	List{PedalAt} pedals;   // sorted
+	List{WaitChord} chords; // sorted
+	List{ChordKey} keys;
+	List{ChordKey} held;
+	List{BeatAt} beats;     // sorted
+	double length;          // song seconds
+	long end_tick;
+}
+
+fn void Timeline.init(&self)
+{
+	*self = {};
+	self.knots.init(mem);
+	self.bars.init(mem);
+	self.notes.init(mem);
+	self.by_off.init(mem);
+	self.pedals.init(mem);
+	self.chords.init(mem);
+	self.keys.init(mem);
+	self.held.init(mem);
+	self.beats.init(mem);
+}
+
+fn void Timeline.free(&self)
+{
+	self.knots.free();
+	self.bars.free();
+	self.notes.free();
+	self.by_off.free();
+	self.pedals.free();
+	self.chords.free();
+	self.keys.free();
+	self.held.free();
+	self.beats.free();
+}
+
+<* Song seconds at a play tick. *>
+fn double Timeline.sec_at(&self, long tick)
+{
+	sz n = self.knots.len();
+	if (n == 0) return 0;
+	sz i = knot_before(self.knots.array_view(), tick);
+	Knot a = self.knots[i];
+	if (i + 1 >= n) return a.sec + (double)(tick - a.tick) * self.last_rate();
+	Knot b = self.knots[i + 1];
+	if (b.tick == a.tick) return a.sec;
+	return a.sec + (b.sec - a.sec) * (double)(tick - a.tick) / (double)(b.tick - a.tick);
+}
+
+<* Play tick at song seconds (fractional ticks are rounded). *>
+fn long Timeline.tick_at(&self, double sec)
+{
+	sz n = self.knots.len();
+	if (n == 0) return 0;
+	sz lo = 0;
+	sz hi = n;
+	while (hi - lo > 1)
+	{
+		sz mid = (lo + hi) / 2;
+		if (self.knots[mid].sec <= sec)
+		{
+			lo = mid;
+		}
+		else
+		{
+			hi = mid;
+		}
+	}
+	Knot a = self.knots[lo];
+	if (lo + 1 >= n || sec <= a.sec) return a.tick + (long)math::round((sec - a.sec) / self.last_rate());
+	Knot b = self.knots[lo + 1];
+	if (b.sec == a.sec) return a.tick;
+	return a.tick + (long)math::round((double)(b.tick - a.tick) * (sec - a.sec) / (b.sec - a.sec));
+}
+
+fn double Timeline.last_rate(&self)
+{
+	sz n = self.knots.len();
+	if (n < 2) return 0.5 / self.ppq;
+	Knot a = self.knots[n - 2];
+	Knot b = self.knots[n - 1];
+	return b.tick > a.tick ? (b.sec - a.sec) / (double)(b.tick - a.tick) : 0.5 / self.ppq;
+}
+
+fn sz knot_before(Knot[] k, long tick)
+{
+	sz lo = 0;
+	sz hi = k.len;
+	while (hi - lo > 1)
+	{
+		sz mid = (lo + hi) / 2;
+		if (k[mid].tick <= tick)
+		{
+			lo = mid;
+		}
+		else
+		{
+			hi = mid;
+		}
+	}
+	return lo;
+}
+
+<* Index of the bar containing a play tick. *>
+fn sz Timeline.bar_at(&self, long tick)
+{
+	sz lo = 0;
+	sz hi = self.bars.len();
+	while (hi - lo > 1)
+	{
+		sz mid = (lo + hi) / 2;
+		if (self.bars[mid].tick <= tick)
+		{
+			lo = mid;
+		}
+		else
+		{
+			hi = mid;
+		}
+	}
+	return lo;
+}
+
+<* The file's tempo map with the seconds at every change, for fast lookups. *>
+struct TempoMap
+{
+	Score* s;
+	double[] sec; // seconds at s.tempos[i].tick
+}
+
+fn void TempoMap.init(&self, Score* s)
+{
+	self.s = s;
+	self.sec = mem::new_array(double, math::max(s.tempos.len(), (sz)1));
+	double t = 0;
+	long last = 0;
+	double us = 500_000;
+	foreach (i, &tc : s.tempos)
+	{
+		t += (double)(tc.tick - last) * us / s.ppq / 1e6;
+		self.sec[i] = t;
+		last = tc.tick;
+		us = tc.us_per_quarter;
+	}
+}
+
+fn void TempoMap.free(&self) => free(self.sec);
+
+fn double TempoMap.at(&self, long tick)
+{
+	Score* s = self.s;
+	if (s.tempos.len() == 0) return (double)tick * 0.5 / s.ppq;
+	sz lo = 0;
+	sz hi = s.tempos.len();
+	while (hi - lo > 1)
+	{
+		sz mid = (lo + hi) / 2;
+		if (s.tempos[mid].tick <= tick)
+		{
+			lo = mid;
+		}
+		else
+		{
+			hi = mid;
+		}
+	}
+	if (s.tempos[lo].tick > tick) return (double)tick * 0.5 / s.ppq; // before the first change: 120 bpm
+	return self.sec[lo] + (double)(tick - s.tempos[lo].tick) * s.tempos[lo].us_per_quarter / s.ppq / 1e6;
+}
+
+<* D156: one steady tempo (seconds per quarter) per section of measures. *>
+fn double[] steady_tempo(Score* s, TempoMap* tm)
+{
+	sz n = s.measures.len();
+	double[] bar = mem::new_array(double, n);   // seconds per quarter, per measure
+	double[] out = mem::new_array(double, n);
+	defer free(bar);
+	foreach (i, &m : s.measures)
+	{
+		double secs = tm.at(m.tick + m.length) - tm.at(m.tick);
+		bar[i] = m.length > 0 && secs > 0 ? secs * s.ppq / (double)m.length : 0.5;
+	}
+	sz start = 0;
+	for (sz i = 1; i <= n; i++)
+	{
+		bool cut = i == n;
+		if (!cut)
+		{
+			double cur = median(bar[start:i - start]);
+			bool off = math::abs(bar[i] / cur - 1) > SECTION_CHANGE;
+			bool lasts = i + 1 < n && math::abs(bar[i + 1] / cur - 1) > SECTION_CHANGE
+			             && math::abs(bar[i + 1] / bar[i] - 1) <= SECTION_CHANGE;
+			cut = off && lasts;
+		}
+		if (!cut) continue;
+		double t = median(bar[start:i - start]);
+		for (sz k = start; k < i; k++) out[k] = t;
+		start = i;
+	}
+	return out;
+}
+
+fn double median(double[] v)
+{
+	double[] c = mem::new_array(double, v.len);
+	defer free(c);
+	c[..] = v[..];
+	sort::quicksort(c);
+	return v.len % 2 ? c[v.len / 2] : (c[v.len / 2 - 1] + c[v.len / 2]) / 2;
+}
+
+<* Beat length in ticks (dotted in compound meters) and beats per bar. *>
+fn long beat_ticks(TimeSig t, int ppq, int* beats)
+{
+	long unit = (long)ppq * 4 / math::max((long)t.beat_type, 1L);
+	bool compound = t.beat_type >= 8 && t.beats % 3 == 0 && t.beats > 3;
+	*beats = compound ? t.beats / 3 : math::max((int)t.beats, 1);
+	return compound ? unit * 3 : unit;
+}
+
+fn void Timeline.build(&self, Score* s, bool rubato)
+{
+	self.init();
+	self.ppq = s.ppq;
+	self.rubato = rubato;
+	TempoMap tm;
+	tm.init(s);
+	defer tm.free();
+	double[] steady = steady_tempo(s, &tm);
+	defer free(steady);
+	List{int} order = s.play_order(mem);
+	defer order.free();
+
+	// Bars and the tick -> seconds knots.
+	long tick = 0;
+	double sec = 0;
+	foreach (mi : order)
+	{
+		Measure* m = &s.measures[mi];
+		int beats;
+		long bt = beat_ticks(m.time, s.ppq, &beats);
+		double rate = steady[mi] / s.ppq; // seconds per tick (steady)
+		Bar bar = { .measure = mi, .tick = tick, .length = m.length, .sec = sec, .beats = beats };
+		self.knots.push({ tick, sec });
+		double bar_secs;
+		if (rubato)
+		{
+			double base = tm.at(m.tick);
+			foreach (&tc : s.tempos)
+			{
+				if (tc.tick <= m.tick) continue;
+				if (tc.tick >= m.tick + m.length) break;
+				self.knots.push({ tick + (tc.tick - m.tick), sec + tm.at(tc.tick) - base });
+			}
+			bar_secs = tm.at(m.tick + m.length) - base;
+			bar.beat_sec = tm.at(m.tick + bt) - base;
+		}
+		else
+		{
+			bar_secs = (double)m.length * rate;
+			bar.beat_sec = (double)bt * rate;
+		}
+		self.bars.push(bar);
+		for (long b = 0; b < m.length; b += bt) self.beats.push({ sec, b == 0 });
+		tick += m.length;
+		sec += bar_secs;
+	}
+	self.knots.push({ tick, sec });
+	self.end_tick = tick;
+	self.length = sec;
+	// Metronome beats at their real positions (the loop above put them all at the bar start).
+	sz bi = 0;
+	foreach (&bar : self.bars)
+	{
+		int beats;
+		long bt = beat_ticks(s.measures[bar.measure].time, s.ppq, &beats);
+		for (long b = 0; b < bar.length; b += bt) self.beats[bi++].sec = self.sec_at(bar.tick + b);
+	}
+
+	// Notes by measure, so each bar in playing order finds its own.
+	List{Note} sounding = s.sounding_notes(mem);
+	defer sounding.free();
+	sz nm = s.measures.len();
+	int[] first = mem::new_array(int, nm + 1);
+	defer free(first);
+	foreach (&n : sounding) first[math::clamp(n.measure, 0, (int)nm - 1) + 1]++;
+	for (sz i = 1; i <= nm; i++) first[i] += first[i - 1];
+	int[] idx = mem::new_array(int, sounding.len());
+	defer free(idx);
+	int[] fill = mem::new_array(int, nm);
+	defer free(fill);
+	foreach (i, &n : sounding)
+	{
+		int m = math::clamp(n.measure, 0, (int)nm - 1);
+		idx[first[m] + fill[m]++] = (int)i;
+	}
+	foreach (&bar : self.bars)
+	{
+		Measure* m = &s.measures[bar.measure];
+		for (int k = first[bar.measure]; k < first[bar.measure + 1]; k++)
+		{
+			Note* n = &sounding[idx[k]];
+			long on = bar.tick + (n.perf_tick - m.tick);
+			long len = n.grace ? (long)s.ppq / 16 : math::max(n.perf_duration, 1L);
+			double son = self.sec_at(on);
+			self.notes.push({ son, math::max(self.sec_at(on + len), son + 0.02), n.midi,
+			                  n.velocity ? n.velocity : (char)80, n.hand });
+		}
+	}
+	sort::quicksort(self.notes.array_view(), fn int(PlayNote* a, PlayNote* b) => a.on < b.on ? -1 : (a.on > b.on ? 1 : 0));
+	for (int i = 0; i < (int)self.notes.len(); i++) self.by_off.push(i);
+	PlayNote* pn = self.notes.array_view().ptr;
+	// Insertion sort: offs are nearly in order already.
+	int[] bo = self.by_off.array_view();
+	for (int a = 1; a < (int)bo.len; a++)
+	{
+		int v = bo[a];
+		int b = a;
+		while (b > 0 && pn[bo[b - 1]].off > pn[v].off)
+		{
+			bo[b] = bo[b - 1];
+			b--;
+		}
+		bo[b] = v;
+	}
+
+	// Pedal.
+	foreach (&bar : self.bars)
+	{
+		Measure* m = &s.measures[bar.measure];
+		foreach (&p : s.pedals)
+		{
+			if (p.tick < m.tick || p.tick >= m.tick + m.length) continue;
+			self.pedals.push({ self.sec_at(bar.tick + (p.tick - m.tick)), p.down });
+		}
+	}
+
+	// Wait-mode chords: written notes struck together (tied continuations and grace notes don't count).
+	foreach (&bar : self.bars)
+	{
+		Measure* m = &s.measures[bar.measure];
+		long chord_tick = -1;
+		foreach (ni, &n : s.notes)
+		{
+			if (n.measure != bar.measure || n.tie_stop || n.grace) continue;
+			long t = bar.tick + (n.tick - m.tick);
+			if (t != chord_tick)
+			{
+				self.chords.push({ t, self.sec_at(t), (int)self.keys.len(), 0, 0, 0 });
+				chord_tick = t;
+			}
+			// A key struck twice at once (two voices on one key) counts once.
+			WaitChord* c = &self.chords[^1];
+			bool dup = false;
+			for (int k = c.first; k < c.first + c.count; k++) if (self.keys[k].midi == n.midi) dup = true;
+			if (dup) continue;
+			self.keys.push({ n.midi, n.hand, (int)ni });
+			c.count++;
+		}
+	}
+
+	// Keys still held by the score at each chord: written notes (ties merged) that started before and end after.
+	List{Held} spans;
+	spans.init(mem);
+	defer spans.free();
+	foreach (&bar : self.bars)
+	{
+		Measure* m = &s.measures[bar.measure];
+		for (int k = first[bar.measure]; k < first[bar.measure + 1]; k++)
+		{
+			Note* n = &sounding[idx[k]];
+			if (n.grace) continue;
+			long st = bar.tick + (n.tick - m.tick);
+			spans.push({ st, st + n.duration, n.midi, n.hand });
+		}
+	}
+	sort::quicksort(spans.array_view(), fn int(Held* a, Held* b) => a.start < b.start ? -1 : (a.start > b.start ? 1 : 0));
+	List{Held} active;
+	active.init(mem);
+	defer active.free();
+	sz si = 0;
+	foreach (&c : self.chords)
+	{
+		while (si < spans.len() && spans[si].start < c.tick) active.push(spans[si++]);
+		for (sz a = active.len(); a > 0; a--) if (active[a - 1].end <= c.tick) active.remove_at(a - 1);
+		c.held_first = (int)self.held.len();
+		foreach (&h : active) self.held.push({ h.midi, h.hand, -1 });
+		c.held_count = (int)self.held.len() - c.held_first;
+	}
+}
+
+struct Held
+{
+	long start;
+	long end;
+	char midi;
+	Hand hand;
+}

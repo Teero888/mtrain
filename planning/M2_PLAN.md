@@ -65,7 +65,13 @@ Each step ends usable and tested (unit tests + layout snapshot tests, D36; self-
 - **Step 4 built (2026-11-24, moved ahead by D147):** the MIDI→sheet converter (`src/convert/`, D151–D154):
   rhythm, tuplets, two voices, lengths with staccato, spelling, key detection, clefs; tests in `test/convert/`
   and the `converted` layout snapshot. PV88–PV99; open: free performances need beat tracking (PV99).
-- **Next:** step 2, the play screen with Wait + Listen.
+- **Step 2 built (2026-11-24):** the play screen with Wait and Listen modes (`src/play/` timeline + session,
+  `src/app/play_screen.c3`), sample-accurate scheduled audio, steady-per-section tempo (D156), count-in,
+  metronome, options panel and pause menu; reached from the Library's Play button. Tests in `test/play/`; PV100–PV105.
+  Reworked after the owner's review (D157–D160): Wait / Listen / Muted per hand (D140 in tempo), the slide-down
+  control bar instead of the options panel, hand colours on the keyboard strip, stricter chord rule. PV106–PV110.
+- **Next:** step 3 (rest of D33: grace notes, ornaments, expression, pedal marks, ottavas, cross-staff), or step 5
+  (practice tools) first if the owner prefers.
 
 ## To propose to the owner when the step is built
 

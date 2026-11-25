@@ -337,6 +337,64 @@ fn void Renderer.rect_gradient(&self, Rect r, Color top, Color bottom)
 	v[3] = { .x = r.x, .y = r.y + r.h, .color = cb, .kind = ShapeKind.SOLID.ordinal };
 }
 
+<*
+ A thick curve as one filled shape: the band between points[i] ± half_widths[i] along the normal, as quads that
+ share their edges (nothing overlaps, so it is even when translucent), with a one-pixel fringe fading to
+ transparent along both long edges for anti-aliasing. n points (2..MAX_CURVE).
+*>
+const int MAX_CURVE = 64;
+
+fn void Renderer.curve(&self, float[2][] points, float[] half_widths, Color c)
+{
+	int n = math::min((int)points.len, MAX_CURVE);
+	if (n < 2) return;
+	self.use_texture(self.white_tex);
+	float fringe = 1.0f / math::max(self.scale, 0.5f);
+	float[2][MAX_CURVE] out;
+	float[2][MAX_CURVE] inn;
+	float[2][MAX_CURVE] out_f;
+	float[2][MAX_CURVE] inn_f;
+	for (int i = 0; i < n; i++)
+	{
+		// Normal from the neighbours (central difference).
+		int a = math::max(i - 1, 0);
+		int b = math::min(i + 1, n - 1);
+		float dx = points[b][0] - points[a][0];
+		float dy = points[b][1] - points[a][1];
+		float len = math::sqrt(dx * dx + dy * dy);
+		float nx = len > 1e-6f ? -dy / len : 0;
+		float ny = len > 1e-6f ? dx / len : 1;
+		// The core shrinks by half a fringe so the edge lands where the curve's edge is.
+		float hw = math::max(half_widths[i] - fringe * 0.5f, 0.0f);
+		float hf = hw + fringe;
+		out[i] = { points[i][0] + nx * hw, points[i][1] + ny * hw };
+		inn[i] = { points[i][0] - nx * hw, points[i][1] - ny * hw };
+		out_f[i] = { points[i][0] + nx * hf, points[i][1] + ny * hf };
+		inn_f[i] = { points[i][0] - nx * hf, points[i][1] - ny * hf };
+	}
+	uint col = c.pack();
+	uint clear = c.with_alpha(0).pack();
+	float k = (float)ShapeKind.SOLID.ordinal;
+	for (int i = 0; i + 1 < n; i++)
+	{
+		Vertex* v = self.alloc_quad();
+		v[0] = { .x = out[i][0], .y = out[i][1], .color = col, .kind = k };
+		v[1] = { .x = out[i + 1][0], .y = out[i + 1][1], .color = col, .kind = k };
+		v[2] = { .x = inn[i + 1][0], .y = inn[i + 1][1], .color = col, .kind = k };
+		v[3] = { .x = inn[i][0], .y = inn[i][1], .color = col, .kind = k };
+		v = self.alloc_quad();
+		v[0] = { .x = out_f[i][0], .y = out_f[i][1], .color = clear, .kind = k };
+		v[1] = { .x = out_f[i + 1][0], .y = out_f[i + 1][1], .color = clear, .kind = k };
+		v[2] = { .x = out[i + 1][0], .y = out[i + 1][1], .color = col, .kind = k };
+		v[3] = { .x = out[i][0], .y = out[i][1], .color = col, .kind = k };
+		v = self.alloc_quad();
+		v[0] = { .x = inn[i][0], .y = inn[i][1], .color = col, .kind = k };
+		v[1] = { .x = inn[i + 1][0], .y = inn[i + 1][1], .color = col, .kind = k };
+		v[2] = { .x = inn_f[i + 1][0], .y = inn_f[i + 1][1], .color = clear, .kind = k };
+		v[3] = { .x = inn_f[i][0], .y = inn_f[i][1], .color = clear, .kind = k };
+	}
+}
+
 <* Anti-aliased rounded rectangle. thickness > 0 draws only an outline of that width. *>
 fn void Renderer.rounded_rect(&self, Rect r, float radius, Color c, float thickness = 0)
 {

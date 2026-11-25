@@ -1,8 +1,8 @@
 width 85.02 top -3.45 bottom 17.53 measures 4 columns 18
 measure 0 tick 0 x 9.44 w 20.85
-measure 1 tick 10080 x 30.30 w 20.50
-measure 2 tick 20160 x 50.79 w 19.06
-measure 3 tick 30240 x 69.85 w 13.25
+measure 1 tick 30240 x 30.30 w 20.50
+measure 2 tick 60480 x 50.79 w 19.06
+measure 3 tick 90720 x 69.85 w 13.25
 glyph BRACE -1.00 14.50 x3.62
 bar 0.00 0.00 0.00 14.50 0.18
 glyph G_CLEF 0.80 3.00

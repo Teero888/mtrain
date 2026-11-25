@@ -86,6 +86,7 @@ struct NoteHead
 	int note;
 	long play_tick;
 	float x, y;
+	Sym sym;      // the notehead glyph (for drawing it highlighted)
 }
 
 struct Engraving
@@ -211,6 +212,33 @@ fn float Engraving.x_at(&self, long play_tick)
 	Column b = self.columns[hi];
 	if (b.play_tick == a.play_tick) return a.x;
 	return a.x + (b.x - a.x) * (float)(play_tick - a.play_tick) / (float)(b.play_tick - a.play_tick);
+}
+
+<* Playback tick at engraving x (the inverse of x_at), interpolated between columns. *>
+fn long Engraving.tick_at_x(&self, float x)
+{
+	sz n = self.columns.len();
+	if (n == 0) return 0;
+	if (x <= self.columns[0].x) return self.columns[0].play_tick;
+	if (x >= self.columns[n - 1].x) return self.columns[n - 1].play_tick;
+	sz lo = 0;
+	sz hi = n - 1;
+	while (hi - lo > 1)
+	{
+		sz mid = (lo + hi) / 2;
+		if (self.columns[mid].x <= x)
+		{
+			lo = mid;
+		}
+		else
+		{
+			hi = mid;
+		}
+	}
+	Column a = self.columns[lo];
+	Column b = self.columns[hi];
+	if (b.x <= a.x) return a.play_tick;
+	return a.play_tick + (long)((double)(b.play_tick - a.play_tick) * (double)(x - a.x) / (double)(b.x - a.x));
 }
 
 <* D36 layout snapshot: one line per item, positions rounded to 1/100 staff space. *>

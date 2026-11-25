@@ -10,6 +10,13 @@ import glfw, std::io, std::math, std::time::clock;
 *>
 fn void draw_engraving(Renderer* r, Fonts* fonts, Engraving* e, float ox, float oy, float sp, float x0, float x1, Color ink)
 {
+	draw_engraving_inks(r, fonts, e, ox, oy, sp, x0, x1, { ink, ink, ink, ink, ink });
+}
+
+<* As draw_engraving, with a colour per staff (index 0: what belongs to the whole system, e.g. barlines). *>
+fn void draw_engraving_inks(Renderer* r, Fonts* fonts, Engraving* e, float ox, float oy, float sp, float x0, float x1, Color[5] inks)
+{
+	Color ink = inks[0];
 	// Staff lines over the visible part.
 	float lx0 = ox + math::max(x0, 0.0f) * sp;
 	float lx1 = ox + math::min(x1, e.width) * sp;
@@ -20,7 +27,7 @@ fn void draw_engraving(Renderer* r, Fonts* fonts, Engraving* e, float ox, float 
 			for (int l = 0; l < 5; l++)
 			{
 				float y = oy + (e.staff_y[st] + l) * sp;
-				r.bar(lx0, y, lx1, y, engrave::STAFF_LINE_THICKNESS * sp, ink);
+				r.bar(lx0, y, lx1, y, engrave::STAFF_LINE_THICKNESS * sp, inks[st + 1]);
 			}
 		}
 	}
@@ -31,6 +38,7 @@ fn void draw_engraving(Renderer* r, Fonts* fonts, Engraving* e, float ox, float 
 		if (it.max_x < x0) continue;
 		float ax = ox + it.x * sp;
 		float ay = oy + it.y * sp;
+		ink = inks[math::min((int)it.staff, 4)];
 		switch (it.kind)
 		{
 			case GLYPH:
@@ -48,26 +56,26 @@ fn void draw_engraving(Renderer* r, Fonts* fonts, Engraving* e, float ox, float 
 	}
 }
 
-<* A tie as a quadratic curve, thin at the ends and thickest in the middle (SMuFL tie thicknesses). *>
+<*
+ A tie as a quadratic curve, thin at the ends and thickest in the middle (SMuFL tie thicknesses), drawn as one
+ filled shape (Renderer.curve), so it stays even when translucent.
+*>
 fn void draw_tie(Renderer* r, float x0, float y0, float x1, float y1, float bend, float sp, Color ink)
 {
 	float cx = (x0 + x1) / 2;
 	float cy = (y0 + y1) / 2 + bend * 2; // control point of a quadratic curve with height `bend`
-	const int N = 14;
-	float px = x0;
-	float py = y0;
-	for (int i = 1; i <= N; i++)
+	const int N = 32;
+	float[2][N + 1] pts;
+	float[N + 1] hw;
+	for (int i = 0; i <= N; i++)
 	{
 		float t = (float)i / N;
 		float u = 1 - t;
-		float qx = u * u * x0 + 2 * u * t * cx + t * t * x1;
-		float qy = u * u * y0 + 2 * u * t * cy + t * t * y1;
-		float tm = ((float)i - 0.5f) / N;
-		float w = engrave::TIE_ENDPOINT_THICKNESS + (engrave::TIE_MIDPOINT_THICKNESS - engrave::TIE_ENDPOINT_THICKNESS) * (1 - (2 * tm - 1) * (2 * tm - 1));
-		r.line(px, py, qx, qy, w * sp, ink);
-		px = qx;
-		py = qy;
+		pts[i] = { u * u * x0 + 2 * u * t * cx + t * t * x1, u * u * y0 + 2 * u * t * cy + t * t * y1 };
+		float w = engrave::TIE_ENDPOINT_THICKNESS + (engrave::TIE_MIDPOINT_THICKNESS - engrave::TIE_ENDPOINT_THICKNESS) * (1 - (2 * t - 1) * (2 * t - 1));
+		hw[i] = w * sp / 2;
 	}
+	r.curve(&pts, &hw, ink);
 }
 
 const Color PAPER = { 248, 246, 240, 255 };   // D144 paper look (warm white, like MuseScore's default paper)
