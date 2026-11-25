@@ -38,6 +38,14 @@ struct PedalAt
 	bool down;
 }
 
+<* D192: a MIDI file's volume, pan or reverb change. *>
+struct ControlAt
+{
+	double sec;
+	char controller;
+	char value;
+}
+
 <* A key of a Wait-mode chord. *>
 struct ChordKey
 {
@@ -85,6 +93,7 @@ struct Timeline
 	List{PlayNote} notes;   // sorted by on
 	List{int} by_off;       // note indices sorted by off
 	List{PedalAt} pedals;   // sorted
+	List{ControlAt} controls; // sorted (D192)
 	List{WaitChord} chords; // sorted
 	List{ChordKey} keys;
 	List{ChordKey} held;
@@ -101,6 +110,7 @@ fn void Timeline.init(&self)
 	self.notes.init(mem);
 	self.by_off.init(mem);
 	self.pedals.init(mem);
+	self.controls.init(mem);
 	self.chords.init(mem);
 	self.keys.init(mem);
 	self.held.init(mem);
@@ -114,6 +124,7 @@ fn void Timeline.free(&self)
 	self.notes.free();
 	self.by_off.free();
 	self.pedals.free();
+	self.controls.free();
 	self.chords.free();
 	self.keys.free();
 	self.held.free();
@@ -422,6 +433,12 @@ fn void Timeline.build(&self, Score* s, bool rubato)
 		{
 			if (p.tick < m.tick || (p.tick >= m.tick + m.length && !last)) continue;
 			self.pedals.push({ self.sec_at(bar.tick + (p.tick - m.tick)), p.down });
+		}
+		// D192: the file's volume, pan and reverb, placed the same way (the first bar also takes what comes before it).
+		foreach (&c : s.controls)
+		{
+			if ((c.tick < m.tick && i > 0) || (c.tick >= m.tick + m.length && !last)) continue;
+			self.controls.push({ self.sec_at(bar.tick + math::max(c.tick - m.tick, 0L)), c.controller, c.value });
 		}
 	}
 

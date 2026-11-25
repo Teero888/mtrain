@@ -54,6 +54,7 @@ enum OutKind : char
 	CLEAR,       // drop everything scheduled (notes sounding go on)
 	SILENCE,     // drop everything scheduled and stop all score notes
 	CHANNEL_OFF, // stop the notes of one channel
+	CONTROL,     // a controller (a) to a value (b): the file's volume, pan, reverb (D192)
 }
 
 <* Something to sound at audio-clock time `at` (seconds). *>
@@ -99,6 +100,7 @@ struct Session
 	sz next_on;
 	sz next_off;
 	sz next_pedal;
+	sz next_control;
 	sz next_beat;
 	double scheduled_to;   // song seconds scheduled so far
 	int count_in_beats;
@@ -248,6 +250,16 @@ fn void Session.seek_schedule(&self, double sec, double now)
 	while (self.next_pedal < tl.pedals.len() && tl.pedals[self.next_pedal].sec < sec) self.next_pedal++;
 	// Starting inside a pedalled passage: the pedal goes down again (a pause or a jump let it up).
 	if (self.next_pedal > 0 && tl.pedals[self.next_pedal - 1].down) self.push_pedal(now, true);
+	// D192: the file's volume, pan and reverb as they are at sec (their defaults when the file has none, so
+	// nothing carries over from another piece).
+	self.next_control = 0;
+	while (self.next_control < tl.controls.len() && tl.controls[self.next_control].sec <= sec) self.next_control++;
+	foreach (k, c : score::FILE_CONTROLLERS)
+	{
+		char v = score::CONTROLLER_DEFAULTS[k];
+		for (sz i = 0; i < self.next_control; i++) if (tl.controls[i].controller == c) v = tl.controls[i].value;
+		self.push_control(now, c, v);
+	}
 	self.next_beat = 0;
 	while (self.next_beat < tl.beats.len() && tl.beats[self.next_beat].sec < sec - 1e-6) self.next_beat++;
 	self.scheduled_to = sec;
@@ -434,6 +446,11 @@ fn void Session.schedule(&self, double now, double until = -1)
 		PedalAt* p = &tl.pedals[self.next_pedal++];
 		self.push_pedal(self.when(p.sec), p.down);
 	}
+	while (self.next_control < tl.controls.len() && tl.controls[self.next_control].sec < until)
+	{
+		ControlAt* c = &tl.controls[self.next_control++];
+		self.push_control(self.when(c.sec), c.controller, c.value);
+	}
 	while (self.next_on < tl.notes.len() && tl.notes[self.next_on].on < until)
 	{
 		PlayNote* n = &tl.notes[self.next_on++];
@@ -457,6 +474,15 @@ fn void Session.push_pedal(&self, double at, bool down)
 	foreach (h : (Hand[2]){ RIGHT, LEFT })
 	{
 		if (self.hand(h) == LISTEN) self.out.push({ at, PEDAL, channel_of(h), down ? (char)1 : (char)0, 0 });
+	}
+}
+
+<* A controller change on the channels of the listening hands (D192). *>
+fn void Session.push_control(&self, double at, char controller, char value)
+{
+	foreach (h : (Hand[2]){ RIGHT, LEFT })
+	{
+		if (self.hand(h) == LISTEN) self.out.push({ at, CONTROL, channel_of(h), controller, value });
 	}
 }
 

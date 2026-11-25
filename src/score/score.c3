@@ -237,6 +237,21 @@ struct PedalEvent
 	bool down;
 }
 
+<* D192: a controller a MIDI file sets for its sound: volume (7, 11), pan (10), reverb (91). *>
+struct ControlChange
+{
+	long tick;
+	char controller;
+	char value;
+	int seq; // order in the file, for changes at the same tick
+}
+
+const char[4] FILE_CONTROLLERS = { 7, 10, 11, 91 };
+const char[4] CONTROLLER_DEFAULTS = { 100, 64, 127, 0 }; // FluidSynth's own: volume 100, centre, full expression, no reverb
+
+<* Whether a MIDI file's controller is one mtrain plays (D192). *>
+fn bool is_file_controller(int c) => c == 7 || c == 10 || c == 11 || c == 91;
+
 <* A slur between two notes (indices into Score.notes). *>
 struct Slur
 {
@@ -321,6 +336,7 @@ struct Score
 	List{Measure} measures;
 	List{TempoChange} tempos;
 	List{PedalEvent} pedals;
+	List{ControlChange} controls; // D192: from MIDI files
 	List{Rest} rests;
 	List{ClefChange} clefs;
 	List{Slur} slurs;
@@ -346,6 +362,7 @@ fn void Score.init(&self, SourceFormat source, int ppq)
 	self.measures.init(mem);
 	self.tempos.init(mem);
 	self.pedals.init(mem);
+	self.controls.init(mem);
 	self.rests.init(mem);
 	self.clefs.init(mem);
 	self.slurs.init(mem);
@@ -368,6 +385,7 @@ fn void Score.free(&self)
 	self.measures.free();
 	self.tempos.free();
 	self.pedals.free();
+	self.controls.free();
 	self.rests.free();
 	self.clefs.free();
 	self.slurs.free();
@@ -461,6 +479,7 @@ fn void Score.sort(&self)
 	sort::quicksort(self.pedal_marks.array_view(), &compare_pedal_mark);
 	sort::quicksort(self.tempos.array_view(), &compare_tempo);
 	sort::quicksort(self.pedals.array_view(), &compare_pedal);
+	sort::quicksort(self.controls.array_view(), fn int(ControlChange* a, ControlChange* b) => a.tick != b.tick ? (a.tick < b.tick ? -1 : 1) : (a.seq < b.seq ? -1 : (a.seq > b.seq ? 1 : 0)));
 	sort::quicksort(self.rests.array_view(), &compare_rest);
 	sort::quicksort(self.clefs.array_view(), &compare_clef);
 	if (self.tempos.len() == 0 || self.tempos[0].tick > 0) self.tempos.push_front({ 0, 500_000 }); // 120 bpm

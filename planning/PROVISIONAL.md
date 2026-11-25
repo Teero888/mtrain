@@ -735,6 +735,10 @@ did not, for these reasons, now fixed in `src/play/timeline.c3` and `src/play/se
   last bar's tempo), and when the piece finishes all outstanding releases and pedal changes are still sent.
 - **PV152 Pedal on resume:** going on (resume, a jump, a restart) inside a pedalled passage presses the pedal again
   at once (pausing lets it up).
-Still different from the provider's mp3 by design or for now: the steady tempo (D156; the Rubato switch follows the
-file's tempo map), the file's reverb and volume controllers (CC91, CC7) are not applied, and the mp3 is a
-different piano sound.
+- **PV153 The file's controllers (D192):** a MIDI file's volume (CC7), expression (CC11), pan (CC10) and reverb send
+  (CC91) are kept by the importer and played on both hands' channels (a file's channels are not the hands, so a
+  pan per hand is not kept); wherever playing starts (a start, resume or jump) they are set to their values at that
+  point, or to FluidSynth's defaults (100, 127, centre, no reverb) when the file has none, so nothing carries over
+  from the piece before. MusicXML pieces play as before (the defaults: no reverb).
+Still different from the provider's mp3: the steady tempo (D191 keeps it; the Rubato switch follows the file's
+tempo map exactly) and the piano sound itself (the mp3 is not Salamander).

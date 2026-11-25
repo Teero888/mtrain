@@ -156,6 +156,7 @@ fn void? import_midi(Score* score, char[] data)
 					char ctrl = (char)r.u8()!;
 					char val = (char)r.u8()!;
 					if (ctrl == 64) score.pedals.push({ tick, val >= 64 });
+					if (score::is_file_controller(ctrl)) score.controls.push({ tick, ctrl, val, (int)score.controls.len() });
 				case 0xC0:
 				case 0xD0:
 					r.pos += 1;

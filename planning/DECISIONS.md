@@ -28,7 +28,7 @@ It was written for future AI agents (and humans) starting without any chat histo
    like `--include='*.rs'`).
 6. Pending items in section 4 are **not decided**. Ask before relying on them.
 7. **Current state:** milestone 1 is implemented, plus the follow-ups D87–D120 — see `planning/M1_STATUS.md`.
-   Milestone 2 (D121–D142, D143–D177) is built; symbol info is D178–D186, colours and folders D187–D190 — see `planning/M2_PLAN.md`.
+   Milestone 2 (D121–D142, D143–D177) is built; symbol info is D178–D186, colours and folders D187–D190, playback D191–D192 — see `planning/M2_PLAN.md`.
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -242,6 +242,8 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D188 | Colour picker | **HSV popup:** clicking a colour's swatch opens a saturation/brightness square, a hue strip, an opacity slider, the hex field and the old and new colour side by side |
 | D189 | Folders in Settings | **Open in the system file manager** (xdg-open on Linux) when clicked |
 | D190 | When a colour applies | **Live while picking;** Save writes settings.ini as for the other settings |
+| D191 | Tempo default for recordings (D156) | **Steady stays the default**, also for MIDI recordings that keep their rubato in the tempo map; the Rubato switch (remembered per piece) follows it |
+| D192 | The file's own controllers | **Follow the file:** a MIDI file's reverb (CC91), volume (CC7, CC11) and pan (CC10) apply when it is played; pieces without them get FluidSynth's defaults (no reverb, volume 100, centre) |
 
 ---
 
@@ -684,6 +686,10 @@ Owner: "finish number 3 first, then 5 and 6".
 - **D188 Picker:** **HSV square + hue + alpha (rec)** · RGBA sliders · Inline HSV under the row.
 - **D189 Folders:** **System file manager (rec)** · mtrain's file browser · Copy the path.
 - **D190 Apply:** **Live while picking (rec)** · On OK.
+
+### Round 42 (2026-11-25): playback vs. the provider's mp3 (owner: "it sounds very different and sometimes even some keys seem to get stuck and the piano sounds very out of tune")
+- **D191 Rubato default:** **Keep steady (rec)** · Rubato for recordings · Rubato always.
+- **D192 Reverb and volume from the file:** Reverb setting (rec) · **Follow the file** · Leave as is.
 
 ---
 

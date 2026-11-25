@@ -686,3 +686,44 @@ fn void resuming_in_a_pedalled_passage() @test
 	ses.seek(0.5, 11); // before the pedal
 	foreach (&o : ses.out) assert(o.kind != PEDAL || o.a == 0 || o.at > 11.4, "no pedal before it is pressed");
 }
+
+<* D192: the file's volume, pan and reverb play along; wherever playing starts they are as the file has them there. *>
+fn void file_controllers_follow_the_music() @test
+{
+	Score s = bars(2);
+	defer s.free();
+	s.tempos.push({ 0, 1e6 });
+	note(&s, 0, 8, 60);
+	s.controls.push({ 0, 91, 127, 0 });
+	s.controls.push({ 4 * Q, 7, 80, 1 });
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	assert(t.controls.len() == 2 && math::abs(t.controls[1].sec - 4) < 1e-9);
+	Session ses;
+	ses.init(&t, LISTEN, MUTED, 1, false);
+	defer ses.free();
+	ses.start(0, 0, false);
+	// At the start: every controller set (the reverb from the file, the rest at their defaults), on the listening
+	// hand's channel only.
+	int reverb = -1;
+	int volume = -1;
+	foreach (&o : ses.out)
+	{
+		if (o.kind != CONTROL) continue;
+		assert(o.channel == play::CHANNEL_RIGHT);
+		if (o.a == 91) reverb = o.b;
+		if (o.a == 7) volume = o.b;
+	}
+	assert(reverb == 127 && volume == 100, "reverb %d volume %d", reverb, volume);
+	ses.out.clear();
+	for (double now = 0; now < 5; now += 0.01) ses.update(now);
+	bool quieter = false;
+	foreach (&o : ses.out) if (o.kind == CONTROL && o.a == 7 && o.b == 80 && math::abs(o.at - 4) < 1e-9) quieter = true;
+	assert(quieter, "the volume change at bar 2");
+	// Jumping back before it: the volume as it was there.
+	ses.out.clear();
+	ses.seek(1, 10);
+	foreach (&o : ses.out) if (o.kind == CONTROL && o.a == 7) assert(o.b == 100);
+}

@@ -269,6 +269,7 @@ fn void scale_ppq(Score* s)
 	}
 	foreach (&t : s.tempos) t.tick *= f;
 	foreach (&p : s.pedals) p.tick *= f;
+	foreach (&c : s.controls) c.tick *= f;
 	foreach (&m : s.measures)
 	{
 		m.tick *= f;

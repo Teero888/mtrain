@@ -77,6 +77,28 @@ fn void midi_format0_running_status_tempo_and_key() @test
 	assert(s.rests.len() == 3 && quarters == 2 && halves == 1, "rests %d", s.rests.len());
 }
 
+const char[*] CONTROLS_TRACK = {
+	0x00, 0xB0, 0x07, 0x64,                         // volume 100
+	0x00, 0xB0, 0x5B, 0x7F,                         // reverb 127
+	0x00, 0xB0, 0x0A, 0x40,                         // pan centre
+	0x00, 0xB0, 0x01, 0x20,                         // modulation: not played
+	0x00, 0x90, 0x3C, 0x64,                         // C4 on
+	0x83, 0x60, 0xB0, 0x07, 0x50,                   // +480: volume 80
+	0x00, 0x80, 0x3C, 0x00,                         // C4 off
+	0x00, 0xFF, 0x2F, 0x00,
+};
+
+<* D192: the file's volume, pan and reverb are kept for playing (other controllers are not). *>
+fn void midi_keeps_volume_pan_and_reverb() @test
+{
+	Score s;
+	importer::import_midi(&s, smf(0, { &CONTROLS_TRACK }))!!;
+	defer s.free();
+	assert(s.controls.len() == 4, "controls %d", s.controls.len());
+	assert(s.controls[0].controller == 7 && s.controls[0].value == 100 && s.controls[1].controller == 91);
+	assert(s.controls[3].controller == 7 && s.controls[3].value == 80 && s.controls[3].tick == s.ppq, "ticks scaled with the notes");
+}
+
 fn void midi_format1_hands_from_track_names() @test
 {
 	char[*] conductor = { 0x00, 0xFF, 0x51, 0x03, 0x07, 0xA1, 0x20, 0x00, 0xFF, 0x2F, 0x00 };
