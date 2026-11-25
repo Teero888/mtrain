@@ -46,6 +46,7 @@ fn void App.apply_audio_settings(&self)
 	self.audio.set_master_volume(self.settings.master_volume);
 	self.audio.set_ui_volume(self.settings.ui_volume);
 	self.audio.set_metronome_volume(self.settings.metronome_volume);
+	self.audio.set_piano_volume(self.settings.piano_volume);
 	self.ui.sound_fn = self.settings.ui_sounds ? &ui_sound_bridge : null;
 	self.ui.sound_user = self.audio;
 	self.audio_test.volume = self.settings.master_volume;

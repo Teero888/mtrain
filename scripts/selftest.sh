@@ -13,7 +13,8 @@ mkdir -p "$xdg"/{config,data,cache} build/shots
 # One piece in the throwaway library, so song select has something to show.
 mkdir -p "$xdg/data/mtrain/songs/selftest"
 cp test/data/engrave/notation.musicxml "$xdg/data/mtrain/songs/selftest/"
-printf '[piece]\ntitle = Notation Test\nformat = musicxml\noriginal_name = notation.musicxml\nmeasures = 4\nduration_s = 8\n' \
+# Bars 2-3 marked and saved as a segment (D241, D171), so song select shows its setup with them.
+printf '[piece]\ntitle = Notation Test\nformat = musicxml\noriginal_name = notation.musicxml\nmeasures = 4\nduration_s = 8\n[play]\nfrom = 1\nto = 2\n[segment.1]\nname = Middle\nfrom = 1\nto = 2\n' \
 	> "$xdg/data/mtrain/songs/selftest/piece.ini"
 fail=0
 for screen in menu songs hub renderer text ui midi audio settings bindings library; do
@@ -82,7 +83,17 @@ else
 	echo "FAIL  play-info (see $log)"
 	fail=1
 fi
-# The control bar opened with Enter (D212): it stays open with the keyboard focus on Play/Pause while the music runs.
+# A segment run (D242, D246): only bars 2-3, the first one starting like a new line (clefs, key, time).
+log=build/shots/play-segment.log
+if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \
+   xvfb-run -a -s "-screen 0 1280x720x24" "$bin" --selftest play --play "$xdg/data/mtrain/songs/selftest/notation.musicxml" \
+   --play-start wait --frames 60 --screenshot build/shots/play-segment.png >"$log" 2>&1 && ! grep -q '^layout:' "$log"; then
+	echo "ok    play-segment"
+else
+	echo "FAIL  play-segment (see $log)"
+	fail=1
+fi
+# The run's bar opened with Enter (D212, D229): it stays open with the keyboard focus on its first control.
 log=build/shots/play-bar.log
 if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \
    xvfb-run -a -s "-screen 0 1280x720x24" "$bin" --selftest play --play test/data/features.musicxml --play-start listen \

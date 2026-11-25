@@ -240,19 +240,8 @@ fn void Engraver.run(&self)
 	self.key = s.measures[0].key;
 	self.time = s.measures[0].time;
 	self.time_symbol = s.measures[0].time_symbol;
-	// System start: brace and line, then clefs, key and time signature.
-	float bottom = self.system_bottom();
-	out.cur_staff = 0;
-	out.cur_voice = 0;
-	out.tag(BRACE);
-	if (out.staves > 1) out.glyph(BRACE, -1.0f, bottom, -1, bottom / 4);
-	out.tag(SYSTEM_LINE);
-	out.bar(0, 0, 0, bottom, THIN_BARLINE_THICKNESS);
 	self.cur_measure = 0;
-	float x = 0.8f;
-	x = self.clefs(x, false) + 1.0f;
-	x = self.key_signature(x, {}, self.key) + 1.0f;
-	x = self.time_signature(x, self.time, self.time_symbol) + HEADER_PAD - MEASURE_PAD;
+	float x = self.line_start();
 	List{int} order = s.play_order(mem);
 	defer order.free();
 	long play_tick = 0;
@@ -300,6 +289,52 @@ fn void Engraver.run(&self)
 	out.columns.push({ play_tick, x });
 	// Slurs, lines and text placed around what is drawn (lines.c3).
 	self.late_marks();
+}
+
+<* The start of a line: brace and system line, then the current clefs, key and time signature. Returns where the
+   first bar starts (its left barline). *>
+fn float Engraver.line_start(&self)
+{
+	Engraving* out = self.out;
+	float bottom = self.system_bottom();
+	out.cur_staff = 0;
+	out.cur_voice = 0;
+	out.tag(BRACE);
+	if (out.staves > 1) out.glyph(BRACE, -1.0f, bottom, -1, bottom / 4);
+	out.tag(SYSTEM_LINE);
+	out.bar(0, 0, 0, bottom, THIN_BARLINE_THICKNESS);
+	float x = 0.8f;
+	x = self.clefs(x, false) + 1.0f;
+	x = self.key_signature(x, {}, self.key) + 1.0f;
+	return self.time_signature(x, self.time, self.time_symbol) + HEADER_PAD - MEASURE_PAD;
+}
+
+<*
+ D246: a line starting at measure `mi` (a segment played from the middle of a piece): the brace, the clefs, key
+ signature and time signature in force there, in `out` (initialised here; free it with out.free()), on the staves
+ of `like`. Its width is where the line's first bar starts: draw it that far left of the bar's left barline.
+*>
+fn void engrave_line_start(Engraving* out, Score* s, Engraving* like, int mi)
+{
+	out.init();
+	out.staves = like.staves;
+	out.staff_y = like.staff_y;
+	if (mi < 0 || mi >= (int)s.measures.len())
+	{
+		out.finish();
+		return;
+	}
+	Engraver e;
+	e.init(s, out, {});
+	defer e.free();
+	Measure* m = &s.measures[mi];
+	for (int i = 0; i < out.staves; i++) e.clef[i] = s.clef_at(i + 1, m.tick);
+	e.key = m.key;
+	e.time = m.time;
+	e.time_symbol = m.time_symbol;
+	e.cur_measure = mi;
+	out.width = e.line_start();
+	out.finish();
 }
 
 fn bool same_clef(ClefChange a, ClefChange b) => a.sign == b.sign && a.line == b.line && a.octave_change == b.octave_change;

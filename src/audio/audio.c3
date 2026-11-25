@@ -55,6 +55,7 @@ enum CommandKind : char
 	MASTER_VOLUME,
 	UI_VOLUME,
 	METRONOME_VOLUME,
+	PIANO_VOLUME,      // the synth only (D228): the piece and your own playing
 	CLICK,             // one metronome click (a = 1: accented); used with a frame
 	CHANNEL_NOTES_OFF, // all notes of one channel off
 	CLEAR_SCHEDULED,   // drops every command still waiting for its frame
@@ -118,6 +119,7 @@ struct Audio
 	float master_volume;       // audio thread only
 	float ui_volume;           // audio thread only
 	float metronome_volume;    // audio thread only
+	float piano_volume;        // audio thread only
 	float[MAX_BLOCK * 2] scratch;
 	// Stats (written by the audio thread)
 	Atomic{long} callback_ns_last;
@@ -170,6 +172,7 @@ fn void? Audio.init_offline(&self, uint sample_rate = DEFAULT_SAMPLE_RATE)
 	self.master_volume = 1;
 	self.ui_volume = 1;
 	self.metronome_volume = 1;
+	self.piano_volume = 1;
 	self.synth.init((float)sample_rate)!;
 	self.blips.sample_rate = (float)sample_rate;
 	self.clock.init(sample_rate);
@@ -205,6 +208,7 @@ fn void Audio.ui_sound(&self, UiSound s) => self.commands.push({ .kind = UI_SOUN
 fn void Audio.set_master_volume(&self, float v) => self.commands.push({ .kind = MASTER_VOLUME, .value = v });
 fn void Audio.set_ui_volume(&self, float v) => self.commands.push({ .kind = UI_VOLUME, .value = v });
 fn void Audio.set_metronome_volume(&self, float v) => self.commands.push({ .kind = METRONOME_VOLUME, .value = v });
+fn void Audio.set_piano_volume(&self, float v) => self.commands.push({ .kind = PIANO_VOLUME, .value = v });
 
 <*
  Sends c to be applied exactly at audio frame `frame` (D46: the audio clock is the timeline). Commands are
@@ -249,6 +253,7 @@ fn void Audio.apply_command(&self, Command* c)
 		case UI_SOUND: self.blips.ui_sound((UiSound)c.a, self.ui_volume);
 		case MASTER_VOLUME: self.master_volume = math::clamp(c.value, 0.0f, 2.0f);
 		case UI_VOLUME: self.ui_volume = math::clamp(c.value, 0.0f, 2.0f);
+		case PIANO_VOLUME: self.piano_volume = math::clamp(c.value, 0.0f, 2.0f);
 		case METRONOME_VOLUME:
 			self.metronome_volume = math::clamp(c.value, 0.0f, 2.0f);
 			self.metronome.volume = self.metronome_volume;
@@ -348,6 +353,7 @@ fn void Audio.render(&self, float* out, uint frames, uint channels = 2)
 		if (self.synth.ready())
 		{
 			self.synth.render(buf, n);
+			if (self.piano_volume != 1) foreach (&v : buf[:n * 2]) *v *= self.piano_volume;
 		}
 		else
 		{

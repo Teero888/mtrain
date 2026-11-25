@@ -10,8 +10,8 @@
  - One hand waits, the other listens: after you complete a chord the music runs on in tempo, playing the other
    hand, and stops at your next chord (D140).
 
- A loop (D12, step 5) repeats a stretch: in tempo the next pass follows straight on at the moment the loop's end is
- reached (no count-in, D204); when only waiting, the chord after the loop's last one is the loop's first again.
+ A run plays from where it starts to its end (D224, D226: a segment or the whole piece, once): at a segment's end
+ what still sounds stops and the run is finished; at the piece's end the recording's own releases and pedal run out.
 
  Time: `pos` is the song position in song seconds (Timeline, 100 % tempo). The caller passes the audio clock in
  seconds (D46); while running in tempo, pos = anchor_pos + (now - anchor_now) * tempo. What should sound is
@@ -106,10 +106,7 @@ struct Session
 	sz next_control;
 	sz next_beat;
 	double scheduled_to;   // song seconds scheduled so far
-	// Loop (D12)
-	bool loop;
-	double loop_start;     // song seconds
-	double loop_end;
+	double end;            // D224: where the run ends (song seconds; 0: at the piece's end)
 	List{Out} out;
 }
 
@@ -146,6 +143,18 @@ fn int Session.wait_chord_from(&self, double sec)
 	}
 	return (int)self.tl.chords.len();
 }
+
+<* A chord to play before the run's end. *>
+fn bool Session.has_chord(&self) => self.chord < (int)self.tl.chords.len() && self.tl.chords[self.chord].sec < self.end_sec() - 1e-6;
+
+<* D224: where the run ends (song seconds; the piece's end when sec is 0 or past it); before it starts. *>
+fn void Session.set_end(&self, double sec) => self.end = sec > 0 && sec < self.tl.length - 1e-6 ? sec : 0;
+
+<* The run ends before the piece does (a segment). *>
+fn bool Session.ends_early(&self) => self.end > 0;
+
+<* Where the run ends (song seconds). *>
+fn double Session.end_sec(&self) => self.end > 0 ? self.end : self.tl.length;
 
 <* The next chord after index i with a key of a waiting hand. *>
 fn int Session.next_wait_chord(&self, int i)
@@ -188,37 +197,8 @@ fn void Session.set_range(&self, int lo, int hi, double now)
 	if (self.running()) self.reschedule(now);
 }
 
-<* Loops [start, end) (song seconds); takes effect at once (a run past the end starts the next pass). *>
-fn void Session.set_loop(&self, bool on, double start, double end, double now)
-{
-	if (self.running()) self.update(now);
-	self.loop = on && end > start;
-	self.loop_start = start;
-	self.loop_end = end;
-	if (!self.running()) return;
-	if (self.loop && (self.pos >= end || self.pos < start - 1e-6))
-	{
-		self.start(now, start);
-		return;
-	}
-	self.reschedule(now);
-	self.wrap_chord();
-}
-
-<* With a loop, waiting: past the loop's last chord comes its first one again. *>
-fn void Session.wrap_chord(&self)
-{
-	if (!self.loop || !self.waiting()) return;
-	int n = (int)self.tl.chords.len();
-	if (self.chord < n && self.tl.chords[self.chord].sec < self.loop_end - 1e-6) return;
-	if (self.in_tempo()) return; // runs on to the loop's end, then the next pass starts
-	self.chord = self.wait_chord_from(self.loop_start);
-	self.pos = self.loop_start;
-	self.fresh[..] = false;
-}
-
 <* Where the music has to stop for the player (song seconds), or the end. *>
-fn double Session.stop_sec(&self) => self.chord < (int)self.tl.chords.len() ? self.tl.chords[self.chord].sec : self.tl.length;
+fn double Session.stop_sec(&self) => self.has_chord() ? self.tl.chords[self.chord].sec : self.end_sec();
 
 <* Opens at song position `at`, not running yet (D158). *>
 fn void Session.ready(&self, double now, double at = 0)
@@ -240,17 +220,6 @@ fn void Session.start(&self, double now, double at = 0)
 	self.seek_schedule(self.start_pos, now);
 	self.state = RUNNING;
 	self.anchor(now);
-}
-
-<*
- In tempo, the loop's end reached: the next pass starts at the loop's start at the moment the end was reached (at,
- audio-clock seconds, not later than now), so the passes keep the tempo exactly; what still sounds stops there.
-*>
-fn void Session.next_pass(&self, double at, double now)
-{
-	self.start(at, self.loop_start);
-	self.now = now;
-	self.schedule(now);
 }
 
 fn void Session.anchor(&self, double now)
@@ -394,15 +363,11 @@ fn void Session.update(&self, double now)
 				self.pos += (target - self.pos) * k;
 				if (math::abs(target - self.pos) < 1e-4) self.pos = target;
 				self.play_auto(now);
-				if (self.chord >= (int)self.tl.chords.len() && self.pos >= self.tl.length - 1e-3)
-				{
-					self.play_auto(now, true);
-					self.state = FINISHED;
-				}
+				if (!self.has_chord() && self.pos >= self.end_sec() - 1e-3) self.finish(now);
 				return;
 			}
 			double p = self.anchor_pos + (now - self.anchor_now) * self.tempo;
-			if (self.waiting() && p >= self.stop_sec() && self.chord < (int)self.tl.chords.len())
+			if (self.waiting() && p >= self.stop_sec() && self.has_chord())
 			{
 				// D140: stopped at the player's chord; the clock starts again when it is complete.
 				self.pos = self.stop_sec();
@@ -412,20 +377,32 @@ fn void Session.update(&self, double now)
 			{
 				self.pos = p;
 			}
-			if (self.loop && self.pos >= self.loop_end - 1e-9)
-			{
-				// The next pass (D12), from the moment the loop's end was reached.
-				self.next_pass(math::min(self.when(self.loop_end), now), now);
-				return;
-			}
 			self.schedule(now);
-			if (self.pos >= self.tl.length + 0.3)
-			{
-				// What still sounds lets go when the recording says (releases and the pedal after the last bar).
-				self.schedule(now, 1e30);
-				self.state = FINISHED;
-			}
+			// A segment ends at its end; the piece a moment after its last bar.
+			if (self.pos >= (self.ends_early() ? self.end : self.tl.length + 0.3)) self.finish(now);
 	}
+}
+
+<*
+ The run's end: at the piece's end what still sounds lets go when the recording says (releases and the pedal after
+ the last bar); at a segment's end it stops there (the pedal goes up, the score's notes end).
+*>
+fn void Session.finish(&self, double now)
+{
+	if (self.ends_early())
+	{
+		self.push_pedal(now, false);
+		foreach (h : (Hand[2]){ RIGHT, LEFT }) self.out.push({ now, CHANNEL_OFF, channel_of(h), 0, 0 });
+	}
+	else if (self.in_tempo())
+	{
+		self.schedule(now, 1e30);
+	}
+	else
+	{
+		self.play_auto(now, true);
+	}
+	self.state = FINISHED;
 }
 
 <*
@@ -439,8 +416,8 @@ fn void Session.schedule(&self, double now, double until = -1)
 	if (until < 0)
 	{
 		until = self.anchor_pos + (now + LOOKAHEAD - self.anchor_now) * self.tempo;
-		if (self.waiting() && self.chord < (int)tl.chords.len()) until = math::min(until, self.stop_sec());
-		if (self.loop && self.state == RUNNING) until = math::min(until, self.loop_end);
+		if (self.waiting() && self.has_chord()) until = math::min(until, self.stop_sec());
+		if (self.ends_early()) until = math::min(until, self.end);
 	}
 	if (until <= self.scheduled_to) return;
 	while (self.next_off < tl.by_off.len() && tl.notes[tl.by_off[self.next_off]].off < until)
@@ -604,7 +581,6 @@ fn void Session.try_complete(&self, double now)
 	double at = c.sec;
 	self.chord = self.next_wait_chord(self.chord);
 	self.fresh[..] = false;
-	self.wrap_chord();
 	// Stopped at it: the clock starts again now. Completed early: the music just goes on.
 	if (self.in_tempo() && self.state == RUNNING && self.pos >= at - 1e-6) self.anchor(now);
 }
@@ -636,7 +612,7 @@ fn void Session.add_ghost(&self, char midi, double now)
 }
 
 <* The chord the player has to play next, or null. *>
-fn WaitChord* Session.current_chord(&self) => self.waiting() && self.chord < (int)self.tl.chords.len() ? &self.tl.chords[self.chord] : null;
+fn WaitChord* Session.current_chord(&self) => self.waiting() && self.has_chord() ? &self.tl.chords[self.chord] : null;
 
 <* Play tick at the playhead. *>
 fn long Session.tick(&self) => self.tl.tick_at(math::max(self.pos, 0.0));

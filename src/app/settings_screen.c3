@@ -155,6 +155,7 @@ fn void App.draw_settings(&self)
 	if (u.slider(i18n::tr("settings.master_volume"), &s.master_volume, 0, 1.5f, "%.2f", 0.05f)) changed = true;
 	if (u.toggle(i18n::tr("settings.ui_sounds"), &s.ui_sounds)) changed = true;
 	if (u.slider(i18n::tr("settings.ui_volume"), &s.ui_volume, 0, 1.5f, "%.2f", 0.05f)) changed = true;
+	if (u.slider(i18n::tr("settings.piano_volume"), &s.piano_volume, 0, 1.5f, "%.2f", 0.05f)) changed = true;
 	if (u.slider(i18n::tr("settings.metronome_volume"), &s.metronome_volume, 0, 1.5f, "%.2f", 0.05f)) changed = true;
 	u.label(string::tformat("backend: %s   soundfont: %s", s.audio_backend, s.soundfont), u.theme.text_dim, 14);
 	u.label(i18n::tr("settings.restart_note"), u.theme.text_dim, 14);

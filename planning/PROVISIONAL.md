@@ -816,3 +816,78 @@ tempo map exactly) and the piano sound itself (the mp3 is not Salamander).
   mouse is on it. It also closes when the pause menu or the end-of-piece panel opens.
 - `--play-bar` (with `--play`) opens the bar as Enter does, for screenshots (self-test `play-bar`).
 
+## Set up, then play it through (D224-D239; 2026-11-25)
+
+`PlayPhase` SETUP / RUN, `App.play_start_run` / `play_retry` / `play_to_setup`, `draw_setup_bar` / `draw_run_bar`
+(`src/app/play_screen.c3`); marked bars `play_set_bars` (`src/app/play_practice.c3`); `Session.set_end` (`src/play/session.c3`).
+This replaces the loop (D12's "over and over" is now Retry, D226) and the live changes of D157/D158.
+(The same day the setup moved into song select, D240-D247, see the next section: PV170, PV172, PV173 and the setup
+parts of PV177-PV179 no longer apply.)
+- **PV170 The setup bar (D230):** Start (focused) and each hand's mode; tempo, metronome, rubato, keyboard strip; then
+  "Whole piece" (selected when nothing is marked; pressing it clears the marks), the marked bars, "Save as segment"
+  (only while the marks aren't a saved segment yet) and the saved segments with name and Delete. The sheet and title
+  line sit below the bar and move up when the run starts (the bar slides away). The Loop switch, the Play/Pause and
+  Restart buttons and the "Loop on / off" action (L) are gone.
+- **PV171 The setup is remembered:** hands, tempo, metronome, rubato and the marked bars (`[play] from, to` in
+  piece.ini, -1 = whole piece) are saved at Start and when leaving; the piece opens with them, the view at the run's
+  start. Marks that match a saved segment select it.
+- **PV172 Keys in the setup (D236):** Enter or Space press the focused control; the menu's keys win, so tempo ↑/↓,
+  H (hands), ←/→ (segments) and Space (the "Play / pause" action, now "Start (in the setup)") only work through MIDI
+  bindings there. 1-9, [ ], Shift+←/→ (moves the view by a bar), S and M work. During a run: Enter (bar), M, hold R,
+  the zoom keys; everything else does nothing.
+- **PV173 Playing in the setup** starts nothing (the old "first chord starts in Wait mode" is gone); the keys sound
+  and light the strip.
+- **PV174 A run's end (D224):** marked bars end at the end of the last one: the pedal goes up and the score's notes
+  stop there; no click at the end. The whole piece ends as before (the recording's own releases). Waiting, the run
+  ends when the playhead reaches the end after the last chord.
+- **PV175 The run's bar (D229):** Keyboard, Piano volume, Metronome, Click volume (the metronome volume). The volumes
+  are the Settings values and are saved with them; "Piano volume" is new in Settings (the synth only: the piece and
+  your own playing; Master volume still scales everything).
+- **PV176 Hold R (D234):** 0.5 s; the screen darkens towards 75 % black while held; a MIDI-bound Retry works the same
+  (note or button held).
+- **PV177 After a run (D231):** the end panel has Retry (focused) and Back; Esc there = Back. The pause menu's Quit
+  goes back to the setup too; Esc in the pause menu = Continue. Back to the setup puts the view at the run's start.
+- **PV178 Percentage (D237, D238):** whole percent rounded down, bold 34 px at the right end of the title line; in the
+  setup it shows where the view is. The title line now starts with what is to play ("to play: bars 5-12").
+- **PV179 During a run** the sheet can't be dragged, the minimap not clicked, no symbol lights up or opens (D233); the
+  marked bars stay shaded.
+- D212-D215 now apply to the run's reduced bar: Enter opens it with the focus on Keyboard; in the setup the bar is
+  always there and Enter presses the focused control.
+
+## The setup in song select (D240-D247; 2026-11-25)
+
+`src/app/song_setup.c3` (setup, sheet preview, bar fields), `song_select.c3` (loading, preview), `play_screen.c3`
+(`play_load_score`, `play_start_run`, `play_lead_in`, segment-only drawing), `engrave_line_start` (`src/engrave/engrave.c3`).
+- **PV180 The panel (D240, D244):** 55 % of the width. Title, Play and Remove, facts · last played; each hand's mode
+  (one row per hand when the panel is narrower than 700 px); tempo, metronome, rubato; Whole piece, "from bar" / "to"
+  and Save as segment; the sheet preview (the rest of the height); the saved segments with name and Delete. The
+  keyboard switch isn't there (Settings and the run's bar); the piano roll is gone.
+- **PV181 Loading:** the selected piece is read in the background 0.35 s after the selection settles, then engraved on
+  the main thread into the play screen's state; Play reads it at once if it isn't loaded yet. Its setup is saved when
+  the selection changes, on Play and when leaving song select.
+- **PV182 The bar fields (D241):** written bar numbers: "from" is the first bar with that number, "to" the first with
+  its number at or after it (a repeat's second time is marked on the sheet); one field empty = from the start / to the
+  end, both empty = the whole piece; applied while typing as soon as they fit.
+- **PV183 The sheet preview (D241, D245):** the grand staff fits its height (2-9 px per staff space); the wheel scrolls
+  6 staff spaces a notch; a thin line shows where the preview plays; choosing a segment, Whole piece or typing in the
+  fields scrolls it to the start of the bars (marking by mouse doesn't move it).
+- **PV184 The preview's sound (D247):** both hands at 100 % (the setup's hands and tempo don't apply), the marked bars
+  once, starting again whenever the marks change.
+- **PV185 Lead-in (D242):** 1.5 s, also on Retry and after Continue when paused during it; none when only waiting (the
+  run waits at its first chord anyway).
+- **PV186 Only the run's bars (D242):** left of a segment's first bar only its line start, right of its last bar
+  nothing (not even the next bar's signatures); a segment from bar 1 shows the piece's own opening.
+- **PV187 Line start (D246):** brace, system line, the clefs, key signature (no cancelling naturals) and time
+  signature in force at the first bar, spaced like the piece's opening; it scrolls away with the bar.
+- **PV188 Symbol info while paused (D243):** the dimming is half as dark so the sheet stays readable; a click on a
+  symbol outside the pause panel opens its info (the run stays paused); the symbol under the mouse lights up; Esc
+  closes the info first, then continues. The pause and end panels are a little taller (their buttons didn't fit).
+- **PV189 Practice actions in song select:** through MIDI bindings only (the search field takes the keys): Play / pause
+  = Play, tempo +/-, hands, metronome, segments 1-9 and previous / next, [ ] at the bar in the middle of the preview,
+  Shift+←/→ scroll the preview by a bar, S saves the marked bars as a segment.
+- **PV190 Edge scrolling (D249):** within 60 px of the preview's left or right edge (a quarter of its width at most) it
+  scrolls that way while marking bars or dragging the range's edges, up to 30 staff spaces a second at the edge and
+  twice that further out; the marked range follows the mouse.
+- The minimap is gone (D248, PV106's top strip): the title line starts 8 px from the top and the run's bar slides
+  down from the top edge, its arrow tab there too.
+

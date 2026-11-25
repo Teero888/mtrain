@@ -31,7 +31,8 @@ It was written for future AI agents (and humans) starting without any chat histo
    Milestone 2 (D121–D142, D143–D177) is built; symbol info is D178–D186, colours and folders D187–D190, playback D191–D192, play screen D193–D194, key range D195–D202 — see `planning/M2_PLAN.md`.
    The owner declared milestone 2 complete (D203); bug fixes from it come along the way. Milestone 3 is statistics:
    judging, results screen and run history (D205), after removing the count-in (D204): D208–D211 and D216–D223,
-   plan in `planning/M3_PLAN.md`; the keyboard control bar is D212–D215.
+   plan in `planning/M3_PLAN.md`; the keyboard control bar is D212–D215; the play screen's redesign into set up, then
+   play it through is D224–D239, with the setup in song select D240–D249 (built).
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -118,7 +119,7 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D59 | Source layout | **Feature folders** in `src/` (see round 15); `test/` mirrors `src/` |
 | D60 | Milestone 1 order | **Visual first:** (a) window + GL 3.3 renderer + frame limiter → (b) SDF text (Nunito, Bravura) → (c) own UI + ImGui debug overlay → (d) ALSA MIDI + event monitor screen → (e) miniaudio + FluidSynth + metronome → (f) storage (INI/CSV), XDG paths, string table → (g) bindings + binding editor screen → (h) MIDI/MusicXML import into the score model. **Done** = every part works through debug/test screens and has unit tests; no play modes |
 | D61 | HiDPI | **Monitor content scale × a manual UI-scale multiplier** (setting, e.g. 90 %–150 %) |
-| D62 | Wait-mode stats | **Not scored:** no score, no run-history entry, no replay; only practice time is recorded |
+| D62 | Wait-mode stats | **Not scored:** no score, no run-history entry, no replay; only practice time is recorded (changed by D232: rated for correctness) |
 | D63 | Accuracy plateau | The **±15 ms** full-score zone is **fixed**; only the slope/Miss boundary scales with difficulty (nothing scales since D211) |
 | D64 | Rhythm-only scoring | **One hit per onset** (single note or chord start needs one press, any key), judged with the D51 curve and D52 labels; extra presses ignored |
 | D65 | Personal bests | **Separate per difficulty setting** (per piece/segment, mode, tempo **and** difficulty) (no setting any more, D211: per piece/segment, mode and tempo) |
@@ -193,7 +194,7 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D134 | Converter: voices | **Up to 2 voices per staff** (automatic separation) |
 | D135 | Converter: spelling | **Context-aware** (key + melodic/harmonic neighbours, line-of-fifths); key detected from the notes when the file has none |
 | D136 | Edit mode (D24/D82) | **Next milestone** (changed by D205: later) |
-| D137 | Starting a piece | **Options panel, then start:** mode, tempo %, hands, segment/loop; remembered per piece (Enter twice repeats the last setup) |
+| D137 | Starting a piece | **Options panel, then start:** mode, tempo %, hands, segment/loop; remembered per piece (Enter twice repeats the last setup) (back in spirit as D224/D225: setup on the play screen before Start) |
 | D138 | Sheet size | **Setting + zoom keys:** staff size in Settings (default: grand staff ≈ a third of the screen height), Ctrl+wheel and Ctrl+= / Ctrl+- (bindable) in the play screen |
 | D139 | Pause menu | **Continue / Restart / Options / Quit** (to song select); the music stops while it is open; navigable (D100) |
 | D140 | Wait mode + hands separately | **In tempo after your chord:** after you complete a chord the music runs on at the set tempo (playing the other hand) and stops at your next chord |
@@ -214,7 +215,7 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D155 | MIDI recordings without a beat grid | **Notice now, beat tracking later:** files whose notes don't fit the bar grid get a notice that the notation is approximate; beat tracking is a later item |
 | D156 | Steady tempo (D26) | **Steady per section:** sections where the file's tempo stays about the same (a change of more than ~15 % that lasts starts a new one) each play at one steady tempo; big tempo changes are kept, rubato is not |
 | D157 | Hand modes | **Wait, Listen or Muted for each hand separately** (owner's request); a Listen hand is played in tempo (D140 when the other hand waits), a Muted hand is silent and not waited for; hands not being played are shown dimmed (D68) |
-| D158 | Play controls | **A control bar that slides down from the top** when the mouse goes to the top edge (owner's request): position in the piece, play/pause, restart, each hand's mode, tempo, metronome, rubato; changes apply at once while playing. Replaces the options panel before starting (D137) and the pause menu's Options (D139): a piece opens ready at bar 1, Space or Play starts |
+| D158 | Play controls | **A control bar that slides down from the top** when the mouse goes to the top edge (owner's request): position in the piece, play/pause, restart, each hand's mode, tempo, metronome, rubato; changes apply at once while playing. Replaces the options panel before starting (D137) and the pause menu's Options (D139): a piece opens ready at bar 1, Space or Play starts (redesigned by D224–D230: setup before Start, a reduced bar during a run) |
 | D159 | Keyboard strip colours | **Each hand in its own colour** (owner's request): pink right, blue left, for the keys to play, the keys sounding and the keys pressed; wrong keys red |
 | D160 | Wait-mode chord (changes D28/D131) | **Struck together, nothing wrong held** (owner's request): a chord counts when all its keys are down, struck within a short window of each other (PV: 120 ms), and no other key is down except keys the score still holds from earlier notes; wrong keys block until released (they still show as red ghosts) |
 | D161 | Pause menu (changes D139) | **Continue / Restart / Quit** (owner: the Options entry did nothing useful once the control bar exists); the control bar shows only while hovered, with a small arrow tab under the minimap when hidden |
@@ -227,14 +228,14 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D168 | Fingering | **Setting "Show fingering", on by default** |
 | D169 | Step 3 test material | **Fixtures + CC0 scores:** hand-written MusicXML fixtures for the snapshot tests (committed) plus a few public-domain OpenScore piano scores exported to MusicXML with mscore, kept in a scratch folder (not committed) for checks against MuseScore |
 | D170 | Loop selection by mouse (changes D141) | **Right-drag on the sheet** marks whole bars (a plain drag still moves the position, D158) |
-| D171 | Segments UI | **In the control bar:** a Segments list (numbered 1–9 like the keys): click to loop it, rename and delete there; saved segments also show as marked ranges on the minimap |
+| D171 | Segments UI | **In the control bar:** a Segments list (numbered 1–9 like the keys): click to loop it, rename and delete there; saved segments also show as marked ranges on the minimap (the minimap is gone, D248; the list is in song select's setup, D240) |
 | D172 | What a segment remembers | **Bar range, hand modes (D68 per segment) and tempo %**; the metronome stays a global switch |
 | D173 | Flat full-velocity MIDI | **Played as they are:** no softening; the unbuilt test for it is removed |
 | D174 | Main menu look (D124) | **Logo + button column:** the logo on top, five big buttons below (Play, Import, Settings, Bindings, Quit), always visible; no animation beyond hover effects |
 | D175 | Song select sorting (D80, before stats exist) | **Title, Composer, Last played** (difficulty, grades and mastery come with them) |
-| D176 | Song select preview | **From the start:** the selected piece plays softly from its first bar (Listen, both hands), fading in; it stops when a piece is opened or the screen left |
+| D176 | Song select preview | **From the start:** the selected piece plays softly from its first bar (Listen, both hands), fading in; it stops when a piece is opened or the screen left (plays the picked bars, D247) |
 | D177 | Removing pieces | **Remove, with a confirm:** a Remove button / Delete key on the selected piece asks, then deletes its library folder (copied file, piece.ini with segments); the original file is never touched |
-| D178 | Symbol info: opening it | **Click without dragging** on a symbol in the play screen opens its info; a drag still moves the position (D158), a right-drag marks a loop (D170) |
+| D178 | Symbol info: opening it | **Click without dragging** on a symbol in the play screen opens its info; a drag still moves the position (D158), a right-drag marks a loop (D170) (in the setup only, D233) |
 | D179 | Symbol info: the music | **Pause, resume on close:** a running piece pauses while the info is open and goes on from the same spot when it closes |
 | D180 | Symbol info: where | **Side panel** on the right edge; the clicked symbol is highlighted in the sheet |
 | D181 | Symbol info: content | **General + this piece:** name, what it does and how to play it, plus this instance's values (pitch, length in beats here, hand, finger, key, ...) |
@@ -272,14 +273,40 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D213 | Music while the bar is open | **Keeps playing;** changes apply at once, as with the mouse |
 | D214 | Keys while the bar is open (D100) | **Non-clashing play keys work:** the menu keys go to the bar; play keys the menu doesn't use (R, M, 1–9, [ ], S, Shift+←/→, …) keep their meaning; the clashing ones (Space, arrows, H, L, Enter) belong to the bar |
 | D215 | Closing the bar | **Esc closes it** (it doesn't open the pause menu then); it stays open until then |
-| D216 | Scored runs with a loop or segment | **Each pass is a run** of that segment (D85: in history, no pp); the loop goes on, a short result for the pass shows briefly, the full results screen comes when you stop |
+| D216 | Scored runs with a loop or segment | **Each pass is a run** of that segment (D85: in history, no pp); the loop goes on, a short result for the pass shows briefly, the full results screen comes when you stop (**replaced by D226:** a segment plays once) |
 | D217 | Runs left before their end (Quit, Restart, a jump) | **Not recorded:** only finished runs (the piece's end or a completed loop pass) go into the history |
 | D218 | Where the history shows | **Song select + a history screen:** song select's details panel shows the selected piece's best result and last runs; a history screen per piece lists every run with accuracy and tempo graphs (D13) |
 | D219 | Live view of a scored run (D52, D20) | **All four:** judgement pop-ups at each judged note · hit-error bar · combo + accuracy · noteheads tinted by their judgement once played |
-| D220 | Changes during a scored run | **The run stops counting:** a change of tempo, hand mode or rubato applies at once, but that run gets no result and is not recorded; the next start, restart or loop pass is scored with the new setup |
+| D220 | Changes during a scored run | **The run stops counting:** a change of tempo, hand mode or rubato applies at once, but that run gets no result and is not recorded; the next start, restart or loop pass is scored with the new setup (**replaced by D224/D228:** nothing that changes the run can change during it) |
 | D221 | Run history storage (D22) | **One global file:** `~/.local/share/mtrain/runs.csv`, append-only, one line per run with the piece's hash (survives removing and re-importing a piece) |
 | D222 | Practice time (D13, D62) | **Recorded from milestone 3:** time spent playing on the play screen (any mode, while running) is logged per piece and day; shown once the stats dashboard exists |
-| D223 | Milestone 3 build order | **Thin slice first:** (1) Play hand mode + judging + live view, (2) results screen, (3) run history in song select + history screen, (4) calibration wizard — see `planning/M3_PLAN.md` |
+| D223 | Milestone 3 build order | **Thin slice first:** (1) Play hand mode + judging + live view, (2) results screen, (3) run history in song select + history screen, (4) calibration wizard — see `planning/M3_PLAN.md` (the run setup, D224–D236, comes before them) |
+| D224 | Runs (owner's redesign; changes D157's and D158's live changes, D137) | **Set up first, then play it through:** the segment, tempo %, each hand's mode, metronome and rubato are chosen before Start; a run then plays its segment (or the whole piece) without interruptions, like an osu! map. During a run only what doesn't change what you play or its rating can change (D228) |
+| D225 | Where the setup happens | **On the play screen before Start:** the sheet is visible and can be scrolled, bars marked by dragging, saved segments picked; Start locks it in (**moved to song select by D240**) |
+| D226 | Repeating a segment (changes D12's loop, D216) | **Once, then Retry:** the segment plays once, then the results; Retry starts the same setup again at once |
+| D227 | Pausing (D139) | **Pause menu, the run counts:** Continue / Retry / Quit; after Continue the run goes on and is still scored |
+| D228 | Changes during a run (replaces D220) | **Keyboard strip, piano volume, metronome on/off and volume, sheet size;** nothing else |
+| D229 | Where they change | **The top bar, reduced:** during a run the slide-down bar (mouse at the top edge, or Enter, D212) shows only these; the music never stops for it; sheet size also by Ctrl+wheel and the zoom keys (D138) |
+| D230 | The setup's look | **The top bar, always shown:** segments and bar marking, tempo, hands, metronome, rubato and a big Start button; the sheet below is free to scroll and mark (**moved to song select by D240**) |
+| D231 | After a run | **Back to the setup:** the results (or the end panel) offer Retry and Back; Back and the pause menu's Quit return to the setup of the same piece; Esc in the setup goes to song select |
+| D232 | Wait-mode runs (changes D62) | **Rated for correctness:** their own result (wrong notes, chords right on the first try, time taken), kept in the history apart from timed runs |
+| D233 | Symbol info (D178) | **In the setup only;** during a run a click on the sheet does nothing (changed by D243: while paused) |
+| D234 | Retry during a run (D58 R) | **Hold R briefly** (about half a second, like osu!'s quick retry); also in the pause menu |
+| D235 | Space during a run | **Nothing;** only Esc pauses |
+| D236 | Keys in the setup | **Like a menu (D214's rule):** focus starts on Start; the menu keys move through the bar, Enter or Space activates; keys the menu doesn't use keep their practice meaning (1–9 segments, [ ] bar bounds, Shift+←/→ bars, S save segment, M metronome) |
+| D237 | Progress percentage (owner's request: "a global percentage displayed on the top so we can see how far we are into the piece") | **Of the whole piece:** how far the playhead is into the piece by time, 0–100 %, also during a segment run |
+| D238 | Where it shows | **Top right, large** (osu!-like), at the right end of the title line; the line's other info moves left of it |
+| D239 | Run start without a segment | **Bar 1, the whole piece;** to start later, mark the bars |
+| D240 | Where the setup is (changes D225, D230; owner: "i dont want the setup screen to be the top bar, it should be in the play menu before we get to the actual playing") | **In song select's panel:** the selected piece's panel holds the setup (hands, tempo, metronome, rubato, the bars to play, segments); its Play goes straight into the run |
+| D241 | Picking bars there | **A sheet music preview:** a scrollable strip of the engraved sheet in the panel to mark bars on, with "from bar / to bar" fields and Whole piece; saved segments listed with it |
+| D242 | How a run begins (with D204) | **A short silent lead-in** (the sheet stands still, no clicks), and the play screen shows **only the segment's bars**: nothing before or after them |
+| D243 | Symbol info (changes D233) | **While paused:** with the pause menu open (and on the end-of-run panel) a click on a symbol shows its info |
+| D244 | Song select's panel size | **Wider, about half the screen;** the sheet preview replaces the piano roll |
+| D245 | Mouse in the sheet preview | **As the play screen's was:** dragging scrolls, right-drag marks bars, a right click clears them (D170, D193) |
+| D246 | A segment's first bar on the play screen | **Like a new line:** the clefs, key signature and time signature in force there, then its first bar |
+| D247 | Song select's preview (changes D176) | **Plays the picked bars** (from the segment's start); the piece's start when none are marked |
+| D248 | The play screen's minimap (PV106, D171) | **Removed** (owner: "the top minimap is unnecessary now and can be removed"); the run's bar slides down from the top edge itself |
+| D249 | Marking bars in the sheet preview | **Scrolls at the edges** (owner: "when we try to make a segment and our mouse goes near the edges, it should scroll"): while marking bars or moving the range's edges, the mouse near or past the preview's left or right edge scrolls it that way |
 
 ---
 
@@ -774,6 +801,49 @@ difficulty rating), D207 (no falling blocks, keyboard at the bottom).
 - **D221 Storage:** **One global file (rec)** · Per piece.
 - **D222 Practice time:** **Record it now (rec)** · Later, with the dashboard.
 - **D223 Order:** **Thin slice first (rec)** · Calibration first.
+
+### Round 50 (2026-11-25): run setup (owner: "we should actually when we press play, set all the settings, such as what segment to play, at what speed, etc. so we have a set configuration that we play and that we can rate and it is easily usable for the user. what can be changed while playing what you chose should only be visual changes such as seeing the keyboard or the gain of the piano so you can adjust that. but once you chose a segment at the start, you will be playing that segment with no interruptions just like a osu piece.")
+→ D224.
+- **D225 Setup place:** **Play screen, before start (rec)** · In song select · A setup screen in between.
+- **D226 Repeating:** **Once, then Retry (rec)** · Loop until stopped · Choice in the setup.
+- **D227 Pausing:** **Pause menu, run counts (rec)** · Pause menu, run void · No pause.
+- **D228 During a run (multi-select):** **Keyboard strip** · **Piano volume** · **Metronome volume** · **Sheet size**,
+  and the owner added: "if the metronome is on or off also".
+
+### Round 51 (2026-11-25): run setup, continued
+- **D229 Mid-run settings:** **Top bar, reduced (rec)** · Pause menu only · Both.
+- **D230 Setup look:** **Top bar, always shown (rec)** · Side panel · Centred panel.
+- **D231 After a run:** **Back to the setup (rec)** · Song select.
+- **D232 Wait rating:** Not rated, as D62 (rec) · **Rated for correctness** · Later.
+
+### Round 52 (2026-11-25): run setup, keys
+- **D233 Symbol info:** **In the setup only (rec)** · Also during a run · Also during a run, pausing.
+- **D234 Retry key:** **Hold R briefly (rec)** · Press R · Pause menu only.
+- **D235 Space during a run:** **Nothing (rec)** · Pauses.
+- **D236 Setup keys:** **Like a menu (rec)** · Play keys first.
+
+### Round 53 (2026-11-25): progress percentage (owner: "We would also like a global percentage displayed on the top so we can see how far we are into the piece"), run start
+- **D237 Percent of:** **The whole piece (rec)** · The run · Both.
+- **D238 Place:** **Top right, large (rec)** · On the minimap · Centred in the title line.
+- **D239 Run start:** **Bar 1, whole piece (rec)** · From the view.
+
+### Round 54 (2026-11-25): the setup moves to song select (owner: "i dont want the setup screen to be the top bar, it should be in the play menu before we get to the actual playing. im unsure how to do bar selection there though.")
+- **D240 Setup place:** **Song select panel (rec)** · Setup view after Play.
+- **D241 Bar picking:** Piano roll + fields (rec) · **Sheet music preview** · Bar strip + fields · Number fields only.
+- **D242 Run begins:** Short silent lead-in (rec) · At once · On a key — the owner: "the silent lead in but no piano notes
+  or else should be shown that is not active in the segment we are playing."
+- **D243 Symbol info:** **While paused (rec)** · In the setup's sheet preview · Nowhere for now.
+
+### Round 55 (2026-11-25): song select's setup
+- **D244 Panel size:** **Wider panel (rec)** · Same width, scrolls · Wider, keep piano roll.
+- **D245 Preview drag:** Drag marks, wheel scrolls (rec) · **Drag scrolls, right-drag marks**.
+- **D246 Segment start:** **With clef, key, time (rec)** · Just the bars.
+- **D247 Preview audio:** **The picked bars (rec)** · Always the start.
+
+### Round 56 (2026-11-26): the owner's requests after trying the setup (no options offered)
+Owner: "when we try to make a segment and our mouse goes near the edges, it should scroll otherwise its hard to make
+longer specific segments before starting. also the top minimap is unnesessary now and can be removed."
+→ D248 (minimap removed), D249 (the sheet preview scrolls at its edges while marking).
 
 ---
 

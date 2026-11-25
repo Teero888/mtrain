@@ -46,6 +46,7 @@ struct Settings
 	bool ui_sounds;          // D57: on by default
 	float ui_volume;
 	float metronome_volume;
+	float piano_volume;      // D228: the synth only (the piece and your own playing)
 	// [midi]
 	bool auto_connect;
 	String disabled_sources; // comma-separated full port names the user switched off
@@ -84,6 +85,7 @@ fn void Settings.set_defaults(&self)
 		.ui_sounds = true,
 		.ui_volume = 1,
 		.metronome_volume = 1,
+		.piano_volume = 1,
 		.auto_connect = true,
 		.disabled_sources = "".copy(mem),
 		.last_keyboard = "".copy(mem),
@@ -172,6 +174,7 @@ fn void Settings.apply_doc(&self, IniDoc* doc)
 	if (try v = doc.get_bool("audio", "ui_sounds")) self.ui_sounds = v;
 	if (try v = doc.get_float("audio", "ui_volume")) self.ui_volume = (float)math::clamp(v, 0.0, 2.0);
 	if (try v = doc.get_float("audio", "metronome_volume")) self.metronome_volume = (float)math::clamp(v, 0.0, 2.0);
+	if (try v = doc.get_float("audio", "piano_volume")) self.piano_volume = (float)math::clamp(v, 0.0, 2.0);
 	if (try v = doc.get_bool("midi", "auto_connect")) self.auto_connect = v;
 	if (try v = doc.get("midi", "disabled_sources")) replace(&self.disabled_sources, v);
 	if (try v = doc.get("midi", "last_keyboard")) replace(&self.last_keyboard, v);
@@ -231,6 +234,7 @@ fn void Settings.to_doc(&self, IniDoc* doc)
 	doc.set_bool("audio", "ui_sounds", self.ui_sounds);
 	doc.set_float("audio", "ui_volume", self.ui_volume);
 	doc.set_float("audio", "metronome_volume", self.metronome_volume);
+	doc.set_float("audio", "piano_volume", self.piano_volume);
 	doc.set_bool("midi", "auto_connect", self.auto_connect);
 	doc.set("midi", "disabled_sources", self.disabled_sources);
 	doc.set("midi", "last_keyboard", self.last_keyboard);

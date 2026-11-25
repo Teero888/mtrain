@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 <*
- Practice tools on the play screen (milestone 2 step 5): a loop over a range of bars (D12; in tempo the next pass
- follows straight on, D204), set by keys at the playhead (D86: [ and ]) or by right-dragging across bars on the sheet (D170), its edges
- draggable (D141); saved segments per piece (D70/D132) that remember their bars, hand modes and tempo (D172),
- listed in the control bar (D171, keys 1-9) and marked on the minimap. Bars are counted in playing order (D39), so
- the first and second time through a repeat are different bars.
+ Choosing what to play in song select's setup (D224, D240, milestone 2 step 5): the bars of a run, marked by
+ right-dragging across bars on the sheet preview (D170, D245) or the D86 actions at its middle ([ and ]), the marked
+ range's edges draggable (D141); none marked plays the whole piece (D239). Saved segments per piece (D70/D132)
+ remember their bars, hand modes and tempo (D172) and are listed in the setup (D171, keys 1-9). Bars are counted in playing order
+ (D39), so the first and second time through a repeat are different bars.
 *>
 module mtrain::app;
 import mtrain::gfx, mtrain::ui, mtrain::engrave, mtrain::score, mtrain::i18n;
@@ -27,8 +27,10 @@ fn void PlayScreen.practice_init(&self)
 {
 	self.segments.init(mem);
 	self.seg_name.init(mem);
-	self.loop_a = -1;
-	self.loop_b = -1;
+	self.from_text.init(mem);
+	self.to_text.init(mem);
+	self.seg_a = -1;
+	self.seg_b = -1;
 	self.segment = -1;
 	self.practice = true;
 }
@@ -39,6 +41,8 @@ fn void PlayScreen.practice_free(&self)
 	foreach (&sg : self.segments) sg.free();
 	self.segments.free();
 	self.seg_name.free();
+	self.from_text.free();
+	self.to_text.free();
 }
 
 <* "5–12": the bars' numbers as written (D39: a repeated bar keeps its number). *>
@@ -57,68 +61,34 @@ fn double App.bar_sec(&self, int b)
 	return b < (int)p.tl.bars.len() ? p.tl.bars[b].sec : p.tl.length;
 }
 
-<* The bar at the playhead (in playing order). *>
-fn int App.play_bar_now(&self)
-{
-	PlayScreen* p = &self.play_screen;
-	if (p.tl.bars.len() == 0) return 0;
-	return (int)p.tl.bar_at(p.ses.tick());
-}
-
-<* Sets the loop to bars a..b (either order) and switches it on or off. *>
-fn void App.play_set_loop(&self, int a, int b, bool on)
+<* Marks bars a..b (either order) as the ones to play. *>
+fn void App.play_set_bars(&self, int a, int b)
 {
 	PlayScreen* p = &self.play_screen;
 	int n = (int)p.tl.bars.len();
 	if (n == 0) return;
-	p.loop_a = math::clamp(math::min(a, b), 0, n - 1);
-	p.loop_b = math::clamp(math::max(a, b), 0, n - 1);
-	p.loop_on = on;
+	p.seg_a = math::clamp(math::min(a, b), 0, n - 1);
+	p.seg_b = math::clamp(math::max(a, b), 0, n - 1);
 	if (p.segment >= 0)
 	{
 		Segment* sg = &p.segments[p.segment];
-		if (sg.from != p.loop_a || sg.to != p.loop_b) p.segment = -1;
+		if (sg.from != p.seg_a || sg.to != p.seg_b) p.segment = -1;
 	}
-	if (p.has_session) p.ses.set_loop(on, self.bar_sec(p.loop_a), self.bar_sec(p.loop_b + 1), self.play_now());
-	self.play_flush();
+	self.setup_marks_changed();
 }
 
-<* D193: no loop and no segment selected (saved segments stay saved). *>
-fn void App.play_clear_loop(&self)
+<* D193: nothing marked (the whole piece, D239) and no segment selected (saved segments stay saved). *>
+fn void App.play_clear_bars(&self)
 {
 	PlayScreen* p = &self.play_screen;
-	p.loop_a = -1;
-	p.loop_b = -1;
-	p.loop_on = false;
+	p.seg_a = -1;
+	p.seg_b = -1;
 	p.segment = -1;
 	p.seg_name.clear();
-	if (p.has_session) p.ses.set_loop(false, 0, 0, self.play_now());
-	self.play_flush();
+	self.setup_marks_changed();
 }
 
-<* Jumps to song second sec, keeping the run going or ready. Leaving the loop ends it. *>
-fn void App.play_jump(&self, double sec)
-{
-	PlayScreen* p = &self.play_screen;
-	if (!p.has_session) return;
-	if (p.loop_on && (sec < self.bar_sec(p.loop_a) - 1e-6 || sec >= self.bar_sec(p.loop_b + 1) - 1e-6))
-	{
-		self.play_set_loop(p.loop_a, p.loop_b, false);
-	}
-	double now = self.play_now();
-	if (p.ses.running())
-	{
-		p.ses.start(now, sec);
-	}
-	else
-	{
-		p.ses.seek(sec, now);
-		if (p.ses.state == PAUSED) p.ses.state = READY;
-	}
-	self.play_flush();
-}
-
-<* D172: a segment's bars, hand modes and tempo; the run starts again at its first bar. *>
+<* D172: a segment's bars, hand modes and tempo; the sheet preview goes to its first bar. *>
 fn void App.play_activate_segment(&self, int i)
 {
 	PlayScreen* p = &self.play_screen;
@@ -128,27 +98,27 @@ fn void App.play_activate_segment(&self, int i)
 	self.play_set_hand(RIGHT, sg.hands[Hand.RIGHT.ordinal]);
 	self.play_set_hand(LEFT, sg.hands[Hand.LEFT.ordinal]);
 	self.play_set_tempo(sg.tempo);
-	self.play_set_loop(sg.from, sg.to, true);
+	self.play_set_bars(sg.from, sg.to);
 	p.segment = i;
 	p.seg_name.clear();
 	p.seg_name.append(sg.name);
-	self.play_jump(self.bar_sec(sg.from));
+	self.setup_reveal_bars();
 }
 
-<* D86 S: the loop becomes a new segment (named after its bars), with the current hand modes and tempo. *>
+<* D86 S: the marked bars become a new segment (named after them), with the current hand modes and tempo. *>
 fn void App.play_save_segment(&self)
 {
 	PlayScreen* p = &self.play_screen;
-	if (p.loop_a < 0) return;
+	if (p.seg_a < 0) return;
 	foreach (i, &sg : p.segments)
 	{
-		if (sg.from == p.loop_a && sg.to == p.loop_b)
+		if (sg.from == p.seg_a && sg.to == p.seg_b)
 		{
 			p.segment = (int)i; // already saved
 			return;
 		}
 	}
-	Segment sg = { .name = self.bars_label(p.loop_a, p.loop_b).copy(mem), .from = p.loop_a, .to = p.loop_b,
+	Segment sg = { .name = self.bars_label(p.seg_a, p.seg_b).copy(mem), .from = p.seg_a, .to = p.seg_b,
 	               .hands = p.hands, .tempo = p.tempo_pct };
 	p.segments.push(sg);
 	p.segment = (int)p.segments.len() - 1;
@@ -177,30 +147,25 @@ fn void App.play_segment_follow(&self)
 	sg.tempo = p.tempo_pct;
 }
 
-<* The practice actions (D58, D70, D86). Returns false for other actions. *>
+<* The setup's practice actions (D58, D70, D86) in song select, at the bar in the preview's middle. *>
 fn bool App.play_practice_action(&self, Action a)
 {
 	PlayScreen* p = &self.play_screen;
 	int n = (int)p.tl.bars.len();
 	if (n == 0) return false;
-	int bar = self.play_bar_now();
+	int bar = self.setup_view_bar();
 	switch (a)
 	{
-		case LOOP_TOGGLE:
-			if (p.loop_a < 0) { self.play_set_loop(bar, bar, true); } else { self.play_set_loop(p.loop_a, p.loop_b, !p.loop_on); }
 		case SET_SEGMENT_START:
-			self.play_set_loop(bar, p.loop_b >= bar ? p.loop_b : bar, true);
+			self.play_set_bars(bar, p.seg_b >= bar ? p.seg_b : bar);
 		case SET_SEGMENT_END:
-			self.play_set_loop(p.loop_a >= 0 && p.loop_a <= bar ? p.loop_a : bar, bar, true);
+			self.play_set_bars(p.seg_a >= 0 && p.seg_a <= bar ? p.seg_a : bar, bar);
 		case SAVE_LOOP_AS_SEGMENT:
 			self.play_save_segment();
 		case PREV_BAR:
-			// The start of this bar, or of the one before when already there.
-			int to = bar;
-			if (p.ses.pos <= self.bar_sec(bar) + 0.05) to = math::max(bar - 1, 0);
-			self.play_jump(self.bar_sec(to));
+			p.preview_x = self.bar_left(math::max(bar - 1, 0)) - p.preview_w / 2 + 2;
 		case NEXT_BAR:
-			self.play_jump(self.bar_sec(math::min(bar + 1, n - 1)));
+			p.preview_x = self.bar_left(math::min(bar + 1, n - 1)) - p.preview_w / 2 + 2;
 		case PREV_SEGMENT:
 		case NEXT_SEGMENT:
 			int count = (int)p.segments.len();
@@ -256,6 +221,25 @@ fn void App.play_load_segments(&self, IniDoc* doc)
 	}
 }
 
+<* The bars of the last setup ([play] from, to), and the saved segment they are. *>
+fn void App.play_load_bars(&self, IniDoc* doc)
+{
+	PlayScreen* p = &self.play_screen;
+	int n = (int)p.tl.bars.len();
+	long from = doc.get_int("play", "from") ?? -1;
+	long to = doc.get_int("play", "to") ?? -1;
+	if (from < 0 || to < from || to >= n) return;
+	self.play_set_bars((int)from, (int)to);
+	foreach (i, &sg : p.segments)
+	{
+		if (sg.from != p.seg_a || sg.to != p.seg_b) continue;
+		p.segment = (int)i;
+		p.seg_name.clear();
+		p.seg_name.append(sg.name);
+		break;
+	}
+}
+
 <* A copy of doc without its segment sections, then the segments as they are now. *>
 fn IniDoc App.play_with_segments(&self, IniDoc* doc)
 {
@@ -282,7 +266,7 @@ fn IniDoc App.play_with_segments(&self, IniDoc* doc)
 }
 
 // ---------------------------------------------------------------------------------------------
-// The sheet: the loop's bars shaded; right-drag marks bars (D170), the shaded range's edges can be dragged (D141).
+// The sheet: the marked bars shaded; right-drag marks bars (D170), the shaded range's edges can be dragged (D141).
 
 <* The bar (in playing order) under screen x. *>
 fn int App.bar_under(&self, float mx, float ox, float sp)
@@ -320,16 +304,16 @@ fn float App.bar_left(&self, int b) => self.play_screen.eng.measures[b].x;
 fn float App.bar_right(&self, int b) => self.play_screen.eng.measures[b].x + self.play_screen.eng.measures[b].w;
 
 <*
- Mouse on the sheet for the loop. Returns true when it took the press (so the sheet doesn't scroll).
- ox, sp: the engraving's placement this frame.
+ Mouse on the sheet for marking bars (in the setup). Returns true when it took the press (so the sheet doesn't
+ scroll). ox, sp: the engraving's placement this frame.
 *>
-fn bool App.play_loop_mouse(&self, gfx::Rect area, float top_y, float ox, float sp)
+fn bool App.play_mark_mouse(&self, gfx::Rect area, float top_y, float ox, float sp)
 {
 	Ui* u = &self.ui;
 	PlayScreen* p = &self.play_screen;
 	if (p.tl.bars.len() == 0 || p.eng.measures.len() != p.tl.bars.len()) return false;
 	bool inside = u.mouse_over(area) && u.in.my > top_y && p.panel == NONE;
-	// Right-drag: mark bars (D170); a right click without dragging clears the loop and the segment (D193).
+	// Right-drag: mark bars (D170); a right click without dragging clears them and the segment (D193).
 	if (inside && u.in.right_pressed)
 	{
 		p.marking = true;
@@ -349,20 +333,20 @@ fn bool App.play_loop_mouse(&self, gfx::Rect area, float top_y, float ox, float 
 			p.marking = false;
 			if (p.mark_moved)
 			{
-				self.play_set_loop(p.mark_a, p.mark_b, true);
+				self.play_set_bars(p.mark_a, p.mark_b);
 			}
 			else
 			{
-				self.play_clear_loop();
+				self.play_clear_bars();
 			}
 		}
 		return true;
 	}
 	// Left-drag on an edge of the shaded range moves it.
-	if (p.loop_a >= 0 && inside && u.in.pressed && p.edge_drag == 0)
+	if (p.seg_a >= 0 && inside && u.in.pressed && p.edge_drag == 0)
 	{
-		float xa = ox + self.bar_left(p.loop_a) * sp;
-		float xb = ox + self.bar_right(p.loop_b) * sp;
+		float xa = ox + self.bar_left(p.seg_a) * sp;
+		float xb = ox + self.bar_right(p.seg_b) * sp;
 		float grab = math::max(6.0f, 0.6f * sp);
 		if (math::abs(u.in.mx - xa) < grab)
 		{
@@ -374,8 +358,8 @@ fn bool App.play_loop_mouse(&self, gfx::Rect area, float top_y, float ox, float 
 		}
 		if (p.edge_drag)
 		{
-			p.mark_a = p.loop_a;
-			p.mark_b = p.loop_b;
+			p.mark_a = p.seg_a;
+			p.mark_b = p.seg_b;
 		}
 	}
 	if (p.edge_drag)
@@ -386,22 +370,22 @@ fn bool App.play_loop_mouse(&self, gfx::Rect area, float top_y, float ox, float 
 		if (!u.in.down)
 		{
 			p.edge_drag = 0;
-			self.play_set_loop(p.mark_a, p.mark_b, true);
+			self.play_set_bars(p.mark_a, p.mark_b);
 		}
 		return true;
 	}
 	return false;
 }
 
-<* The loop's bars shaded behind the notes (while marking or dragging an edge: the range being set). *>
-fn void App.draw_loop_range(&self, float ox, float oy, float sp)
+<* The marked bars shaded behind the notes (while marking or dragging an edge: the range being set). *>
+fn void App.draw_marked_bars(&self, float ox, float oy, float sp)
 {
 	Ui* u = &self.ui;
 	PlayScreen* p = &self.play_screen;
 	Engraving* e = &p.eng;
 	if (e.measures.len() != p.tl.bars.len() || e.measures.len() == 0) return;
-	int a = p.loop_a;
-	int b = p.loop_b;
+	int a = p.seg_a;
+	int b = p.seg_b;
 	bool live = (p.marking && p.mark_moved) || p.edge_drag != 0;
 	if (live)
 	{
@@ -413,39 +397,26 @@ fn void App.draw_loop_range(&self, float ox, float oy, float sp)
 	float x1 = ox + self.bar_right(b) * sp;
 	float y0 = oy + (e.top - 0.5f) * sp;
 	float y1 = oy + (e.bottom + 0.5f) * sp;
-	bool on = p.loop_on || live;
-	self.r.rect({ x0, y0, x1 - x0, y1 - y0 }, u.theme.accent.with_alpha(on ? 0.10f : 0.04f));
-	Color edge = u.theme.accent.with_alpha(on ? 0.85f : 0.35f);
+	self.r.rect({ x0, y0, x1 - x0, y1 - y0 }, u.theme.accent.with_alpha(0.10f));
+	Color edge = u.theme.accent.with_alpha(0.85f);
 	self.r.rect({ x0 - 1.5f, y0, 3, y1 - y0 }, edge);
 	self.r.rect({ x1 - 1.5f, y0, 3, y1 - y0 }, edge);
 }
 
 // ---------------------------------------------------------------------------------------------
-// Control bar row (D171) and minimap marks
+// The setup's segment row (D171)
 
-fn void App.draw_practice_row(&self, float row)
+<* The saved segments (D171), numbered like their keys (1-9); the selected one can be renamed or deleted. *>
+fn void App.draw_segment_row(&self, float row)
 {
 	Ui* u = &self.ui;
 	PlayScreen* p = &self.play_screen;
 	u.begin_row(row);
-	bool loop = p.loop_on;
-	if (u.toggle(i18n::tr("play.loop"), &loop, 110))
+	if (p.segments.len() == 0)
 	{
-		if (p.loop_a < 0)
-		{
-			int bar = self.play_bar_now();
-			self.play_set_loop(bar, bar, loop);
-		}
-		else
-		{
-			self.play_set_loop(p.loop_a, p.loop_b, loop);
-		}
+		gfx::Rect lr = u.next_rect(0, row);
+		u.text_in(u.font, i18n::tr("play.no_segments"), lr, u.theme.text_size, u.theme.text_dim, 0);
 	}
-	String range = p.loop_a >= 0 ? self.bars_label(p.loop_a, p.loop_b) : i18n::tr("play.loop_none");
-	gfx::Rect lr = u.next_rect(self.fonts.regular.measure(range, u.theme.text_size) + 12, row);
-	u.text_in(u.font, range, lr, u.theme.text_size, p.loop_a >= 0 ? u.theme.text : u.theme.text_dim, 0);
-	if (p.loop_a >= 0 && u.button(i18n::tr("play.save_segment"), 0)) self.play_save_segment();
-	u.space(16);
 	// Saved segments, numbered like their keys (1-9).
 	foreach (i, &sg : p.segments)
 	{
@@ -454,9 +425,9 @@ fn void App.draw_practice_row(&self, float row)
 	}
 	if (p.segment >= 0)
 	{
-		u.space(16);
+		u.space(12);
 		Layout* l = u.layout();
-		u.push_layout({ l.x, l.y, 220, row }); // the row moves on past it when popped
+		u.push_layout({ l.x, l.y, 200, row }); // the row moves on past it when popped
 		bool submitted;
 		if (u.text_input(i18n::tr("play.segment_name"), &p.seg_name, i18n::tr("play.segment_name"), &submitted))
 		{
@@ -473,26 +444,4 @@ fn void App.draw_practice_row(&self, float row)
 		if (u.button(i18n::tr("play.delete_segment"), 0)) self.play_delete_segment();
 	}
 	u.end_row();
-}
-
-<* Saved segments as thin marks under the minimap's notes; the loop shaded. *>
-fn void App.draw_minimap_practice(&self, float w, float mh)
-{
-	Ui* u = &self.ui;
-	PlayScreen* p = &self.play_screen;
-	double len = p.tl.length;
-	if (len <= 0) return;
-	if (p.loop_a >= 0)
-	{
-		float x0 = (float)(self.bar_sec(p.loop_a) / len) * w;
-		float x1 = (float)(self.bar_sec(p.loop_b + 1) / len) * w;
-		self.r.rect({ x0, 0, math::max(x1 - x0, 2.0f), mh }, u.theme.accent.with_alpha(p.loop_on ? 0.22f : 0.10f));
-	}
-	foreach (i, &sg : p.segments)
-	{
-		float x0 = (float)(self.bar_sec(sg.from) / len) * w;
-		float x1 = (float)(self.bar_sec(sg.to + 1) / len) * w;
-		Color c = (int)i == p.segment ? u.theme.text : u.theme.text_dim;
-		self.r.rect({ x0 + 1, mh - 2, math::max(x1 - x0 - 2, 2.0f), 2 }, c);
-	}
 }

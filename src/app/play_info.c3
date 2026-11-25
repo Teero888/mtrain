@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 <*
- Symbol info on the play screen (D178-D186): a click (without dragging) on a symbol opens a side panel on the right
- (D180) with its name, what it does and what it says here (D181, src/help/symbols.c3). A running piece pauses
- while it is open and goes on when it closes (D179); the view glides left when the symbol would be under the panel
- (D183); while paused the symbol under the mouse lights up (D184).
+ Symbol info on the play screen (D178-D186): while paused or after the run (D243), a click (without dragging) on a
+ symbol opens a side panel on the right (D180) with its name, what it does and what it says here (D181,
+ src/help/symbols.c3); the view glides left when the symbol would be under the panel (D183); the symbol under the
+ mouse lights up (D184).
 *>
 module mtrain::app;
 import mtrain::gfx, mtrain::ui, mtrain::engrave, mtrain::help, mtrain::i18n;
@@ -21,11 +21,10 @@ fn int App.play_item_at(&self, float mx, float my, float ox, float oy, float sp)
 	return e.item_at((mx - ox) / sp, (my - oy) / sp, math::max(0.2f, INFO_REACH_PX / sp));
 }
 
-<* Opens (or switches) the info for item `item`; was_running: the piece ran until the press paused it. *>
-fn void App.info_open(&self, int item, bool was_running)
+<* Opens (or switches) the info for item `item`. *>
+fn void App.info_open(&self, int item)
 {
 	PlayScreen* p = &self.play_screen;
-	if (!p.info_open) p.info_resume = was_running;
 	p.info_open = true;
 	p.info_item = item;
 	p.info_place = true;
@@ -34,38 +33,24 @@ fn void App.info_open(&self, int item, bool was_running)
 	self.ui.scroll_set("play-info", 0);
 }
 
-<* Closes the info; with resume, a piece it paused goes on (D179). *>
-fn void App.info_close(&self, bool resume = true)
+<* Closes the info (the run stays as it is: paused or finished). *>
+fn void App.info_close(&self)
 {
 	PlayScreen* p = &self.play_screen;
 	if (!p.info_open) return;
 	p.info_open = false;
 	p.info_shift_target = 0;
-	if (resume && p.info_resume && p.has_session && p.ses.state == PAUSED)
-	{
-		p.ses.resume(self.play_now());
-		self.play_flush();
-	}
-	p.info_resume = false;
 }
 
 <* A press on the sheet let go without moving (D178): a symbol opens its info, empty space closes it. *>
-fn void App.play_sheet_click(&self, int item, bool was_running)
+fn void App.play_sheet_click(&self, int item)
 {
-	PlayScreen* p = &self.play_screen;
 	if (item >= 0)
 	{
-		self.info_open(item, was_running);
+		self.info_open(item);
 		return;
 	}
-	if (p.info_open)
-	{
-		self.info_close();
-	}
-	else if (was_running)
-	{
-		p.ses.resume(self.play_now());
-	}
+	self.info_close();
 }
 
 <* The panel's place on the right of the sheet area, slid in by info_anim. *>
@@ -165,7 +150,7 @@ fn void App.info_open_first(&self, String what)
 	foreach (i, &it : p.eng.items)
 	{
 		if (it.what.key != what) continue;
-		self.info_open((int)i, false);
+		self.info_open((int)i);
 		p.info_anim = 1;
 		return;
 	}

@@ -8,8 +8,9 @@ DECISIONS.md, small choices made while building go to PROVISIONAL.md for review.
 Play pieces **scored**: your notes are judged in tempo, a **results screen** sums up each run, and a **run history**
 keeps every finished run, shown in song select and on a history screen per piece (D205).
 
-Before milestone 3 (done 2026-11-25): the count-in is gone (D204), the blocks-view action too (D207), and the
-control bar opens with Enter for the keyboard (D212–D215).
+Before milestone 3 (done 2026-11-25): the count-in is gone (D204), the blocks-view action too (D207), the control
+bar opens with Enter for the keyboard (D212–D215), and the play screen was redesigned around runs (D224–D239): set up
+first, then the segment or the whole piece plays once, with a progress percentage at the top.
 
 ## What is in it
 
@@ -21,8 +22,10 @@ control bar opens with Enter for the keyboard (D212–D215).
   (D54), ornaments judged leniently (D71).
 - **Live view (D219):** judgement pop-ups at the notes, a hit-error bar, combo and accuracy, noteheads tinted by
   their judgement once played.
-- **Runs:** with a loop or segment each pass is a run (D216, a short result per pass); runs left before their end
-  aren't recorded (D217); changing tempo, a hand mode or rubato mid-run ends that run's scoring (D220).
+- **Runs (D224–D236):** everything is set up before Start; the segment (or the whole piece) then plays once without
+  interruptions, Retry starts it again (D226); only the keyboard strip, volumes, metronome and sheet size change
+  during a run (D228). Runs left before their end aren't recorded (D217). Wait-mode runs are rated for correctness:
+  wrong notes, chords right on the first try, time taken, kept apart from timed runs (D232).
 - **Results screen (D79)** without what moved out: score summary (grade, accuracy, max combo, judgement counts
   including wrong notes, tempo %, ± vs personal best), timing analysis (hit-error histogram, average offset),
   timeline graph across the piece or segment, weak spots of the run (jump to practise them). No replay buttons
@@ -44,7 +47,7 @@ D206), edit mode (D82), page view (D08), beat tracking (D155).
 Each step ends usable and tested (unit tests, self-test screenshots).
 
 1. **Play hand mode + judging + live view.**
-2. **Results screen**, including the short result per loop pass.
+2. **Results screen** (for timed runs and Wait runs, D232).
 3. **Run history:** runs.csv, personal bests, song select's details panel, the history screen with graphs;
    practice time log.
 4. **Calibration wizard** and the offsets in Settings.
@@ -53,11 +56,15 @@ Each step ends usable and tested (unit tests, self-test screenshots).
 
 - A Play hand's notes outside the keyboard's range (D196): played for you and not judged?
 - What "mode" means for personal bests now: which hands are on Play (right, left, both)?
-- Look and place of the pop-ups, hit-error bar, combo/accuracy; the per-pass result.
+- Look and place of the pop-ups, hit-error bar, combo/accuracy.
 - Wrong and extra notes: which hand a wrong key counts against; a key struck twice; keys held over from earlier.
 - runs.csv columns; what counts as practice time (only while running, an idle cutoff?).
 - Calibration: number of taps, outliers, where the wizard is reached.
 
 ## Status
 
+- **Run setup built (2026-11-25, D224–D247):** set up in song select's panel (hands, tempo, metronome, rubato, bars
+  on a sheet preview, segments), then the play screen plays the bars once after a silent lead-in, showing only them;
+  Retry, the reduced bar, piano volume, the progress percentage, symbol info while paused; the preview scrolls at
+  its edges while marking, no minimap (D248, D249). PV170–PV190.
 - **Next:** step 1.

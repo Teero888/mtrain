@@ -255,3 +255,27 @@ fn void notation_marks() @test
 	defer nf.free();
 	assert(count_text(&nf, "5", ROMAN, true) == 0 && count_text(&nf, "1", ROMAN, true) == 0, "fingering hidden");
 }
+
+<* D246: a line starting in the middle: brace and line, both staves' clefs, the key and time in force there. *>
+fn void line_start_in_the_middle() @test
+{
+	Score s;
+	importer::import_file(&s, "test/data/engrave/notation.musicxml")!!;
+	defer s.free();
+	Engraving e;
+	engrave::engrave(&e, &s);
+	defer e.free();
+	Engraving head;
+	engrave::engrave_line_start(&head, &s, &e, 2);
+	defer head.free();
+	int[What::len] count;
+	foreach (&it : head.items) count[it.what.ordinal]++;
+	assert(count[What.BRACE.ordinal] == 1 && count[What.SYSTEM_LINE.ordinal] == 1);
+	assert(count[What.CLEF.ordinal] == 2, "clefs: %d", count[What.CLEF.ordinal]);
+	assert(count[What.KEY_SIG.ordinal] == 2, "one sharp per staff: %d", count[What.KEY_SIG.ordinal]);
+	assert(count[What.TIME_SIG.ordinal] == 4, "4/4 on both staves: %d", count[What.TIME_SIG.ordinal]);
+	assert(count[What.NOTEHEAD.ordinal] == 0);
+	assert(head.staff_y[1] == e.staff_y[1] && head.staves == e.staves, "the piece's staves");
+	// As wide as the piece's own opening: its first bar starts where the line start ends.
+	assert(math::abs(head.width - e.measures[0].x) < 1e-3, "%f vs %f", head.width, e.measures[0].x);
+}

@@ -2,9 +2,11 @@
 // Copyright (C) 2026 Teero888
 <*
  Song select (D80, D122, D175-D177): an osu!-style carousel of the library on the right (search, sort by title,
- composer or last played), the selected piece's details on the left (what it is, its saved segments, a piano
- roll following the preview), Play and Remove (with a confirm). The selected piece plays softly from its start
- as a preview, fading in (D176), loaded in the background like the file browser's preview.
+ composer or last played), the selected piece on the left in a panel half the screen wide (D244): what it is, Play
+ and Remove (with a confirm), and its setup for the run (D240, song_setup.c3: hands, tempo, metronome, rubato, the
+ bars to play on a sheet music preview, saved segments). The selected piece is loaded in the background like the
+ file browser's preview, into the play screen's state (so Play starts at once), and plays softly as a preview,
+ fading in (D176): the marked bars, or from the start (D247).
 
  Keys (the search field always takes letters, so the screen handles its own keys like the file browser, D102):
  up / down (and Ctrl+P / Ctrl+N) pick a piece, Page Up / Page Down jump, Enter plays, Delete (with an empty search)
@@ -39,18 +41,14 @@ struct SongSelect
 	bool confirm_remove;
 	String status;         // owned
 	bool status_bad;
-	// D176 preview
+	// Loading the selected piece (into the play screen's state) and the D176 preview
 	PreviewLoader loader;
 	ulong gen;
 	String loading;        // hash requested ("" = none), owned
 	double changed_at;     // UI time the selection changed
-	bool has_score;
-	Score score;
-	Timeline tl;
-	Session ses;
+	Session ses;           // the preview, on the play screen's timeline
 	bool has_session;
 	double started;        // audio clock when it started
-	List{String} segment_names; // the selected piece's saved segments, owned
 }
 
 fn void SongSelect.init(&self)
@@ -58,7 +56,6 @@ fn void SongSelect.init(&self)
 	*self = {};
 	self.search.init(mem);
 	self.shown.init(mem);
-	self.segment_names.init(mem);
 	self.selected = "".copy(mem);
 	self.loading = "".copy(mem);
 	self.status = "".copy(mem);
@@ -67,13 +64,7 @@ fn void SongSelect.init(&self)
 fn void SongSelect.drop_preview(&self)
 {
 	if (self.has_session) self.ses.free();
-	if (self.has_score)
-	{
-		self.tl.free();
-		self.score.free();
-	}
 	self.has_session = false;
-	self.has_score = false;
 }
 
 fn void SongSelect.free(&self)
@@ -82,8 +73,6 @@ fn void SongSelect.free(&self)
 	self.drop_preview();
 	self.search.free();
 	self.shown.free();
-	foreach (n : self.segment_names) free(n);
-	self.segment_names.free();
 	foreach (s : (String[*]){ self.selected, self.loading, self.status }) free(s);
 }
 
@@ -125,12 +114,12 @@ fn void App.songs_enter(&self)
 	ss.loading = "".copy(mem);
 }
 
-<* Leaving the screen: the preview stops. *>
+<* Leaving the screen: the preview stops, the setup is saved. *>
 fn void App.songs_leave(&self)
 {
 	SongSelect* ss = &self.songs;
-	if (ss.has_session) self.play_stop_sound();
-	ss.drop_preview();
+	self.songs_stop_preview();
+	if (self.play_screen.loaded) self.play_save_options();
 	ss.confirm_remove = false;
 	if (self.ui.focus == self.ui.id(SONGS_SEARCH)) self.ui.focus = 0;
 }
@@ -216,28 +205,11 @@ fn void App.songs_select(&self, String hash)
 	ss.selected = hash.copy(mem);
 	ss.changed_at = gfx::time();
 	ss.confirm_remove = false;
-	// The preview of the old one stops at once.
-	if (ss.has_session) self.play_stop_sound();
-	ss.drop_preview();
+	// The preview of the old one stops at once; its setup is kept.
+	self.songs_stop_preview();
+	if (self.play_screen.loaded) self.play_save_options();
 	free(ss.loading);
 	ss.loading = "".copy(mem);
-	// Its saved segments (D70), for the details.
-	foreach (n : ss.segment_names) free(n);
-	ss.segment_names.clear();
-	library::Entry* e = self.library.find(hash);
-	if (!e) return;
-	@pool()
-	{
-		IniDoc doc;
-		if (catch doc.load(paths::join(tmem, e.dir, "piece.ini"))) return;
-		defer doc.free();
-		for (int i = 1; i < 100; i++)
-		{
-			String? name = doc.get(string::tformat("segment.%d", i), "name");
-			if (catch name) break;
-			ss.segment_names.push(name.copy(mem));
-		}
-	};
 }
 
 fn void App.songs_move(&self, int by)
@@ -249,14 +221,20 @@ fn void App.songs_move(&self, int by)
 	self.songs_select(self.library.entries[ss.shown[i]].hash);
 }
 
+<* Play: the run with the setup (D224, D240); the piece is read now if it isn't loaded yet. *>
 fn void App.songs_play(&self)
 {
 	SongSelect* ss = &self.songs;
 	library::Entry* e = self.library.find(ss.selected);
 	if (!e) return;
+	if (!self.songs_loaded() && !self.play_load(e.file, e.dir))
+	{
+		ss.set_status(self.play_screen.error, true);
+		return;
+	}
 	self.songs_leave();
 	self.library.touch_played(e.hash);
-	self.play_open(e.file, e.dir);
+	self.play_start_run();
 }
 
 fn void App.songs_remove(&self)
@@ -267,8 +245,8 @@ fn void App.songs_remove(&self)
 	if (!e) return;
 	int at = self.songs_index();
 	String title = e.title.tcopy();
-	if (ss.has_session) self.play_stop_sound();
-	ss.drop_preview();
+	self.songs_stop_preview();
+	if (self.songs_loaded()) self.play_screen.free(); // its folder goes
 	if (catch err = self.library.remove(ss.selected))
 	{
 		ss.set_status(string::tformat(i18n::tr("songs.remove_failed"), title, err), true);
@@ -285,40 +263,80 @@ fn void App.songs_remove(&self)
 // ---------------------------------------------------------------------------------------------
 // D176 preview
 
+<* The selected piece is the one loaded on the play screen. *>
+fn bool App.songs_loaded(&self)
+{
+	SongSelect* ss = &self.songs;
+	PlayScreen* p = &self.play_screen;
+	if (!p.loaded || !ss.selected.len) return false;
+	library::Entry* e = self.library.find(ss.selected);
+	return e && p.source == e.file;
+}
+
+<* Loads the selection once it has settled (in the background), then plays its preview. *>
 fn void App.songs_preview(&self)
 {
 	SongSelect* ss = &self.songs;
 	double t = gfx::time();
-	if (ss.selected.len && ss.loading != ss.selected && t - ss.changed_at >= PREVIEW_DELAY)
+	library::Entry* e = ss.selected.len ? self.library.find(ss.selected) : null;
+	if (e && ss.loading != ss.selected && t - ss.changed_at >= PREVIEW_DELAY)
 	{
-		library::Entry* e = self.library.find(ss.selected);
-		if (e)
+		free(ss.loading);
+		ss.loading = ss.selected.copy(mem);
+		if (self.songs_loaded())
 		{
-			free(ss.loading);
-			ss.loading = ss.selected.copy(mem);
+			self.songs_restart_preview();
+		}
+		else
+		{
 			ss.gen = ss.loader.request(e.file);
 		}
 	}
-	if (ss.loading.len && !ss.has_score)
+	if (e && ss.loading == ss.selected && !self.songs_loaded())
 	{
 		bool ok;
 		fault err;
 		Score s;
-		if (ss.loader.take(ss.gen, &s, &ok, &err) && ok)
+		if (ss.loader.take(ss.gen, &s, &ok, &err))
 		{
-			ss.score = s;
-			ss.has_score = true;
-			ss.tl.build(&ss.score, false);
-			ss.ses.init(&ss.tl, LISTEN, LISTEN, 1, false);
-			ss.has_session = true;
-			double now = self.play_now();
-			ss.ses.start(now, 0);
-			ss.started = now;
+			if (ok)
+			{
+				self.play_load_score(s, e.file, e.dir);
+				self.songs_restart_preview();
+			}
+			else
+			{
+				ss.set_status(string::tformat("Could not read %s: %s", e.file, err), true);
+			}
 		}
 	}
 	if (!ss.has_session) return;
 	ss.ses.update(self.play_now());
 	self.songs_flush();
+}
+
+<* D247: the preview plays the marked bars once (or the piece from its start), softly. *>
+fn void App.songs_restart_preview(&self)
+{
+	SongSelect* ss = &self.songs;
+	PlayScreen* p = &self.play_screen;
+	self.songs_stop_preview();
+	if (!p.loaded || self.screen != SONGS) return;
+	ss.ses.init(&p.tl, LISTEN, LISTEN, 1, false);
+	ss.has_session = true;
+	ss.ses.set_end(self.run_to());
+	double now = self.play_now();
+	ss.ses.start(now, self.run_from());
+	ss.started = now;
+	self.songs_flush();
+}
+
+fn void App.songs_stop_preview(&self)
+{
+	SongSelect* ss = &self.songs;
+	if (!ss.has_session) return;
+	self.play_stop_sound();
+	ss.drop_preview();
 }
 
 <* What the preview wants to sound, softer and fading in, without clicks. *>
@@ -380,8 +398,8 @@ fn void App.draw_song_select(&self)
 	if (modal) saved = u.suspend_input();
 
 	u.text_in(&self.fonts.bold, i18n::tr("screen.songs"), { 40, 16, 400, 34 }, 26, u.theme.text);
-	// Search and sort (top right).
-	float right_x = w * 0.42f;
+	// Search and sort (top right); D244: the panel takes about half the screen.
+	float right_x = w * 0.55f;
 	u.push_layout({ right_x, 18, w - right_x - 40, u.theme.widget_h });
 	u.begin_row(u.theme.widget_h);
 	Layout* l = u.layout();
@@ -540,8 +558,8 @@ fn void App.draw_song_details(&self, gfx::Rect area)
 	if (u.button(i18n::tr("songs.remove"), 0)) ss.confirm_remove = true;
 	u.end_row();
 	int secs = (int)e.duration_s;
-	u.label(string::tformat(i18n::tr("songs.facts"), e.format == "musicxml" ? "MusicXML" : "MIDI", e.measures, secs / 60, secs % 60,
-	        e.right_notes, e.left_notes), u.theme.text_dim, 15);
+	String facts = string::tformat(i18n::tr("songs.facts"), e.format == "musicxml" ? "MusicXML" : "MIDI", e.measures,
+	                               secs / 60, secs % 60, e.right_notes, e.left_notes);
 	String played = i18n::tr("songs.never_played");
 	if (e.last_played > 0)
 	{
@@ -550,28 +568,18 @@ fn void App.draw_song_details(&self, gfx::Rect area)
 		else if (ago < 86400) { played = string::tformat(i18n::tr("songs.played_hours"), ago / 3600); }
 		else { played = string::tformat(i18n::tr("songs.played_days"), ago / 86400); }
 	}
-	u.label(played, u.theme.text_dim, 15);
-	if (ss.segment_names.len())
+	u.label(string::tformat("%s  ·  %s", facts, played), u.theme.text_dim, 15);
+	u.space(4);
+	// D240: the setup for the run.
+	if (self.songs_loaded())
 	{
-		DString segs;
-		segs.init(tmem);
-		foreach (i, n : ss.segment_names)
-		{
-			if (i) segs.append("  ·  ");
-			segs.appendf("%d %s", i + 1, n);
-		}
-		u.label(string::tformat(i18n::tr("songs.segments"), segs.str_view()), u.theme.text_dim, 15);
-	}
-	// The piano roll follows the preview.
-	gfx::Rect roll = u.next_rect(0, math::max(100.0f, u.layout().area.bottom() - u.layout().y));
-	if (ss.has_score)
-	{
-		double t0 = ss.has_session ? math::max(ss.ses.pos - 3, 0.0) : 0;
-		draw_piano_roll(&self.r, u, &ss.score, roll, t0, 14);
+		self.draw_song_setup();
 	}
 	else
 	{
-		self.r.rounded_rect(roll, 10, u.theme.well);
+		gfx::Rect rest = u.next_rect(0, math::max(100.0f, u.layout().area.bottom() - u.layout().y));
+		self.r.rounded_rect(rest, 10, u.theme.well);
+		u.text_in(&self.fonts.regular, i18n::tr("songs.loading"), rest, 16, u.theme.text_dim, 0.5f);
 	}
 	u.end_panel();
 }

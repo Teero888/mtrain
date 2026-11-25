@@ -505,11 +505,8 @@ fn void rolled_chord_in_wait_mode() @test
 	assert(ses.chord == 1, "rolled over 600 ms");
 }
 
-<*
- D12, D204: in tempo a loop's next pass follows straight on, in time (each pass starts exactly when the last one
- ends, however late the update comes), and nothing after its end is scheduled.
-*>
-fn void loop_in_tempo() @test
+<* D224/D226: a run of some bars plays them once: nothing after their end sounds, and what sounds stops there. *>
+fn void segment_run_in_tempo() @test
 {
 	Score s = bars(3); // 120 bpm: a bar is 2 s
 	defer s.free();
@@ -519,35 +516,46 @@ fn void loop_in_tempo() @test
 	t.build(&s, false);
 	defer t.free();
 	Session ses;
-	ses.init(&t, LISTEN, LISTEN, 1, false);
+	ses.init(&t, LISTEN, LISTEN, 1, true);
 	defer ses.free();
-	ses.set_loop(true, 2, 4, 0); // bar 2
+	ses.set_end(4); // bar 2
 	ses.start(0, 2);
 	assert(ses.state == RUNNING);
-	int passes = 0;
-	int firsts = 0;
-	bool after_end = false;
-	for (double now = 0; now < 11.9; now += 0.013)
+	int ons = 0;
+	int clicks = 0;
+	bool stopped = false;
+	double finished_at = -1;
+	for (double now = 0; now < 5; now += 0.01)
 	{
-		double before = ses.pos;
 		ses.update(now);
-		if (ses.pos < before - 1) passes++;
+		if (ses.state == FINISHED && finished_at < 0) finished_at = now;
 		foreach (&o : ses.out)
 		{
-			if (o.kind == NOTE_ON && (o.a < 64 || o.a > 67)) after_end = true;
-			if (o.kind == NOTE_ON && o.a == 64) assert(math::abs(o.at - 2.0 * firsts++) < 1e-6, "pass %d starts at %f", firsts, o.at);
+			if (o.kind == NOTE_ON)
+			{
+				assert(o.a >= 64 && o.a <= 67, "only bar 2's notes: %d", o.a);
+				ons++;
+			}
+			if (o.kind == CLICK)
+			{
+				assert(o.at < 2.0 - 1e-9, "no click at or after the end");
+				clicks++;
+			}
+			if (o.kind == CHANNEL_OFF) stopped = true;
 		}
 		ses.out.clear();
 	}
-	assert(passes == 5, "passes %d", passes);
-	assert(firsts == 6, "bar 2's first note %d times", firsts);
-	assert(!after_end, "only bar 2's notes sound");
-	ses.set_loop(false, 0, 0, 12);
-	assert(!ses.loop);
+	assert(ons == 4, "bar 2 once: %d", ons);
+	assert(clicks == 4, "its four beats: %d", clicks);
+	assert(finished_at >= 2.0 - 1e-9 && finished_at < 2.05, "finished at the bar's end: %f", finished_at);
+	assert(stopped, "what still sounds stops at the end");
+	// Retry: the same bars again.
+	ses.start(10, 2);
+	assert(ses.state == RUNNING && ses.end == 4);
 }
 
-<* D12 in Wait mode: after the loop's last chord its first one comes again (no count-in). *>
-fn void loop_while_waiting() @test
+<* D224 in Wait mode: the run ends after the last chord before its end. *>
+fn void segment_run_while_waiting() @test
 {
 	Score s = bars(2);
 	defer s.free();
@@ -562,16 +570,15 @@ fn void loop_while_waiting() @test
 	Session ses;
 	ses.init(&t, WAIT, WAIT, 1, false);
 	defer ses.free();
-	ses.set_loop(true, 0, 2, 0); // the first bar: C and D
+	ses.set_end(2); // the first bar: C and D
 	ses.start(0, 0);
 	ses.key_down(60, 0.1);
 	ses.key_up(60, 0.2);
 	assert(ses.chord == 1);
 	ses.key_down(62, 0.3);
-	assert(ses.chord == 0 && ses.pos == 0, "back to the loop's first chord");
-	ses.key_up(62, 0.4);
-	ses.key_down(60, 0.5);
-	assert(ses.chord == 1, "and on again");
+	assert(!ses.has_chord() && !ses.current_chord(), "E is after the end");
+	for (double now = 0.3; now < 2 && ses.state != FINISHED; now += 0.01) ses.update(now);
+	assert(ses.state == FINISHED && math::abs(ses.pos - 2) < 1e-2, "glided to the end: %f", ses.pos);
 }
 
 <* Listen session output from start to finish at 100 Hz. *>

@@ -115,7 +115,7 @@ fn void control_bar_keys() @test
 	// A piano key bound to a play action stays an action (and silent) while the bar is open; one bound to the
 	// same note as a menu action belongs to the menu.
 	b.set_from_string(RESTART, "midi:*:ch1:note:50");
-	b.set_from_string(LOOP_TOGGLE, "midi:*:ch1:note:52");
+	b.set_from_string(CYCLE_HANDS, "midi:*:ch1:note:52");
 	b.set_from_string(NAV_DOWN, "midi:*:ch1:note:52");
 	ulong[32] bits;
 	b.bound_notes(&bits);
@@ -129,6 +129,29 @@ fn void control_bar_keys() @test
 	b.fired.clear();
 	b.handle_key(glfw::KEY_R, (int)glfw::PRESS, 0);
 	assert(b.fired.len() == 0, "D100: other menus keep play keys quiet");
+}
+
+<* D234: an action held down (hold R to retry) by key or note, until let go (with any modifiers). *>
+fn void held_actions() @test
+{
+	Bindings b;
+	b.init();
+	defer b.free();
+	b.context = PLAY;
+	b.handle_key(glfw::KEY_R, (int)glfw::PRESS, 0);
+	assert(b.is_held(RESTART) && b.fired.len() == 1);
+	b.handle_key(glfw::KEY_R, (int)glfw::REPEAT, 0);
+	assert(b.is_held(RESTART) && b.fired.len() == 1, "held, fired once");
+	b.handle_key(glfw::KEY_R, (int)glfw::RELEASE, glfw::MOD_SHIFT);
+	assert(!b.is_held(RESTART));
+	b.set_from_string(RESTART, "midi:*:*:note:21");
+	MidiEvent on = { .kind = NOTE_ON, .channel = 0, .data1 = 21, .data2 = 80 };
+	MidiEvent off = { .kind = NOTE_ON, .channel = 0, .data1 = 21, .data2 = 0 };
+	b.handle_midi(&on, "dev");
+	assert(b.is_held(RESTART));
+	b.context = MENU; // let go after the context changed
+	b.handle_midi(&off, "dev");
+	assert(!b.is_held(RESTART));
 }
 
 fn void midi_notes_cc_and_program() @test
@@ -183,7 +206,7 @@ fn void capture_and_persist() @test
 	b.add(NEXT_SEGMENT, bind::parse_trigger("midi:\"Pad:Port\":ch16:cc:104")!!); // duplicate ignored
 	MidiEvent low = { .kind = CONTROL, .data1 = 1, .data2 = 10 };
 	assert(@catch(bind::trigger_from_midi(&low, "")), "a released controller is not a press");
-	b.set_from_string(LOOP_TOGGLE, "");
+	b.set_from_string(CYCLE_HANDS, "");
 	b.save(dir)!!;
 	Bindings c;
 	c.init();
@@ -191,7 +214,7 @@ fn void capture_and_persist() @test
 	c.load(dir);
 	assert(c.triggers[Action.NEXT_SEGMENT.ordinal].len() == 2);
 	assert(c.triggers[Action.NEXT_SEGMENT.ordinal][1].device == "Pad:Port");
-	assert(c.triggers[Action.LOOP_TOGGLE.ordinal].len() == 0, "empty value = unbound");
+	assert(c.triggers[Action.CYCLE_HANDS.ordinal].len() == 0, "empty value = unbound");
 	assert(c.triggers[Action.PLAY_PAUSE.ordinal][0].key == glfw::KEY_SPACE);
 	c.remove(NEXT_SEGMENT, 0);
 	assert(c.triggers[Action.NEXT_SEGMENT.ordinal].len() == 1);

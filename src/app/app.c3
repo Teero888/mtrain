@@ -246,11 +246,16 @@ fn void? App.init(&self)
 		if (self.opt.play_start.len && self.play_screen.loaded)
 		{
 			HandMode m = self.opt.play_start == "listen" ? HandMode.LISTEN : HandMode.WAIT;
+			self.screen = SONGS; // the setup is song select's (D240)
 			self.play_set_hand(RIGHT, m);
 			self.play_set_hand(LEFT, m);
-			self.play_toggle();
+			self.play_start_run();
 		}
-		if (self.opt.play_info.len) self.info_open_first(self.opt.play_info);
+		if (self.opt.play_info.len)
+		{
+			self.play_pause_menu(); // D243: while paused
+			self.info_open_first(self.opt.play_info);
+		}
 		if (self.opt.play_bar && self.play_screen.loaded) self.play_bar_open();
 	}
 	if (self.opt.pick_color.len)
@@ -383,8 +388,9 @@ fn void App.handle_global_keys(&self)
 			self.capture_key(ev);
 			continue;
 		}
-		// Keys type into a focused text field instead; the file browser handles its own keys (D91).
-		if (self.ui.focus != 0 || self.browser.is_open || debug::wants_keyboard()) continue;
+		// Keys type into a focused text field instead; the file browser handles its own keys (D91). Releases always
+		// reach the bindings (an action held down, D234, must not stay held).
+		if (ev.action != (int)glfw::RELEASE && (self.ui.focus != 0 || self.browser.is_open || debug::wants_keyboard())) continue;
 		self.bindings.handle_key(ev.key, ev.action, ev.mods);
 	}
 }
@@ -443,8 +449,7 @@ fn void App.run_actions(&self)
 			case TEMPO_DOWN:
 			case METRONOME_TOGGLE:
 			case CYCLE_HANDS:
-			case LOOP_TOGGLE: // practice (step 5): loops, bars, segments
-			case SET_SEGMENT_START:
+			case SET_SEGMENT_START: // practice (step 5): bars, segments
 			case SET_SEGMENT_END:
 			case SAVE_LOOP_AS_SEGMENT:
 			case PREV_BAR:
@@ -454,6 +459,7 @@ fn void App.run_actions(&self)
 			case JUMP_SEGMENT_1: case JUMP_SEGMENT_2: case JUMP_SEGMENT_3: case JUMP_SEGMENT_4: case JUMP_SEGMENT_5:
 			case JUMP_SEGMENT_6: case JUMP_SEGMENT_7: case JUMP_SEGMENT_8: case JUMP_SEGMENT_9:
 				if (self.screen == PLAY) self.play_action(a);
+				if (self.screen == SONGS) self.songs_action(a); // the setup (D240), through MIDI bindings
 			default:
 				break; // views: later
 		}
@@ -533,7 +539,8 @@ fn void App.draw_screen(&self)
 		case SHEET_TEST: self.draw_sheet_test();
 		case PLAY: self.draw_play();
 	}
-	if (self.screen != PLAY) self.set_binding_context(MENU);
+	// D240: in song select the setup's play actions stay available (D214's rule: the menu wins a shared trigger).
+	if (self.screen != PLAY) self.set_binding_context(MENU, self.screen == SONGS);
 	if (self.screen != HUB && self.screen != PLAY && self.screen != MENU) // on the play screen Esc pauses
 	{
 		self.r.text(&self.fonts.regular, i18n::tr("common.back_hint"), self.r.view_w - 170, self.r.view_h - 30, 15,

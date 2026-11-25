@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 <*
- The play screen (milestone 2 step 2): the engraved piece scrolling under a fixed playhead (D129), each hand
- waited for, played for you or muted (D157; D28/D160 waiting, D140 in tempo after your chord), the chord to play
- highlighted pink/blue (D130), wrong notes as fading red ghosts (D131), a keyboard strip in the hand colours
- (D159), tempo % and metronome (D20; no count-in, D204).
+ The play screen: a run (D224) of the piece set up in song select (D240, song_setup.c3): the engraved bars to play
+ scrolling under a fixed playhead (D129), only they are shown, the first one starting like a new line (D242, D246);
+ each hand waited for, played for you or muted (D157; D28/D160 waiting, D140 in tempo after your chord), the chord to
+ play highlighted pink/blue (D130), wrong notes as fading red ghosts (D131), a keyboard strip in the hand colours
+ (D159), the metronome (D20; no count-in, D204), how far into the piece in large at the top right (D237, D238).
 
- Controls (D158): a bar slides down from the top when the mouse goes to the top edge: play/pause, restart, each
- hand's mode, tempo, metronome, rubato; changes apply at once. Enter opens it for the keyboard (D212-D215): it stays
- open, the menu keys move through its controls while the music goes on and the other play keys still work; Esc
- closes it. A piece opens
- ready at bar 1; Space or Play starts. The bar shows only while hovered (a small arrow tab under the minimap
- hints at it). Esc: pause menu (D139). The position: drag the sheet,
- or click / drag the minimap along the top edge (the whole piece, notes per bar in the hand colours).
- Loops and saved segments (step 5): play_practice.c3. A click on a symbol explains it (D178): play_info.c3.
+ A run starts after a short silent lead-in (D242) and plays its bars once without interruptions (D226): only the
+ keyboard strip, the piano and metronome volumes, the metronome and the sheet size can change, in a reduced bar at
+ the top edge that Enter also opens (D228, D229, D212-D215). Esc pauses (Continue / Retry / Quit, D227); while paused
+ (and after the run) a click on a symbol explains it (D243, play_info.c3). Holding R retries (D234), Space does
+ nothing (D235). After the run Retry or Back; Back and Quit return to song select (D231).
 *>
 module mtrain::app;
 import mtrain::gfx, mtrain::ui, mtrain::engrave, mtrain::score, mtrain::importer, mtrain::library, mtrain::i18n, mtrain::help;
@@ -23,17 +21,20 @@ import std::io, std::math, std::time::clock, std::collections::list;
 enum PlayPanel : char
 {
 	NONE,
-	PAUSE,    // D139
+	PAUSE,    // D139, D227
 	FINISHED,
 }
 
-const float BAR_TRIGGER = 48;  // D158: the control bar opens when the mouse is this close to the top
+const float BAR_TRIGGER = 48;  // D229: the run's bar opens when the mouse is this close to the top
 const float BAR_LINGER = 0.6;  // seconds it stays after the mouse leaves
+const double RETRY_HOLD = 0.5; // D234: seconds R is held to retry
+const double LEAD_IN = 1.5;    // D242: seconds the sheet stands still before the music starts
+const String RUN_BAR_FIRST = "###run-keyboard";
 
 struct PlayScreen
 {
 	bool loaded;
-	String source;   // file being played, owned
+	String source;   // file being played (or set up in song select), owned
 	String dir;      // its library folder ("" when not from the library), owned
 	String error;    // owned
 	Score score;
@@ -42,6 +43,10 @@ struct PlayScreen
 	Session ses;
 	bool has_session;
 	PlayPanel panel;
+	bool leading;    // D242: the lead-in before the music starts ...
+	double lead_until; // ... until then (UI clock)
+	Engraving head;  // D246: the line start in front of a segment's first bar
+	bool has_head;
 	// Setup, remembered per piece (D137/D158)
 	HandMode[2] hands;
 	float tempo_pct;
@@ -49,52 +54,56 @@ struct PlayScreen
 	bool rubato;
 	int key_lo;      // keyboard strip range
 	int key_hi;
-	// D158 control bar
-	float bar_open;      // 0 hidden .. 1 shown (animated)
+	// The run's bar (D229)
+	float bar_open;      // the run's bar: 0 hidden .. 1 shown (animated)
 	double bar_until;    // stays open until then (seconds, UI clock)
 	bool bar_keys;       // D212: opened with Enter: stays open, its controls take the menu keys, until Esc (D215)
-	// Seeking by dragging the sheet or the minimap
+	bool retry_held;     // D234: R went down during the run ...
+	double retry_since;  // ... at this time (UI clock)
+	// A click on the sheet while paused (D243)
 	bool dragging;       // the left button went down on the sheet (a drag once it moves, else a click, D178)
 	bool drag_moved;
-	bool mini_dragging;
 	float drag_mx;
 	float drag_my;
-	float drag_x;        // engraving x at the playhead when the drag started
-	bool drag_resume;    // it was running: go on when released
 	int press_item;      // the symbol under the press (-1 none)
 	// Symbol info (D178-D186, play_info.c3)
 	SymbolInfo info;
 	bool info_open;
 	int info_item;       // the clicked item (index into eng.items)
 	List{sz} info_parts; // the items of its symbol, highlighted
-	bool info_resume;    // it was running when the info opened: go on when it closes (D179)
 	bool info_place;     // work out the glide for a newly opened symbol
 	float info_shift;    // D183: the view moved left by this much (logical px), animated
 	float info_shift_target;
 	float info_anim;     // the panel sliding in, 0..1
-	float[] density_r;   // minimap: notes per bar, right / left hand (0..1), owned
-	float[] density_l;
 	// Practice (step 5, play_practice.c3)
 	bool practice;       // the lists below are initialised
-	bool loop_on;
-	int loop_a;          // the loop's first and last bar in playing order (-1: none marked)
-	int loop_b;
+	int seg_a;           // D224: the bars to play, first and last in playing order (-1: none, the whole piece)
+	int seg_b;
 	List{Segment} segments;
 	int segment;         // the active segment (-1 none)
 	bool marking;        // D170: right-dragging across bars
-	bool mark_moved;     // D193: it moved (a right click without moving clears the loop instead)
+	bool mark_moved;     // D193: it moved (a right click without moving clears the marks instead)
 	float mark_mx;
 	float mark_my;
 	int mark_from;
 	int mark_a;          // the range being marked or dragged
 	int mark_b;
-	int edge_drag;       // dragging the loop's start (1) or end (2) edge
+	int edge_drag;       // dragging the marked range's start (1) or end (2) edge
 	DString seg_name;    // the active segment's name being edited
+	// Song select's setup (song_setup.c3)
+	float preview_x;     // the sheet preview's left edge (engraving x)
+	float preview_w;     // ... and its width (staff spaces, as last drawn)
+	bool preview_drag;   // dragging it (D245)
+	float preview_drag_mx;
+	float preview_drag_x;
+	DString from_text;   // D241: the "from bar" / "to bar" fields
+	DString to_text;
 }
 
 fn void PlayScreen.free(&self)
 {
 	if (self.has_session) self.ses.free();
+	if (self.has_head) self.head.free();
 	if (self.loaded)
 	{
 		self.tl.free();
@@ -102,8 +111,6 @@ fn void PlayScreen.free(&self)
 		self.score.free();
 	}
 	foreach (s : (String[*]){ self.source, self.dir, self.error }) if (s.ptr) free(s);
-	if (self.density_r.ptr) free(self.density_r);
-	if (self.density_l.ptr) free(self.density_l);
 	self.info.free();
 	self.info_parts.free();
 	self.practice_free();
@@ -113,8 +120,11 @@ fn void PlayScreen.free(&self)
 <* Audio-clock seconds (D46): the song's time base. *>
 fn double App.play_now(&self) => self.audio ? self.audio.clock.seconds_now() : (double)(long)clock::now() / 1e9;
 
-<* Opens a piece on the play screen, ready at bar 1 with the control bar shown (D158). dir: its library folder or "". *>
-fn void App.play_open(&self, String path, String dir)
+<*
+ Loads a piece for setting up and playing (D240): its score (taken over), engraving, timeline, setup and segments
+ from piece.ini. dir: its library folder or "".
+*>
+fn void App.play_load_score(&self, Score score, String path, String dir)
 {
 	self.play_stop_sound();
 	PlayScreen* p = &self.play_screen;
@@ -125,13 +135,7 @@ fn void App.play_open(&self, String path, String dir)
 	p.dir = dir.copy(mem);
 	p.hands = { WAIT, WAIT };
 	p.tempo_pct = 100;
-	self.screen = PLAY;
-	if (catch err = importer::import_file(&p.score, path))
-	{
-		p.score.free();
-		p.error = string::format(mem, "Could not read %s: %s", path, err);
-		return;
-	}
+	p.score = score;
 	p.loaded = true;
 	engrave::engrave(&p.eng, &p.score, { .measure_numbers = true, .hide_fingering = !self.settings.show_fingering });
 	p.score.pitch_range(&p.key_lo, &p.key_hi);
@@ -147,43 +151,34 @@ fn void App.play_open(&self, String path, String dir)
 	self.play_load_options();
 	p.tl.build(&p.score, p.rubato);
 	self.play_load_options(true);
-	self.play_density();
-	self.play_new_session(0);
+	self.setup_reveal_bars();
 }
 
-<* Minimap: notes per bar and hand, in playing order, relative to the busiest bar. *>
-fn void App.play_density(&self)
+<* Reads and loads a piece (see play_load_score); false (with p.error set) if it can't be read. *>
+fn bool App.play_load(&self, String path, String dir)
 {
 	PlayScreen* p = &self.play_screen;
-	if (p.density_r.ptr) free(p.density_r);
-	if (p.density_l.ptr) free(p.density_l);
-	sz nb = p.tl.bars.len();
-	p.density_r = mem::new_array(float, math::max(nb, (sz)1));
-	p.density_l = mem::new_array(float, math::max(nb, (sz)1));
-	float[] per_measure_r = mem::new_array(float, math::max(p.score.measures.len(), (sz)1));
-	float[] per_measure_l = mem::new_array(float, math::max(p.score.measures.len(), (sz)1));
-	defer
+	Score score;
+	if (catch err = importer::import_file(&score, path))
 	{
-		free(per_measure_r);
-		free(per_measure_l);
+		score.free();
+		p.free();
+		p.error = string::format(mem, "Could not read %s: %s", path, err);
+		return false;
 	}
-	foreach (&n : p.score.notes)
+	self.play_load_score(score, path, dir);
+	return true;
+}
+
+<* Loads a piece and plays it with its last setup (the Library's Play, --play). *>
+fn void App.play_open(&self, String path, String dir)
+{
+	if (!self.play_load(path, dir))
 	{
-		if (n.tie_stop || n.measure < 0) continue;
-		if (n.hand == RIGHT) { per_measure_r[n.measure] += 1; } else { per_measure_l[n.measure] += 1; }
+		self.screen = PLAY;
+		return;
 	}
-	float most = 1;
-	foreach (i, &b : p.tl.bars)
-	{
-		p.density_r[i] = per_measure_r[b.measure];
-		p.density_l[i] = per_measure_l[b.measure];
-		most = math::max(most, math::max(p.density_r[i], p.density_l[i]));
-	}
-	foreach (i, &b : p.tl.bars)
-	{
-		p.density_r[i] /= most;
-		p.density_l[i] /= most;
-	}
+	self.play_start_run();
 }
 
 <* D195: the session plays with the range of the keyboard played on (all keys when it has none). *>
@@ -228,7 +223,6 @@ fn void App.play_new_session(&self, double at)
 	self.key_range(&lo, &hi);
 	p.ses.range_lo = (char)lo;
 	p.ses.range_hi = (char)hi;
-	if (p.loop_on) p.ses.set_loop(true, self.bar_sec(p.loop_a), self.bar_sec(p.loop_b + 1), self.play_now());
 	p.ses.ready(self.play_now(), at);
 	p.panel = NONE;
 	self.play_flush();
@@ -247,6 +241,7 @@ fn void App.play_load_options(&self, bool segments = false)
 		if (segments)
 		{
 			self.play_load_segments(&doc);
+			self.play_load_bars(&doc);
 			return;
 		}
 		foreach (h : (Hand[2]){ RIGHT, LEFT })
@@ -278,6 +273,8 @@ fn void App.play_save_options(&self)
 		doc.set_float("play", "tempo", p.tempo_pct);
 		doc.set_bool("play", "metronome", p.metronome);
 		doc.set_bool("play", "rubato", p.rubato);
+		doc.set_int("play", "from", p.seg_a); // the bars of the last setup (-1: the whole piece)
+		doc.set_int("play", "to", p.seg_b);
 		IniDoc out = self.play_with_segments(&doc);
 		defer out.free();
 		if (catch err = store::write_atomic(path, out.to_string(tmem))) io::eprintfn("saving %s failed: %s", path, err);
@@ -322,42 +319,85 @@ fn void App.play_stop_sound(&self)
 	self.audio.channel_notes_off(play::CHANNEL_LEFT);
 }
 
-<* After moving the position by hand: leaving the loop's bars ends the loop. *>
-fn void App.play_loop_left(&self)
+<* The run's start and end (song seconds): the marked bars, or the whole piece (D239). *>
+fn double App.run_from(&self) => self.play_screen.seg_a >= 0 ? self.bar_sec(self.play_screen.seg_a) : 0;
+fn double App.run_to(&self) => self.play_screen.seg_b >= 0 ? self.bar_sec(self.play_screen.seg_b + 1) : self.play_screen.tl.length;
+
+<*
+ D224: Play: the setup is locked in and the play screen plays its bars (or the whole piece) once, after a short
+ silent lead-in (D242; waiting from the first chord when only waiting).
+*>
+fn void App.play_start_run(&self)
 {
 	PlayScreen* p = &self.play_screen;
-	if (!p.loop_on || !p.has_session) return;
-	double pos = p.ses.pos;
-	if (pos < self.bar_sec(p.loop_a) - 1e-6 || pos >= self.bar_sec(p.loop_b + 1) - 1e-6) self.play_set_loop(p.loop_a, p.loop_b, false);
+	if (!p.loaded) return;
+	self.info_close();
+	self.screen = PLAY;
+	p.bar_keys = false;
+	p.bar_until = 0;
+	p.bar_open = 0;
+	p.retry_held = false;
+	self.ui.nav_focus = 0;
+	self.play_save_options(); // the setup is remembered for next time (D137)
+	// D246: a segment from the middle starts like a new line.
+	if (p.has_head) p.head.free();
+	p.has_head = p.seg_a > 0;
+	if (p.has_head) engrave::engrave_line_start(&p.head, &p.score, &p.eng, p.tl.bars[p.seg_a].measure);
+	self.play_new_session(self.run_from());
+	p.ses.set_end(self.run_to());
+	self.play_lead_in();
 }
 
-<* Play / pause / start (Space, the bar's play button). *>
-fn void App.play_toggle(&self)
+<* D242: the sheet stands still for LEAD_IN at the run's start, then the music starts (at once when only waiting). *>
+fn void App.play_lead_in(&self)
+{
+	PlayScreen* p = &self.play_screen;
+	p.ses.ready(self.play_now(), self.run_from());
+	p.panel = NONE;
+	p.leading = p.ses.in_tempo();
+	p.lead_until = gfx::time() + LEAD_IN;
+	if (!p.leading) p.ses.start(self.play_now(), self.run_from());
+	self.play_flush();
+}
+
+<* D226/D234: the same run again from its start. *>
+fn void App.play_retry(&self)
 {
 	PlayScreen* p = &self.play_screen;
 	if (!p.has_session) return;
-	self.info_close(false); // D179: playing on closes the symbol info
-	double now = self.play_now();
-	switch (p.ses.state)
+	self.info_close();
+	p.retry_held = false;
+	self.play_lead_in();
+}
+
+<* D227: Continue in the pause menu: the run goes on (and still counts); paused in the lead-in, the lead-in again. *>
+fn void App.play_continue(&self)
+{
+	PlayScreen* p = &self.play_screen;
+	self.info_close();
+	p.panel = NONE;
+	if (p.leading)
 	{
-		case READY: p.ses.start(now, p.ses.pos);
-		case PAUSED: p.ses.resume(now);
-		case FINISHED: p.ses.start(now, 0);
-		default: p.ses.pause(now);
+		p.lead_until = gfx::time() + LEAD_IN;
 	}
-	p.panel = NONE;
+	else if (p.has_session)
+	{
+		p.ses.resume(self.play_now());
+	}
 	self.play_flush();
 }
 
-<* D58 R: the run again from the start (of the loop, when one is on). *>
-fn void App.play_restart(&self)
+<* D234: R held long enough during the run retries; let go earlier, nothing happens. *>
+fn void App.play_retry_hold(&self)
 {
 	PlayScreen* p = &self.play_screen;
-	if (!p.has_session) return;
-	self.info_close(false);
-	p.ses.start(self.play_now(), p.loop_on ? self.bar_sec(p.loop_a) : 0);
-	p.panel = NONE;
-	self.play_flush();
+	if (!p.retry_held) return;
+	if (p.panel != NONE || !self.bindings.is_held(RESTART))
+	{
+		p.retry_held = false;
+		return;
+	}
+	if (gfx::time() - p.retry_since >= RETRY_HOLD) self.play_retry();
 }
 
 fn void App.play_pause_menu(&self)
@@ -371,11 +411,17 @@ fn void App.play_pause_menu(&self)
 	self.ui.nav_visible = true;
 }
 
-fn void App.play_quit(&self)
+<* Back to song select, where the setup is (D231, D240). *>
+fn void App.play_leave(&self)
 {
+	PlayScreen* p = &self.play_screen;
+	self.info_close();
 	self.play_stop_sound();
+	if (p.has_session) p.ses.ready(self.play_now(), self.run_from());
+	p.panel = NONE;
+	p.leading = false;
 	self.play_save_options();
-	self.screen = SONGS; // D139: Quit goes to song select
+	self.screen = SONGS;
 }
 
 <* Esc (D58 PAUSE_BACK) on the play screen. *>
@@ -384,7 +430,7 @@ fn void App.play_back(&self)
 	PlayScreen* p = &self.play_screen;
 	if (!p.has_session)
 	{
-		self.play_quit();
+		self.play_leave();
 		return;
 	}
 	if (p.info_open)
@@ -394,96 +440,78 @@ fn void App.play_back(&self)
 	}
 	switch (p.panel)
 	{
-		case PAUSE:
-			p.panel = NONE;
-			p.ses.resume(self.play_now());
-			self.play_flush();
-		case FINISHED: self.play_quit();
+		case PAUSE: self.play_continue();
+		case FINISHED: self.play_leave();
 		case NONE:
 			if (p.bar_keys)
 			{
-				self.play_bar_close(); // D215: Esc closes the keyboard-opened control bar
-			}
-			else if (p.ses.state == READY)
-			{
-				self.play_quit();
+				self.play_bar_close(); // D215
 			}
 			else
 			{
-				self.play_pause_menu();
+				self.play_pause_menu(); // D227
 			}
 	}
 }
 
-<* D157: a hand's mode, at once. *>
+<* D157: a hand's mode (in the setup, D224: a run takes it when it starts). *>
 fn void App.play_set_hand(&self, Hand h, HandMode m)
 {
 	PlayScreen* p = &self.play_screen;
+	if (self.screen == PLAY) return;
 	p.hands[h.ordinal] = m;
-	if (p.has_session) p.ses.set_hand(h, m, self.play_now());
 	self.play_segment_follow();
-	self.play_flush();
 }
 
 fn void App.play_set_tempo(&self, float pct)
 {
 	PlayScreen* p = &self.play_screen;
+	if (self.screen == PLAY) return;
 	p.tempo_pct = math::clamp(pct, 20.0f, 200.0f);
-	if (p.has_session) p.ses.set_tempo(p.tempo_pct / 100.0, self.play_now());
 	self.play_segment_follow();
+}
+
+<* D228: the metronome can be switched during a run too. *>
+fn void App.play_set_metronome(&self, bool on)
+{
+	PlayScreen* p = &self.play_screen;
+	p.metronome = on;
+	if (p.has_session) p.ses.set_metronome(on, self.play_now());
 	self.play_flush();
 }
 
-<* Rubato on/off: the timeline changes; the position is kept (as a play tick). *>
+<* Rubato on/off (in the setup): the timeline changes, and with it song select's preview. *>
 fn void App.play_set_rubato(&self, bool on)
 {
 	PlayScreen* p = &self.play_screen;
-	if (on == p.tl.rubato) return;
+	if (on == p.tl.rubato || self.screen == PLAY) return;
 	p.rubato = on;
-	long tick = p.has_session ? p.ses.tick() : 0;
-	RunState st = p.has_session ? p.ses.state : READY;
+	self.songs_stop_preview();
+	if (p.has_session)
+	{
+		p.ses.free();
+		p.has_session = false;
+	}
 	p.tl.free();
 	p.tl.build(&p.score, on);
-	self.play_density();
-	self.play_new_session(p.tl.sec_at(tick));
-	if (st == RUNNING) self.play_toggle();
+	self.songs_restart_preview();
 }
 
-<* Play-context actions (D58). *>
+<* Play-context actions (D58): during a run only what D228 allows. *>
 fn void App.play_action(&self, Action a)
 {
 	PlayScreen* p = &self.play_screen;
 	if (!p.has_session || p.panel != NONE) return;
 	switch (a)
 	{
-		case PLAY_PAUSE: self.play_toggle();
 		case CONTROL_BAR: self.play_bar_open();
-		case RESTART: self.play_restart();
-		case TEMPO_UP: self.play_set_tempo(p.tempo_pct + 5);
-		case TEMPO_DOWN: self.play_set_tempo(p.tempo_pct - 5);
-		case METRONOME_TOGGLE:
-			p.metronome = !p.metronome;
-			p.ses.set_metronome(p.metronome, self.play_now());
-		case CYCLE_HANDS:
-			// D86: left alone -> right alone -> both (the other hand played for you, D68).
-			HandMode r = p.hands[Hand.RIGHT.ordinal];
-			HandMode l = p.hands[Hand.LEFT.ordinal];
-			if (l == WAIT && r != WAIT)
-			{
-				self.play_set_hand(RIGHT, WAIT);
-				self.play_set_hand(LEFT, LISTEN);
-			}
-			else if (r == WAIT && l != WAIT)
-			{
-				self.play_set_hand(LEFT, WAIT);
-			}
-			else
-			{
-				self.play_set_hand(LEFT, WAIT);
-				self.play_set_hand(RIGHT, LISTEN);
-			}
+		case METRONOME_TOGGLE: self.play_set_metronome(!p.metronome);
+		case RESTART:
+			// D234: retries once held long enough (play_retry_hold).
+			p.retry_held = true;
+			p.retry_since = gfx::time();
 		default:
-			self.play_practice_action(a); // loops, bars and segments (step 5)
+			break; // D224, D235: nothing else changes a run
 	}
 	self.play_flush();
 }
@@ -504,8 +532,6 @@ fn void App.play_midi(&self, MidiEvent* ev)
 			p.ses.down[ev.data1] = true;
 			return;
 		}
-		// Waiting at the start: playing the first chord starts the run.
-		if (p.ses.state == READY && p.ses.waiting() && !p.ses.in_tempo()) p.ses.start(now, p.ses.pos);
 		p.ses.key_down(ev.data1, now);
 	}
 	if (ev.is_note_off()) p.ses.key_up(ev.data1, now);
@@ -528,102 +554,77 @@ fn void App.draw_play(&self)
 		u.pop_layout();
 		return;
 	}
-	// D214: with the control bar open from the keyboard, the menu keys go to it and the other play keys still work.
-	bool bar_keys = p.panel == NONE && p.bar_keys;
-	self.set_binding_context(p.panel == NONE && !bar_keys ? bind::Context.PLAY : bind::Context.MENU, bar_keys);
+	// D214: with the run's bar opened by Enter, the menu keys go to it; play keys the menu doesn't use still work.
+	bool menu_keys = p.panel == NONE && p.bar_keys;
+	self.set_binding_context(p.panel == NONE && !menu_keys ? bind::Context.PLAY : bind::Context.MENU, menu_keys);
 	self.play_apply_range();
+	// D242: after the lead-in the music starts.
+	if (p.leading && p.panel == NONE && gfx::time() >= p.lead_until)
+	{
+		p.leading = false;
+		p.ses.start(self.play_now(), self.run_from());
+	}
 	RunState before = p.ses.state;
 	p.ses.update(self.play_now());
 	self.play_flush();
 	if (p.ses.state == FINISHED && before != FINISHED)
 	{
-		self.info_close(false);
 		p.panel = FINISHED;
 		p.bar_keys = false;
-		self.ui.nav_focus = self.ui.id(i18n::tr("play.restart"));
+		p.retry_held = false;
+		self.ui.nav_focus = self.ui.id(i18n::tr("play.retry"));
 	}
+	self.play_retry_hold();
 
-	// Layout: minimap, title line, sheet, keyboard strip (D130; can be hidden in Settings).
+	// Layout: title line, sheet, keyboard strip (D130; can be hidden). (No minimap any more, D248.)
+	float top = 8;
 	float strip_h = self.settings.play_keyboard ? math::clamp(h * 0.12f, 56.0f, 120.0f) : 0;
 	gfx::Rect strip = { 12, h - strip_h - 12, w - 24, strip_h };
 	float sheet_bottom = self.settings.play_keyboard ? strip.y - 12 : h - 12;
-	gfx::Rect area = { 12, 64, w - 24, sheet_bottom - 64 };
+	gfx::Rect area = { 12, top + 52, w - 24, sheet_bottom - top - 52 };
 	self.draw_play_sheet(area);
 	if (self.settings.play_keyboard) self.draw_keyboard_strip(strip);
-	self.draw_info_panel(area);
-	self.draw_play_header(w);
+	self.draw_play_header(w, top);
 	switch (p.panel)
 	{
-		case NONE: self.draw_play_bar(w);
+		case NONE: self.draw_run_bar(w);
 		case PAUSE: self.draw_play_pause(w, h);
 		case FINISHED: self.draw_play_finished(w, h);
 	}
-	self.draw_minimap(w);
+	self.draw_info_panel(area); // D243: over the pause menu
+	self.draw_retry_fade(w, h);
 }
 
-const float MINIMAP_H = 12;
-
-<* The whole piece along the top edge: notes per bar (pink right hand above, blue left below), the part played,
-   the playhead. Click or drag to jump. *>
-fn void App.draw_minimap(&self, float w)
+<* D234: the screen darkens while R is held, like osu!'s quick retry. *>
+fn void App.draw_retry_fade(&self, float w, float h)
 {
-	Ui* u = &self.ui;
 	PlayScreen* p = &self.play_screen;
-	if (p.tl.length <= 0) return;
-	bool over = u.in.my < MINIMAP_H && p.panel == NONE;
-	float mh = MINIMAP_H;
-	gfx::Rect r = { 0, 0, w, mh };
-	self.r.rect(r, u.theme.well.fade(1.15f));
-	double len = p.tl.length;
-	foreach (i, &b : p.tl.bars)
-	{
-		double end = i + 1 < p.tl.bars.len() ? p.tl.bars[i + 1].sec : len;
-		float x0 = (float)(b.sec / len) * w;
-		float x1 = math::max((float)(end / len) * w, x0 + 1);
-		float hr = p.density_r[i] * mh / 2;
-		float hl = p.density_l[i] * mh / 2;
-		if (hr > 0) self.r.rect({ x0, mh / 2 - hr, x1 - x0, hr }, u.theme.accent.with_alpha(0.75f));
-		if (hl > 0) self.r.rect({ x0, mh / 2, x1 - x0, hl }, u.theme.accent2.with_alpha(0.75f));
-	}
-	self.draw_minimap_practice(w, mh);
-	float px = (float)(math::clamp(p.ses.pos, 0.0, len) / len) * w;
-	self.r.rect({ 0, 0, px, mh }, u.theme.text.fade(0.16f));
-	self.r.rect({ px - 1, 0, 2, mh }, u.theme.text);
-	// Seeking.
-	if (over && u.in.pressed)
-	{
-		p.mini_dragging = true;
-		p.drag_resume = p.ses.running();
-		if (p.drag_resume) p.ses.pause(self.play_now());
-	}
-	if (p.mini_dragging)
-	{
-		p.ses.seek(math::clamp((double)(u.in.mx / w) * len, 0.0, len), self.play_now());
-		if (!u.in.down)
-		{
-			p.mini_dragging = false;
-			self.play_loop_left();
-			if (p.drag_resume) p.ses.resume(self.play_now());
-		}
-		self.play_flush();
-	}
+	if (!p.retry_held) return;
+	float k = (float)math::clamp((gfx::time() - p.retry_since) / RETRY_HOLD, 0.0, 1.0);
+	self.r.rect({ 0, 0, w, h }, gfx::rgba(0, 0, 0).with_alpha(0.75f * k));
 }
 
 fn String hand_mode_label(HandMode m) => i18n::tr(string::tformat("play.hand_%s", m.key));
 
-fn void App.draw_play_header(&self, float w)
+<* The title line (top: where it starts): title, the setup and position, and how far into the piece (D237, D238). *>
+fn void App.draw_play_header(&self, float w, float top)
 {
 	Ui* u = &self.ui;
 	PlayScreen* p = &self.play_screen;
 	// Without a title: the file's name, without its folder and extension.
 	String title = p.score.title.len ? p.score.title : file_title(p.source);
-	u.text_in(&self.fonts.bold, title, { 40, 16, w * 0.45f, 34 }, 24, u.theme.text);
+	u.text_in(&self.fonts.bold, title, { 40, top + 4, w * 0.4f, 34 }, 24, u.theme.text);
+	// D237: of the whole piece, by time.
+	int pct = p.tl.length > 0 ? (int)math::clamp(math::floor(p.ses.pos / p.tl.length * 100), 0.0, 100.0) : 0;
+	String percent = string::tformat("%d%%", pct);
+	float pw = self.fonts.bold.measure("100%", 34) + 8;
+	u.text_in(&self.fonts.bold, percent, { w - 40 - pw, top + 2, pw, 40 }, 34, u.theme.text, 1);
 	String state;
-	switch (p.ses.state)
+	switch
 	{
-		case READY: state = i18n::tr("play.ready");
-		case PAUSED: state = i18n::tr("play.paused");
-		case FINISHED: state = i18n::tr("play.finished");
+		case p.leading: state = i18n::tr("play.ready");
+		case p.ses.state == PAUSED: state = i18n::tr("play.paused");
+		case p.ses.state == FINISHED: state = i18n::tr("play.finished");
 		default: state = "";
 	}
 	long tick = p.ses.tick();
@@ -631,11 +632,12 @@ fn void App.draw_play_header(&self, float w)
 	String number = p.tl.bars.len() ? p.score.measures[p.tl.bars[bar].measure].number : "";
 	String info = string::tformat(i18n::tr("play.info"), hand_mode_label(p.hands[Hand.RIGHT.ordinal]),
 	                              hand_mode_label(p.hands[Hand.LEFT.ordinal]), p.tempo_pct, number, state);
-	if (p.loop_on && p.loop_a >= 0) info = string::tformat("%s · %s %s", info, i18n::tr("play.loop"), self.bars_label(p.loop_a, p.loop_b));
-	u.text_in(&self.fonts.regular, info, { w * 0.45f, 22, w * 0.55f - 40, 24 }, 16, u.theme.text_dim, 1);
+	String bars = p.seg_a >= 0 ? self.bars_label(p.seg_a, p.seg_b) : i18n::tr("play.whole_piece");
+	info = string::tformat("%s · %s", string::tformat(i18n::tr("play.to_play"), bars), info);
+	u.text_in(&self.fonts.regular, info, { w * 0.4f, top + 10, w * 0.6f - 64 - pw, 24 }, 16, u.theme.text_dim, 1);
 	if (p.score.approximate_notation())
 	{
-		u.text_in(&self.fonts.regular, i18n::tr("sheet.approximate"), { 40, 44, w - 80, 18 }, 13, u.theme.bad);
+		u.text_in(&self.fonts.regular, i18n::tr("sheet.approximate"), { 40, top + 32, w - 80, 18 }, 13, u.theme.bad);
 	}
 }
 
@@ -675,46 +677,8 @@ fn void App.draw_play_sheet(&self, gfx::Rect area)
 	float head_x = playhead - p.info_shift;
 	gfx::Rect info_rect = self.info_panel_rect(area);
 	bool over_info = p.info_anim > 0 && u.mouse_over(info_rect);
-	// Dragging the sheet moves the position (paused while dragging, going on when released); a press let go without
-	// moving is a click on a symbol (D178). Right-dragging marks a loop (D170), dragging the loop's edges moves them
-	// (D141).
-	float bar_bottom = MINIMAP_H + (p.bar_open > 0.01f ? self.play_bar_height() * p.bar_open : 0);
-	bool loop_took = !p.dragging && !over_info && self.play_loop_mouse(area, bar_bottom, head_x - e.x_at(math::max(tick, 0L)) * sp, sp);
-	if (!loop_took && !over_info && p.panel == NONE && !p.mini_dragging && u.in.pressed && u.mouse_over(area) && u.in.my > bar_bottom)
-	{
-		p.dragging = true;
-		p.drag_moved = false;
-		p.drag_mx = u.in.mx;
-		p.drag_my = u.in.my;
-		p.drag_x = e.x_at(math::max(tick, 0L));
-		p.press_item = self.play_item_at(u.in.mx, u.in.my, head_x - p.drag_x * sp, oy, sp);
-		p.drag_resume = p.ses.running();
-		if (p.drag_resume) p.ses.pause(self.play_now());
-	}
-	if (p.dragging)
-	{
-		if (math::abs(u.in.mx - p.drag_mx) > CLICK_SLOP || math::abs(u.in.my - p.drag_my) > CLICK_SLOP) p.drag_moved = true;
-		if (p.drag_moved)
-		{
-			float x = p.drag_x - (u.in.mx - p.drag_mx) / sp;
-			p.ses.seek(p.tl.sec_at(e.tick_at_x(math::clamp(x, 0.0f, e.width))), self.play_now());
-		}
-		if (!u.in.down)
-		{
-			p.dragging = false;
-			if (p.drag_moved)
-			{
-				self.play_loop_left();
-				if (p.drag_resume) p.ses.resume(self.play_now());
-			}
-			else
-			{
-				self.play_sheet_click(p.press_item, p.drag_resume);
-			}
-		}
-		self.play_flush();
-		tick = p.ses.tick();
-	}
+	// D243: while paused (and after the run) a click on a symbol (without dragging) explains it (D178).
+	bool on_sheet = p.panel != NONE && !over_info && u.mouse_over(area) && !u.mouse_over(self.play_panel_rect());
 	float ox_view = playhead - e.x_at(math::max(tick, 0L)) * sp; // without the glide
 	if (p.info_open && p.info_place)
 	{
@@ -722,12 +686,24 @@ fn void App.draw_play_sheet(&self, gfx::Rect area)
 		p.info_place = false;
 	}
 	float ox = ox_view - p.info_shift;
-	// D184: while paused, the symbol under the mouse lights up.
-	int hover = -1;
-	if ((p.info_open || !p.ses.running()) && p.panel == NONE && !p.dragging && !p.mini_dragging && !p.marking
-	    && p.edge_drag == 0 && !over_info && u.mouse_over(area) && u.in.my > bar_bottom)
+	// D184: the symbol under the mouse lights up.
+	int hover = on_sheet ? self.play_item_at(u.in.mx, u.in.my, ox, oy, sp) : -1;
+	if (on_sheet && u.in.pressed)
 	{
-		hover = self.play_item_at(u.in.mx, u.in.my, ox, oy, sp);
+		p.dragging = true;
+		p.drag_moved = false;
+		p.drag_mx = u.in.mx;
+		p.drag_my = u.in.my;
+		p.press_item = hover;
+	}
+	if (p.dragging)
+	{
+		if (math::abs(u.in.mx - p.drag_mx) > CLICK_SLOP || math::abs(u.in.my - p.drag_my) > CLICK_SLOP) p.drag_moved = true;
+		if (!u.in.down)
+		{
+			p.dragging = false;
+			if (!p.drag_moved && p.panel != NONE) self.play_sheet_click(p.press_item);
+		}
 	}
 	float x0 = (area.x - ox) / sp;
 	float x1 = (area.right() - ox) / sp;
@@ -747,7 +723,28 @@ fn void App.draw_play_sheet(&self, gfx::Rect area)
 		HandMode m = p.ses.hand(st == 1 ? Hand.RIGHT : Hand.LEFT);
 		if (m == MUTED || (m == LISTEN && p.ses.waiting())) inks[st] = dim;
 	}
-	self.r.push_clip(area);
+	// D242: only the run's bars; D246: a segment from the middle starts like a new line (drawn left of its first bar).
+	gfx::Rect clip = area;
+	int nm = (int)e.measures.len();
+	if (p.seg_a > 0 && p.seg_a < nm)
+	{
+		float bx = ox + (e.measures[p.seg_a].x + 0.05f) * sp;
+		if (p.has_head)
+		{
+			float hx = ox + (e.measures[p.seg_a].x - p.head.width) * sp;
+			self.r.push_clip(area);
+			draw_engraving_inks(&self.r, &self.fonts, &p.head, hx, oy, sp, 0, p.head.width, inks);
+			self.r.pop_clip();
+		}
+		clip = clip_x(clip, bx, clip.right());
+	}
+	if (p.seg_b >= 0 && p.seg_b + 1 < nm)
+	{
+		MeasureBox* mb = &e.measures[p.seg_b];
+		float end = math::min(e.measures[(sz)(p.seg_b + 1)].x, mb.x + mb.w + 1.0f);
+		clip = clip_x(clip, clip.x, ox + end * sp);
+	}
+	self.r.push_clip(clip);
 	WaitChord* c = p.panel != FINISHED ? p.ses.current_chord() : null;
 	if (c)
 	{
@@ -755,7 +752,6 @@ fn void App.draw_play_sheet(&self, gfx::Rect area)
 		self.r.rounded_rect({ cx - 1.2f * sp, oy + (e.top - 0.5f) * sp, 3.6f * sp, (e.bottom - e.top + 1) * sp }, sp,
 		                    u.theme.accent.with_alpha(0.10f));
 	}
-	self.draw_loop_range(ox, oy, sp);
 	// D197: notes outside the player's keyboard in the faded ink.
 	int lo;
 	int hi;
@@ -780,8 +776,31 @@ fn void App.draw_play_sheet(&self, gfx::Rect area)
 	}
 	self.draw_info_highlights(ox, oy, sp, hover, ink);
 	self.draw_ghosts(ox, oy, sp);
+	self.r.pop_clip();
+	self.r.push_clip(area);
 	self.r.rect({ head_x - 1, oy + (e.top - 1) * sp, 2, (e.bottom - e.top + 2) * sp }, u.theme.accent.with_alpha(0.7f));
 	self.r.pop_clip();
+}
+
+<* r narrowed to x0..x1 (screen). *>
+fn gfx::Rect clip_x(gfx::Rect r, float x0, float x1)
+{
+	float a = math::clamp(x0, r.x, r.right());
+	float b = math::clamp(x1, a, r.right());
+	return { a, r.y, b - a, r.h };
+}
+
+<* The open panel (pause menu or end of the run); empty without one. *>
+fn gfx::Rect App.play_panel_rect(&self)
+{
+	float w = self.r.view_w;
+	float h = self.r.view_h;
+	switch (self.play_screen.panel)
+	{
+		case PAUSE: return centred(w, h, 360, 232);
+		case FINISHED: return centred(w, h, 360, 182);
+		default: return {};
+	}
 }
 
 <* D131: wrong notes as red noteheads at the played pitch, fading. *>
@@ -942,29 +961,20 @@ fn void App.play_sounding(&self, Color[128]* fill, bool[128]* has)
 	}
 }
 
-fn bool App.play_bar_one_row(&self) => self.r.view_w >= 1760; // one row only where the tempo slider and all switches fit
+const float BAR_SCALE = 0.8f; // the bars' widgets are smaller than the menus'
 
-<* Height of the control bar's controls (it hangs below the minimap): the controls, then loop and segments (D171). *>
-fn float App.play_bar_height(&self)
-{
-	float row = math::round(self.ui.theme.widget_h * BAR_SCALE);
-	float rows = self.play_bar_one_row() ? 2 : 3;
-	return 8 * 2 + row * rows + self.ui.theme.spacing * (rows - 1);
-}
+fn float App.play_run_bar_height(&self) => 8 * 2 + math::round(self.ui.theme.widget_h * BAR_SCALE);
 
-const float BAR_SCALE = 0.8f; // the control bar's widgets are smaller than the menus'
-const String BAR_TOGGLE_ID = "###play-toggle";
-
-<* D212: Enter while playing opens the control bar for the keyboard, focus on Play/Pause; the music goes on (D213). *>
+<* D212: Enter during a run opens its bar for the keyboard, focus on its first control; the music goes on (D213). *>
 fn void App.play_bar_open(&self)
 {
 	PlayScreen* p = &self.play_screen;
 	p.bar_keys = true;
-	self.ui.nav_focus = self.ui.id(BAR_TOGGLE_ID);
+	self.ui.nav_focus = self.ui.id(RUN_BAR_FIRST);
 	self.ui.nav_visible = true;
 }
 
-<* D215: closes the keyboard-opened control bar (it stays while the mouse is on it, as before). *>
+<* D215: closes the keyboard-opened bar (it stays while the mouse is on it). *>
 fn void App.play_bar_close(&self)
 {
 	PlayScreen* p = &self.play_screen;
@@ -973,28 +983,37 @@ fn void App.play_bar_close(&self)
 	self.ui.nav_focus = 0;
 }
 
+<* Smaller widgets for the bars; returns the theme to restore. *>
+fn Theme App.bar_theme(&self)
+{
+	Ui* u = &self.ui;
+	Theme saved = u.theme;
+	u.theme.widget_h = math::round(saved.widget_h * BAR_SCALE);
+	u.theme.text_size = math::round(saved.text_size * 0.9f);
+	return saved;
+}
+
 <*
- D158: the control bar (compact: one row on wide windows, two otherwise). It slides down when the mouse is near
- the top edge and stays while the mouse is on it (and a moment after).
+ D229: during a run, a reduced bar slides down when the mouse goes to the top edge (or Enter opens it, D212): the
+ keyboard strip, the piano volume, the metronome and its volume (D228). It stays while the mouse is on it.
 *>
-fn void App.draw_play_bar(&self, float w)
+fn void App.draw_run_bar(&self, float w)
 {
 	Ui* u = &self.ui;
 	PlayScreen* p = &self.play_screen;
-	float bar_h = self.play_bar_height();
+	float bar_h = self.play_run_bar_height();
 	double t = gfx::time();
-	bool near = u.in.my < BAR_TRIGGER || (p.bar_open > 0.5f && u.in.my < MINIMAP_H + bar_h + 16);
-	if (near && !p.dragging) p.bar_until = t + BAR_LINGER;
-	bool want = p.bar_keys || t < p.bar_until; // owner: only while hovered (or opened with Enter, D212)
-	float k = 1 - math::exp(-14 * u.dt);
-	p.bar_open += ((want ? 1.0f : 0.0f) - p.bar_open) * k;
+	bool near = u.in.my < BAR_TRIGGER || (p.bar_open > 0.5f && u.in.my < bar_h + 16);
+	if (near) p.bar_until = t + BAR_LINGER;
+	bool want = p.bar_keys || t < p.bar_until;
+	p.bar_open += ((want ? 1.0f : 0.0f) - p.bar_open) * (1 - math::exp(-14 * u.dt));
 	if (p.bar_open < 0.01f)
 	{
 		p.bar_open = 0;
-		// Hidden: a small tab with a down arrow under the minimap shows that it comes down.
+		// Hidden: a small tab with a down arrow at the top edge shows that it comes down.
 		float tw = 44;
 		float th = 12;
-		gfx::Rect tab = { (w - tw) / 2, MINIMAP_H, tw, th };
+		gfx::Rect tab = { (w - tw) / 2, 0, tw, th };
 		self.r.rounded_rect({ tab.x, tab.y - 6, tab.w, tab.h + 6 }, 6, u.theme.bg_top.mix(gfx::rgba(0, 0, 0), 0.25f));
 		Color ac = u.theme.text_dim;
 		float cx = w / 2;
@@ -1003,95 +1022,63 @@ fn void App.draw_play_bar(&self, float w)
 		self.r.line(cx, cy + 2.5f, cx + 6, cy - 2.5f, 2, ac);
 		return;
 	}
-	// Smaller widgets for this bar only.
-	Theme saved = u.theme;
+	Theme saved = self.bar_theme();
 	defer u.theme = saved;
-	u.theme.widget_h = math::round(saved.widget_h * BAR_SCALE);
-	u.theme.text_size = math::round(saved.text_size * 0.9f);
 	float row = u.theme.widget_h;
-	// The bar slides out from under the minimap (which stays on top of it).
-	gfx::Rect r = { 0, MINIMAP_H - bar_h * (1 - p.bar_open), w, bar_h };
-	self.r.push_clip({ 0, MINIMAP_H, w, bar_h });
+	// The bar slides down from the top edge.
+	gfx::Rect r = { 0, -bar_h * (1 - p.bar_open), w, bar_h };
+	self.r.push_clip({ 0, 0, w, bar_h });
 	defer self.r.pop_clip();
 	self.r.rect(r, u.theme.bg_top.mix(gfx::rgba(0, 0, 0), 0.25f));
 	self.r.rect({ 0, r.bottom() - 1, w, 1 }, u.theme.border);
 	u.push_layout({ r.x + 12, r.y + 8, r.w - 24, r.h - 16 });
-	bool one_row = self.play_bar_one_row();
-
+	defer u.pop_layout();
 	u.begin_row(row);
-	bool running = p.ses.running();
-	// A stable id (###) so the keyboard focus stays on it when Play turns into Pause.
-	String toggle = string::tformat("%s%s", i18n::tr(running ? "play.pause" : "play.play"), BAR_TOGGLE_ID);
-	if (u.button(toggle, 100, true)) self.play_toggle();
-	if (u.button(i18n::tr("play.restart"), 100)) self.play_restart();
+	u.toggle(string::tformat("%s%s", i18n::tr("play.keyboard"), RUN_BAR_FIRST), &self.settings.play_keyboard, 150);
 	u.space(16);
-	// Each hand (D157).
-	foreach (hand : (Hand[2]){ RIGHT, LEFT })
-	{
-		String name = i18n::tr(hand == RIGHT ? "play.right_hand" : "play.left_hand");
-		gfx::Rect lr = u.next_rect(self.fonts.regular.measure(name, u.theme.text_size) + 4, row);
-		u.text_in(u.font, name, lr, u.theme.text_size, hand_colour(u, hand), 0);
-		foreach (m : HandMode::values)
-		{
-			String label = string::tformat("%s##%s-%s", hand_mode_label(m), hand == RIGHT ? "rh" : "lh", m.key);
-			if (u.button(label, 0, p.hands[hand.ordinal] == m)) self.play_set_hand(hand, m);
-		}
-		u.space(16);
-	}
-	if (!one_row)
-	{
-		u.end_row();
-		u.begin_row(row);
-	}
 	Layout* l = u.layout();
-	float tempo_w = math::clamp(l.area.right() - l.x - 490, 220.0f, 340.0f);
-	u.push_layout({ l.x, l.y, tempo_w, row });
-	float tempo = p.tempo_pct;
-	if (u.slider(i18n::tr("play.tempo"), &tempo, 20, 200, "%.0f %%", 5)) self.play_set_tempo(tempo);
-	u.pop_layout();
-	bool metro = p.metronome;
-	if (u.toggle(i18n::tr("play.metronome"), &metro, 170))
+	u.push_layout({ l.x, l.y, 400, row });
+	if (u.slider(i18n::tr("settings.piano_volume"), &self.settings.piano_volume, 0, 1.5f, "%.2f", 0.05f))
 	{
-		p.metronome = metro;
-		p.ses.set_metronome(metro, self.play_now());
-		self.play_flush();
+		if (self.audio) self.audio.set_piano_volume(self.settings.piano_volume);
 	}
-	bool rubato = p.rubato;
-	if (u.toggle(i18n::tr("play.rubato"), &rubato, 140)) self.play_set_rubato(rubato);
-	// D194: the keyboard strip, the same setting as in Settings.
-	u.toggle(i18n::tr("play.keyboard"), &self.settings.play_keyboard, 150);
-	u.end_row();
-	self.draw_practice_row(row);
 	u.pop_layout();
+	u.space(16);
+	bool metro = p.metronome;
+	if (u.toggle(i18n::tr("play.metronome"), &metro, 170)) self.play_set_metronome(metro);
+	l = u.layout();
+	u.push_layout({ l.x, l.y, 400, row });
+	if (u.slider(i18n::tr("play.click_volume"), &self.settings.metronome_volume, 0, 1.5f, "%.2f", 0.05f))
+	{
+		if (self.audio) self.audio.set_metronome_volume(self.settings.metronome_volume);
+	}
+	u.pop_layout();
+	u.end_row();
 }
 
 fn gfx::Rect centred(float w, float h, float pw, float ph) => { (w - pw) / 2, (h - ph) / 2, pw, ph };
 
-fn void App.play_dim(&self, float w, float h) => self.r.rect({ 0, 0, w, h }, self.ui.theme.overlay);
+<* Light, so the sheet stays readable for symbol info while paused (D243). *>
+fn void App.play_dim(&self, float w, float h) => self.r.rect({ 0, 0, w, h }, self.ui.theme.overlay.fade(0.5f));
 
-<* D139/D161: Continue / Restart / Quit (the settings are in the control bar, D158). *>
+<* D227: Continue / Retry / Quit (Quit returns to song select and its setup, D231). *>
 fn void App.draw_play_pause(&self, float w, float h)
 {
 	Ui* u = &self.ui;
-	PlayScreen* p = &self.play_screen;
 	self.play_dim(w, h);
-	u.begin_panel(centred(w, h, 360, 210), i18n::tr("play.paused"));
-	if (u.button(i18n::tr("play.continue"), 0, true))
-	{
-		p.panel = NONE;
-		p.ses.resume(self.play_now());
-		self.play_flush();
-	}
-	if (u.button(i18n::tr("play.restart"))) self.play_restart();
-	if (u.button(i18n::tr("play.quit"))) self.play_quit();
+	u.begin_panel(centred(w, h, 360, 232), i18n::tr("play.paused"));
+	if (u.button(i18n::tr("play.continue"), 0, true)) self.play_continue();
+	if (u.button(i18n::tr("play.retry"))) self.play_retry();
+	if (u.button(i18n::tr("play.quit"))) self.play_leave();
 	u.end_panel();
 }
 
+<* The end of a run (D231): Retry, or Back to song select. (The results screen comes with milestone 3 step 2.) *>
 fn void App.draw_play_finished(&self, float w, float h)
 {
 	Ui* u = &self.ui;
-	u.begin_panel(centred(w, h, 360, 170), i18n::tr("play.finished"));
-	if (u.button(i18n::tr("play.restart"), 0, true)) self.play_restart();
-	if (u.button(i18n::tr("play.quit"))) self.play_quit();
+	u.begin_panel(centred(w, h, 360, 182), i18n::tr("play.finished"));
+	if (u.button(i18n::tr("play.retry"), 0, true)) self.play_retry();
+	if (u.button(i18n::tr("play.back"))) self.play_leave();
 	u.end_panel();
 }

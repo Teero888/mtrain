@@ -38,7 +38,6 @@ enum Action : char (String name, String default_keys, Context context)
 	TEMPO_UP { "tempo_up", "key:Up", PLAY },
 	TEMPO_DOWN { "tempo_down", "key:Down", PLAY },
 	CYCLE_HANDS { "cycle_hands", "key:H", PLAY },
-	LOOP_TOGGLE { "loop_toggle", "key:L", PLAY },
 	METRONOME_TOGGLE { "metronome_toggle", "key:M", PLAY },
 	CONTROL_BAR { "control_bar", "key:Enter, key:KeypadEnter", PLAY }, // D212
 	// Segments (D70, D86)

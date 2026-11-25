@@ -269,7 +269,12 @@ struct Bindings
 	List{Action} fired;            // actions fired since the last clear
 	Context context;               // D100: MENU or PLAY; GLOBAL actions always fire
 	bool play_below;               // D214: in MENU, PLAY actions fire too, on triggers no MENU action uses
+	bool[Action::len] held;        // a trigger of the action is down (key, note or controller), for hold actions (D234)
 }
+
+<* An action whose key, note or button is being held down (e.g. hold R to retry, D234). *>
+fn bool Bindings.is_held(&self, Action a) => self.held[a.ordinal];
+
 
 fn void Bindings.init(&self)
 {
@@ -434,6 +439,15 @@ fn bool Bindings.live(&self, Action a, Trigger* t)
 <* Feeds a GLFW key event; fired actions are appended to `fired`. Returns true if it matched a binding. *>
 fn bool Bindings.handle_key(&self, int key, int action, int mods)
 {
+	if (action == (int)glfw::RELEASE)
+	{
+		// Released with any modifiers (they may have been let go first).
+		foreach (a : Action::values)
+		{
+			foreach (&t : self.triggers[a.ordinal]) if (t.kind == KEY && t.key == key) self.held[a.ordinal] = false;
+		}
+		return false;
+	}
 	if (action != (int)glfw::PRESS && action != (int)glfw::REPEAT) return false;
 	mods &= MOD_MASK;
 	bool matched = false;
@@ -443,7 +457,15 @@ fn bool Bindings.handle_key(&self, int key, int action, int mods)
 		{
 			if (t.kind != KEY || t.key != key || t.mods != mods || !self.live(a, t)) continue;
 			matched = true;
-			if (action == (int)glfw::PRESS || repeats(a)) self.fired.push(a);
+			if (action == (int)glfw::PRESS)
+			{
+				self.held[a.ordinal] = true;
+				self.fired.push(a);
+			}
+			else if (repeats(a))
+			{
+				self.fired.push(a);
+			}
 		}
 	}
 	return matched;
@@ -472,16 +494,25 @@ fn bool Bindings.handle_midi(&self, MidiEvent* ev, String device)
 	{
 		foreach (&t : self.triggers[a.ordinal])
 		{
-			if (t.kind == KEY || !device_matches(t, device) || !channel_matches(t, ev.channel) || !self.live(a, t)) continue;
+			if (t.kind == KEY || !device_matches(t, device) || !channel_matches(t, ev.channel)) continue;
+			// Letting go always counts (the context may have changed since the press).
+			if (t.kind == MIDI_NOTE && ev.is_note_off() && ev.data1 == t.number) self.held[a.ordinal] = false;
+			if (t.kind == MIDI_CC && ev.kind == CONTROL && ev.data1 == t.number && ev.data2 < 64) self.held[a.ordinal] = false;
+			if (!self.live(a, t)) continue;
 			switch (t.kind)
 			{
 				case MIDI_NOTE:
 					if ((ev.kind != NOTE_ON && ev.kind != NOTE_OFF) || ev.data1 != t.number) break;
 					consumed = true;
-					if (ev.is_note_on()) self.fired.push(a);
+					if (ev.is_note_on())
+					{
+						self.held[a.ordinal] = true;
+						self.fired.push(a);
+					}
 				case MIDI_CC:
 					if (ev.kind != CONTROL || ev.data1 != t.number) break;
 					consumed = true;
+					if (ev.data2 >= 64) self.held[a.ordinal] = true;
 					if (prev_cc < 64 && ev.data2 >= 64) self.fired.push(a);
 				case MIDI_PROGRAM:
 					if (ev.kind != PROGRAM || ev.data1 != t.number) break;
