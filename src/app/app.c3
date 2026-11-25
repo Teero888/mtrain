@@ -102,6 +102,7 @@ struct App
 	String data_dir;
 	String resource_dir;
 	SettingsScreenState settings_screen;
+	KeyboardsState keyboards; // D195: MIDI keyboards seen, their ranges being detected
 	Bindings bindings;      // step g, ~/.config/mtrain/bindings.ini
 	BindingsScreenState bindings_screen;
 	Library library;        // step h, ~/.local/share/mtrain/songs
@@ -303,6 +304,7 @@ fn void App.destroy(&self)
 		foreach (&d : self.settings_screen.color_text) d.free();
 	}
 	if (self.settings_screen.status.ptr) free(self.settings_screen.status);
+	self.keyboards.free();
 	free_openers();
 	debug::shutdown();
 	self.ui.destroy();

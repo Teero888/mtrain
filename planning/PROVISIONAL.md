@@ -755,3 +755,33 @@ tempo map exactly) and the piano sound itself (the mp3 is not Salamander).
   the mouse has not moved yet, no range is shaded. A short right-drag inside one bar still marks that bar.
 - **PV156 Keyboard switch (D194):** "Keyboard" after Rubato in the control bar's second row; the bar uses one row
   only from 1760 px wide (it now needs that much), two rows below.
+
+## Playable key range (D195-D202; 2026-11-25)
+
+`src/app/keyboards.c3`, `Session.set_range` / `play_auto` (`src/play/session.c3`), `OutOfRange` (`src/app/sheet_view.c3`),
+`Settings.key_range` (`[keyboards]` in settings.ini, e.g. `Launchkey MK4 49:Launchkey MK4 49 MIDI In = C2-C6`).
+- **PV157 The keyboard played on (D195):** the MIDI port the last note-on came from (remembered as
+  `[midi] last_keyboard`, so the range applies right after starting). A pad or another port sending notes becomes
+  the keyboard played on too. Settings → Keyboards lists every port that sent a note this run or has a range.
+- **PV158 Without a range** every key counts as playable (as before). Typing one end of an unset range makes the
+  other end A0 or C8 (an 88-key piano). Names: middle C = C4, sharps or flats (C#2, Bb0), octaves -1 to 9.
+- **PV159 Played for you (D196):** in tempo the notes outside the keyboard are scheduled like a listening hand's,
+  up to the chord being waited for, so those at that chord come the moment it is complete; in pure Wait mode they
+  sound as the playhead glides past them (a chord of only such notes is not waited for). They sound on the
+  waiting hand's channel, which now also gets the pedal and the file's controllers (any hand that is not muted).
+  Changing the range while playing stops what the waiting hands' channels sound and looks for the chord again.
+- **PV160 Strip (D198):** exactly the range; a range ending on a black key also shows the white key beside it. A
+  key to play keeps its band in the hand colour also when the other hand sounds that key at the same moment
+  (before, the sounding fill hid it: a three-note chord showed two keys); only a key held down is one fill.
+- **PV161 Sheet (D197):** noteheads, accidentals, dots, ties and fingering of notes outside the range in the faded
+  ink, in every hand mode; stems, flags and beams stay (they are shared with the chord).
+- **PV162 Detect (D201):** the next two note-ons from that keyboard while Settings is open (either order); they do
+  nothing else. Detect again (or leaving Settings) cancels. Ranges are saved with Save, like the other settings.
+
+## Text encoding (2026-11-25, owner: "german umlaute are not rendered correctly")
+
+- **PV163 Older MIDI text:** MIDI files do not say how their text is encoded; older ones (piano-midi.de's) use
+  Windows-1252, so "Fantasie über" arrived as a byte the UI cannot show. Text that is valid UTF-8 stays as it is,
+  anything else is read as Windows-1252 and converted (`src/score/text.c3`): MIDI titles and track names, and
+  titles, composers and words from MusicXML (for files declaring Latin-1). Library entries imported before this are
+  repaired when the library loads, and their piece.ini is written back in UTF-8.

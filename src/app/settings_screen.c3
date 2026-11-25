@@ -162,6 +162,7 @@ fn void App.draw_settings(&self)
 	u.label(i18n::tr("settings.timing"), u.theme.text_dim, 15);
 	u.slider(i18n::tr("settings.audio_offset"), &s.audio_offset_ms, -200, 200, "%.0f", 1);
 	u.slider(i18n::tr("settings.visual_offset"), &s.visual_offset_ms, -200, 200, "%.0f", 1);
+	self.draw_keyboards_section(); // D199
 	// D124: Diagnostics for everyone.
 	u.space(8);
 	u.label(i18n::tr("settings.diagnostics"), u.theme.text_dim, 15);

@@ -13,8 +13,32 @@ fn void draw_engraving(Renderer* r, Fonts* fonts, Engraving* e, float ox, float 
 	draw_engraving_inks(r, fonts, e, ox, oy, sp, x0, x1, { ink, ink, ink, ink, ink });
 }
 
+<* D197: notes outside the player's keyboard (lo..hi) drawn in `ink`: their noteheads, accidentals, dots, ties and
+   fingering (stems, flags and beams are shared with the chord). *>
+struct OutOfRange
+{
+	Score* score;
+	int lo;
+	int hi;
+	Color ink;
+}
+
+fn bool OutOfRange.covers(&self, Item* it)
+{
+	switch (it.what)
+	{
+		case NOTEHEAD: case ACCIDENTAL: case DOT: case TIE: case FINGERING:
+			if (it.ref < 0 || it.ref >= self.score.notes.len()) return false;
+			int m = self.score.notes[it.ref].midi;
+			return m < self.lo || m > self.hi;
+		default:
+			return false;
+	}
+}
+
 <* As draw_engraving, with a colour per staff (index 0: what belongs to the whole system, e.g. barlines). *>
-fn void draw_engraving_inks(Renderer* r, Fonts* fonts, Engraving* e, float ox, float oy, float sp, float x0, float x1, Color[5] inks)
+fn void draw_engraving_inks(Renderer* r, Fonts* fonts, Engraving* e, float ox, float oy, float sp, float x0, float x1, Color[5] inks,
+                            OutOfRange* outside = null)
 {
 	// Staff lines over the visible part.
 	float lx0 = ox + math::max(x0, 0.0f) * sp;
@@ -35,7 +59,7 @@ fn void draw_engraving_inks(Renderer* r, Fonts* fonts, Engraving* e, float ox, f
 		Item* it = &e.items[i];
 		if (it.min_x > x1) break;
 		if (it.max_x < x0) continue;
-		draw_item(r, fonts, e, it, ox, oy, sp, inks[math::min((int)it.staff, 4)]);
+		draw_item(r, fonts, e, it, ox, oy, sp, outside && outside.covers(it) ? outside.ink : inks[math::min((int)it.staff, 4)]);
 	}
 }
 

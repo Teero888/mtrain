@@ -58,6 +58,9 @@ Ctrl+Shift+F (or Settings → Show FPS) shows the FPS and a frame-time graph in 
 filter, ↑/↓ and Shift to select, Enter to open or import, Backspace for the parent folder, Ctrl+H hidden files,
 Ctrl+L to type a path), type a path, or drop MIDI/MusicXML files onto the window. In Settings, a colour's swatch
 opens a colour picker (changes show at once; Save keeps them), and a click on a folder opens it in your file manager.
+Settings → Keyboards sets the keys your MIDI keyboard has (type the lowest and highest note, or Detect and play
+them): notes outside it are played for you in Wait mode, dimmed on the sheet, and the keyboard strip shows only
+your keys.
 
 ## Tests
 

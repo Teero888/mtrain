@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::store_test;
-import mtrain::store, mtrain::store::paths, mtrain::stats, mtrain::i18n, mtrain::gfx;
+import mtrain::store, mtrain::store::paths, mtrain::stats, mtrain::i18n, mtrain::gfx, mtrain::score;
 import std::io, std::os::env, std::io::path;
 
 <* A fresh empty directory under build/ for one test. *>
@@ -140,4 +140,33 @@ fn void string_table_lookup_and_fallback() @test
 	defer i18n::unload();
 	assert(i18n::tr("screen.midi") == "MIDI monitor");
 	assert(i18n::tr("no.such.key") == "no.such.key");
+}
+
+<* D195/D200: note names and the playable range per keyboard, saved as "C2-C6". *>
+fn void key_ranges_per_keyboard() @test
+{
+	assert(score::parse_note_name("C4")!! == 60 && score::parse_note_name("c#2")!! == 37 && score::parse_note_name("Bb0")!! == 22);
+	assert(score::parse_note_name("C-1")!! == 0 && score::parse_note_name("G9")!! == 127);
+	assert(@catch(score::parse_note_name("H2")) && @catch(score::parse_note_name("C")) && @catch(score::parse_note_name("C10")));
+	assert(score::note_name(60, tmem) == "C4" && score::note_name(37, tmem) == "C#2" && score::note_name(0, tmem) == "C-1");
+	String dir = "build/test-tmp/key-ranges";
+	if (file::is_dir(dir)) (void)path::rmtree(path::tnew(dir)!!);
+	paths::ensure_dir(dir)!!;
+	Settings s;
+	s.set_defaults();
+	defer s.free_strings();
+	int lo;
+	int hi;
+	assert(!s.key_range("Launchkey:Keys", &lo, &hi), "no range: all keys");
+	s.set_key_range("Launchkey:Keys", 84, 36); // either order
+	s.set_key_range("Piano:Keys", 21, 108);
+	s.set_key_range("Piano:Keys", -1, -1); // all keys again
+	s.save(dir)!!;
+	String text = (String)file::load_temp(string::tformat("%s/settings.ini", dir))!!;
+	assert(text.contains("Launchkey:Keys = C2-C6"), "saved by note name");
+	Settings t;
+	t.load(dir);
+	defer t.free_strings();
+	assert(t.key_range("Launchkey:Keys", &lo, &hi) && lo == 36 && hi == 84);
+	assert(!t.key_range("Piano:Keys", &lo, &hi));
 }

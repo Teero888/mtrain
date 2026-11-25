@@ -28,7 +28,7 @@ It was written for future AI agents (and humans) starting without any chat histo
    like `--include='*.rs'`).
 6. Pending items in section 4 are **not decided**. Ask before relying on them.
 7. **Current state:** milestone 1 is implemented, plus the follow-ups D87–D120 — see `planning/M1_STATUS.md`.
-   Milestone 2 (D121–D142, D143–D177) is built; symbol info is D178–D186, colours and folders D187–D190, playback D191–D192, play screen D193–D194 — see `planning/M2_PLAN.md`.
+   Milestone 2 (D121–D142, D143–D177) is built; symbol info is D178–D186, colours and folders D187–D190, playback D191–D192, play screen D193–D194, key range D195–D202 — see `planning/M2_PLAN.md`.
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -246,6 +246,14 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D192 | The file's own controllers | **Follow the file:** a MIDI file's reverb (CC91), volume (CC7, CC11) and pan (CC10) apply when it is played; pieces without them get FluidSynth's defaults (no reverb, volume 100, centre) |
 | D193 | Right click on the sheet (D170) | **Clears the loop and the segment:** a right click without dragging removes the marked bars, turns the loop off and leaves no segment selected (saved segments stay saved); a right-drag still marks bars |
 | D194 | Keyboard strip switch (D130) | **In the control bar** too: a "Keyboard" switch there changes the same setting as Settings → "Keyboard under the sheet while playing" |
+| D195 | Playable key range (D18) | **Per MIDI keyboard:** each input device remembers its own range; the range of the keyboard you play on is used |
+| D196 | Notes outside the range in Wait mode | **Played for you with your chord:** they sound when you complete the chord they belong to; a chord made only of such notes does not wait, it plays by itself when the music reaches it |
+| D197 | Out-of-range notes in the sheet | **Dimmed**, in the faded ink of the hand played for you (D68) |
+| D198 | Keyboard strip with a range (changes D18's fit to the piece) | **Only the range:** the strip shows exactly the keyboard's keys, nothing for notes outside |
+| D199 | Where the range is set | **Settings only:** a "Keyboards" section listing the MIDI keyboards with their ranges |
+| D200 | Manual range input | **Note name fields:** lowest and highest note typed, e.g. C2 and C6 |
+| D201 | Detecting the range | **Lowest, then highest:** after Detect, "play your lowest key", then "play your highest key" |
+| D202 | The keyboard's octave buttons | **Fixed until detected:** the range stays as set; after shifting octaves the range is detected (or typed) again |
 
 ---
 
@@ -696,6 +704,16 @@ Owner: "finish number 3 first, then 5 and 6".
 ### Round 43 (2026-11-25): play screen (owner: "a simple right click should clear the segment selection", "we need a toggle to toggle off the keyboard visual at the bottom")
 - **D193 Right click:** **Loop and segment (rec)** · Only the loop.
 - **D194 Keyboard switch:** Control bar + key (rec) · **Control bar only** · Key only.
+
+### Round 44 (2026-11-25): playable key range (owner: "limit the ranges of the keys so for example my launch key can play all the pieces, and the notes that lie outside its range are played automatically ... the bottom keyboard should also only show the subsection of the keyboard that is playable ... in the music sheet, the notes that are outside your playing range should be visualized ... detected by your just playing your lowest and highest note or manual input of start/end")
+- **D195 Scope:** **Per MIDI keyboard (rec)** · One global range.
+- **D196 Auto-play:** **With your chord (rec)** · At their own time.
+- **D197 Sheet:** **Dimmed (rec)** · Own colour · Dimmed + edge mark.
+- **D198 Strip:** Edge marker (rec) · **Only the range**.
+- **D199 Where:** Settings + control bar (rec) · **Settings only**.
+- **D200 Manual:** 88-key picture (rec) · **Note name fields** · Both.
+- **D201 Detect:** **Lowest, then highest (rec)** · Play freely.
+- **D202 Octaves:** Follow the shift (rec) · **Fixed until detected**.
 
 ---
 

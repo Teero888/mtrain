@@ -5,8 +5,8 @@
  defaults below; unknown keys are ignored, so older/newer files keep working.
 *>
 module mtrain::store;
-import mtrain::gfx, mtrain::store::paths;
-import std::io, std::math;
+import mtrain::gfx, mtrain::store::paths, mtrain::score;
+import std::io, std::math, std::collections::list;
 
 enum WindowMode : char (String name)
 {
@@ -49,6 +49,8 @@ struct Settings
 	// [midi]
 	bool auto_connect;
 	String disabled_sources; // comma-separated full port names the user switched off
+	String last_keyboard;    // D195: the MIDI keyboard (full port name) a note came from last
+	String key_ranges;       // D195: "device\tlowest\thighest\n" per keyboard with a range ([keyboards] in the file)
 	// [timing] D19/D72 calibration results
 	float audio_offset_ms;
 	float visual_offset_ms;
@@ -84,6 +86,8 @@ fn void Settings.set_defaults(&self)
 		.metronome_volume = 1,
 		.auto_connect = true,
 		.disabled_sources = "".copy(mem),
+		.last_keyboard = "".copy(mem),
+		.key_ranges = "".copy(mem),
 		.audio_offset_ms = 0,
 		.visual_offset_ms = 0,
 		.difficulty = 5,
@@ -123,7 +127,8 @@ fn ThemeColors default_colors()
 
 fn void Settings.free_strings(&self)
 {
-	String[5] owned = { self.audio_backend, self.soundfont, self.disabled_sources, self.language, self.last_folder };
+	String[7] owned = { self.audio_backend, self.soundfont, self.disabled_sources, self.language, self.last_folder,
+	                    self.last_keyboard, self.key_ranges };
 	foreach (s : owned)
 	{
 		if (s.ptr) free(s);
@@ -131,6 +136,8 @@ fn void Settings.free_strings(&self)
 	self.audio_backend = {};
 	self.soundfont = {};
 	self.disabled_sources = {};
+	self.last_keyboard = {};
+	self.key_ranges = {};
 	self.language = {};
 	self.last_folder = {};
 }
@@ -167,6 +174,24 @@ fn void Settings.apply_doc(&self, IniDoc* doc)
 	if (try v = doc.get_float("audio", "metronome_volume")) self.metronome_volume = (float)math::clamp(v, 0.0, 2.0);
 	if (try v = doc.get_bool("midi", "auto_connect")) self.auto_connect = v;
 	if (try v = doc.get("midi", "disabled_sources")) replace(&self.disabled_sources, v);
+	if (try v = doc.get("midi", "last_keyboard")) replace(&self.last_keyboard, v);
+	// D195: "C2-C6" per keyboard (the dash between the names is the one before a letter: "C-1-C2" works).
+	foreach (&sec : doc.sections)
+	{
+		if (sec.name != "keyboards") continue;
+		foreach (&e : sec.entries)
+		{
+			String v = e.value.trim();
+			for (sz i = 1; i + 1 < v.len; i++)
+			{
+				if (v[i] != '-' || ((v[i + 1] | 0x20) < 'a' || (v[i + 1] | 0x20) > 'g')) continue;
+				int? lo = score::parse_note_name(v[:i]);
+				int? hi = score::parse_note_name(v[i + 1..]);
+				if (try l = lo) if (try h = hi) self.set_key_range(e.key, l, h);
+				break;
+			}
+		}
+	}
 	if (try v = doc.get_float("timing", "audio_offset_ms")) self.audio_offset_ms = (float)math::clamp(v, -500.0, 500.0);
 	if (try v = doc.get_float("timing", "visual_offset_ms")) self.visual_offset_ms = (float)math::clamp(v, -500.0, 500.0);
 	if (try v = doc.get_float("gameplay", "difficulty")) self.difficulty = (float)math::clamp(v, 0.0, 10.0);
@@ -208,6 +233,17 @@ fn void Settings.to_doc(&self, IniDoc* doc)
 	doc.set_float("audio", "metronome_volume", self.metronome_volume);
 	doc.set_bool("midi", "auto_connect", self.auto_connect);
 	doc.set("midi", "disabled_sources", self.disabled_sources);
+	doc.set("midi", "last_keyboard", self.last_keyboard);
+	@pool()
+	{
+		foreach (line : self.key_ranges.tsplit("\n"))
+		{
+			String[] f = line.tsplit("\t");
+			if (f.len != 3) continue;
+			doc.set_comment("keyboards", "Playable keys per MIDI keyboard (D195): lowest-highest, middle C = C4");
+			doc.set("keyboards", f[0], string::tformat("%s-%s", score::note_name(f[1].to_int() ?? 0, tmem), score::note_name(f[2].to_int() ?? 127, tmem)));
+		}
+	};
 	doc.set_float("timing", "audio_offset_ms", self.audio_offset_ms);
 	doc.set_float("timing", "visual_offset_ms", self.visual_offset_ms);
 	doc.set_float("gameplay", "difficulty", self.difficulty);
@@ -249,6 +285,52 @@ fn void? Settings.save(&self, String config_dir)
 	{
 		doc.save(settings_path(tmem, config_dir))!;
 	};
+}
+
+<* D195: the playable range of a MIDI keyboard (full port name); false when none is set (all keys playable). *>
+fn bool Settings.key_range(&self, String device, int* lo, int* hi)
+{
+	if (!device.len) return false;
+	foreach (line : self.key_ranges.tsplit("\n"))
+	{
+		String[] f = line.tsplit("\t");
+		if (f.len != 3 || f[0] != device) continue;
+		*lo = f[1].to_int() ?? 0;
+		*hi = f[2].to_int() ?? 127;
+		return true;
+	}
+	return false;
+}
+
+<* Sets (or with lo < 0 removes) the range of a keyboard; lo and hi may come in either order. *>
+fn void Settings.set_key_range(&self, String device, int lo, int hi)
+{
+	@pool()
+	{
+		DString out;
+		out.tinit();
+		foreach (line : self.key_ranges.tsplit("\n"))
+		{
+			String[] f = line.tsplit("\t");
+			if (f.len != 3 || f[0] == device) continue;
+			out.appendf("%s\n", line);
+		}
+		if (lo >= 0) out.appendf("%s\t%d\t%d\n", device, math::min(lo, hi), math::max(lo, hi));
+		replace(&self.key_ranges, out.str_view());
+	};
+}
+
+<* The keyboards that have a range. *>
+fn String[] Settings.ranged_keyboards(&self, Allocator allocator)
+{
+	List{String} out;
+	out.init(allocator);
+	foreach (line : self.key_ranges.tsplit("\n"))
+	{
+		String[] f = line.tsplit("\t");
+		if (f.len == 3) out.push(f[0].copy(allocator));
+	}
+	return out.array_view();
 }
 
 <* True if a MIDI source (full "client:port" name) was switched off by the user. *>

@@ -397,16 +397,17 @@ fn void Score.free(&self)
 	free(self.composer);
 }
 
+<* The title as UTF-8 (text in an older encoding is converted, see text.c3). *>
 fn void Score.set_title(&self, String s)
 {
 	free(self.title);
-	self.title = s.trim().copy(mem);
+	self.title = text_to_utf8(s.trim(), mem);
 }
 
 fn void Score.set_composer(&self, String s)
 {
 	free(self.composer);
-	self.composer = s.trim().copy(mem);
+	self.composer = text_to_utf8(s.trim(), mem);
 }
 
 <*
@@ -621,6 +622,34 @@ fn void spell(Note* n, KeySig key)
 	n.step = flats ? FLAT_STEP[pc] : SHARP_STEP[pc];
 	n.alter = flats ? FLAT_ALTER[pc] : SHARP_ALTER[pc];
 	n.octave = (char)(n.midi / 12 - 1);
+}
+
+const String[12] PITCH_NAMES = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+
+<* "C4" for 60 (middle C), sharps for the black keys. *>
+fn String note_name(int midi, Allocator allocator) => string::format(allocator, "%s%d", PITCH_NAMES[(midi % 12 + 12) % 12], midi / 12 - 1);
+
+faultdef BAD_NOTE_NAME;
+
+<* The MIDI note of a name like "C4", "f#2", "Bb0" or "C-1" (middle C = C4). *>
+fn int? parse_note_name(String s)
+{
+	s = s.trim();
+	if (s.len < 2) return BAD_NOTE_NAME~;
+	const int[7] LETTER_SEMI = { 9, 11, 0, 2, 4, 5, 7 }; // A B C D E F G
+	char c = s[0] | 0x20;
+	if (c < 'a' || c > 'g') return BAD_NOTE_NAME~;
+	int pc = LETTER_SEMI[c - 'a'];
+	sz i = 1;
+	while (i < s.len && (s[i] == '#' || s[i] == 'b'))
+	{
+		pc += s[i] == '#' ? 1 : -1;
+		i++;
+	}
+	int octave = s[i..].to_int()!;
+	int midi = (octave + 1) * 12 + pc;
+	if (midi < 0 || midi > 127) return BAD_NOTE_NAME~;
+	return midi;
 }
 
 <* MIDI note number for a written pitch (C4 = 60). *>

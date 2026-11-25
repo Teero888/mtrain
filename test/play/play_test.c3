@@ -727,3 +727,73 @@ fn void file_controllers_follow_the_music() @test
 	ses.seek(1, 10);
 	foreach (&o : ses.out) if (o.kind == CONTROL && o.a == 7) assert(o.b == 100);
 }
+
+<* D196: in pure Wait mode a key outside the player's keyboard is played for them, when they complete its chord. *>
+fn void notes_outside_the_keyboard_come_with_the_chord() @test
+{
+	Score s = bars(1);
+	defer s.free();
+	s.tempos.push({ 0, 1e6 });
+	note(&s, 0, 1, 60);
+	note(&s, 0, 1, 96); // above a 49-key keyboard (C2-C6 = 36-84)
+	note(&s, 1, 1, 100); // a chord made only of notes above it
+	note(&s, 2, 1, 62);
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	Session ses;
+	ses.init(&t, WAIT, WAIT, 1, false);
+	defer ses.free();
+	ses.set_range(36, 84, 0);
+	ses.start(1, 0);
+	assert(ses.current_chord() && ses.current_chord().count == 2, "C4 and C7 struck together");
+	assert(!ses.in_chord(96) && ses.in_chord(60), "only the key on the keyboard is to play");
+	ses.update(1.01);
+	foreach (&o : ses.out) assert(o.kind != NOTE_ON || o.a != 96, "not before the player's chord");
+	ses.key_down(60, 1.02);
+	assert(ses.chord > 0, "C4 alone completes the chord");
+	ses.out.clear();
+	for (double now = 1.02; now < 4; now += 0.01) ses.update(now);
+	int at_96 = 0;
+	int at_100 = 0;
+	foreach (&o : ses.out)
+	{
+		if (o.kind == NOTE_ON && o.a == 96) at_96++;
+		if (o.kind == NOTE_ON && o.a == 100) at_100++;
+	}
+	assert(at_96 == 1, "the high note sounds with the chord: %d", at_96);
+	assert(at_100 == 1, "the chord of only high notes plays by itself on the way: %d", at_100);
+	WaitChord* c = ses.current_chord();
+	assert(c && t.keys[c.first].midi == 62, "the next chord to play is D4, the high-only chord was not waited for");
+}
+
+<* D196 in tempo (one hand listening): the waiting hand's high note waits for its chord too, then plays on time. *>
+fn void notes_outside_the_keyboard_in_tempo() @test
+{
+	Score s = bars(1);
+	defer s.free();
+	s.tempos.push({ 0, 1e6 });
+	note(&s, 0, 1, 60, LEFT);       // played for you
+	note(&s, 1, 1, 64);             // the player's
+	note(&s, 1, 1, 100);            // the same chord, above the keyboard
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	Session ses;
+	ses.init(&t, WAIT, LISTEN, 1, false);
+	defer ses.free();
+	ses.set_range(36, 84, 0);
+	ses.start(0, 0, false);
+	for (double now = 0; now < 3; now += 0.01) ses.update(now); // stops at beat 2 for the player
+	bool early = false;
+	foreach (&o : ses.out) if (o.kind == NOTE_ON && o.a == 100) early = true;
+	assert(!early, "the high note waits for the player's chord");
+	ses.out.clear();
+	ses.key_down(64, 3);
+	for (double now = 3; now < 3.5; now += 0.01) ses.update(now);
+	bool with_chord = false;
+	foreach (&o : ses.out) if (o.kind == NOTE_ON && o.a == 100 && o.channel == play::CHANNEL_RIGHT && math::abs(o.at - 3) < 0.02) with_chord = true;
+	assert(with_chord, "it sounds the moment the chord is complete, on the waiting hand's channel");
+}

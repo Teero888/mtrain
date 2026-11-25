@@ -172,8 +172,9 @@ fn void? import_midi(Score* score, char[] data)
 						switch (mtype)
 						{
 							case 0x03: // track name
-								info.name = ((String)m).tcopy();
-								if (t == 0 && score.title.len == 0 && format == 0) score.set_title((String)m);
+								// Older files write text in Windows-1252 ("Fantasie \xFCber"): stored as UTF-8.
+								info.name = score::text_to_utf8(m, tmem);
+								if (t == 0 && score.title.len == 0 && format == 0) score.set_title(info.name);
 							case 0x51: // tempo
 								if (mlen == 3) score.tempos.push({ tick, (double)((uint)m[0] << 16 | (uint)m[1] << 8 | m[2]) });
 							case 0x58: // time signature

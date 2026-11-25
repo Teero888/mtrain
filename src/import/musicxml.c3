@@ -707,7 +707,7 @@ fn void XmlImport.direction(&self, XmlNode* e, Measure* meas)
 					if (attr(d, "font-style") == "italic") style |= score::WORDS_ITALIC;
 					if (attr(d, "font-weight") == "bold") style |= score::WORDS_BOLD;
 					score.directions.push({ .tick = tick, .staff = staff, .placement = placement, .kind = WORDS,
-					                        .text = text.copy(mem), .style = style, .tempo = sets_tempo || has_metronome,
+					                        .text = score::text_to_utf8(text, mem), .style = style, .tempo = sets_tempo || has_metronome,
 					                        .velocity = -1 });
 				case "metronome":
 					float pm = (float)(child_text(d, "per-minute").to_double() ?? 0);

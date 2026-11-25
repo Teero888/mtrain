@@ -94,6 +94,8 @@ struct Session
 	double now;            // last audio-clock time seen
 	// Waiting
 	int chord;             // the chord to play next (index into tl.chords; only chords with keys of waiting hands)
+	char range_lo;         // D195: the keys the player's keyboard has (all by default)
+	char range_hi;
 	bool[128] down;        // keys held
 	bool[128] fresh;       // pressed since the last completed chord
 	double[128] pressed_at; // audio-clock time of each key's last press
@@ -116,7 +118,7 @@ struct Session
 
 fn void Session.init(&self, Timeline* tl, HandMode right, HandMode left, double tempo, bool metronome)
 {
-	*self = { .tl = tl, .tempo = math::clamp(tempo, 0.1, 4.0), .metronome = metronome };
+	*self = { .tl = tl, .tempo = math::clamp(tempo, 0.1, 4.0), .metronome = metronome, .range_hi = 127 };
 	self.hands[Hand.RIGHT.ordinal] = right;
 	self.hands[Hand.LEFT.ordinal] = left;
 	self.ghosts.init(mem);
@@ -158,8 +160,35 @@ fn int Session.next_wait_chord(&self, int i)
 
 fn bool Session.has_wait_key(&self, WaitChord* c)
 {
-	for (int k = c.first; k < c.first + c.count; k++) if (self.hand(self.tl.keys[k].hand) == WAIT) return true;
+	for (int k = c.first; k < c.first + c.count; k++) if (self.to_play(&self.tl.keys[k])) return true;
 	return false;
+}
+
+<* D195: a key the player's keyboard has. *>
+fn bool Session.playable(&self, char midi) => midi >= self.range_lo && midi <= self.range_hi;
+
+<* A key of a chord the player plays: a waiting hand's, on the keyboard. *>
+fn bool Session.to_play(&self, ChordKey* k) => self.hand(k.hand) == WAIT && self.playable(k.midi);
+
+<* D196: a note mtrain sounds: a listening hand's, or a waiting hand's outside the player's keyboard. *>
+fn bool Session.sounds(&self, PlayNote* n) => self.hand(n.hand) == LISTEN || (self.hand(n.hand) == WAIT && !self.playable(n.midi));
+
+<*
+ D195: the keys the player's keyboard has (lo..hi); notes outside are played for the player (D196). Takes effect at
+ once: what sounds stops, the chord to play is looked for again.
+*>
+fn void Session.set_range(&self, int lo, int hi, double now)
+{
+	char l = (char)math::clamp(math::min(lo, hi), 0, 127);
+	char h = (char)math::clamp(math::max(lo, hi), 0, 127);
+	if (l == self.range_lo && h == self.range_hi) return;
+	if (self.running()) self.update(now);
+	self.range_lo = l;
+	self.range_hi = h;
+	foreach (hand : (Hand[2]){ RIGHT, LEFT }) if (self.hand(hand) == WAIT) self.out.push({ now, CHANNEL_OFF, channel_of(hand), 0, 0 });
+	self.fresh[..] = false;
+	self.chord = self.wait_chord_from(self.pos - 1e-3);
+	if (self.running()) self.reschedule(now);
 }
 
 <* Loops [start, end) (song seconds); takes effect at once (a run past the end starts the next pass). *>
@@ -335,9 +364,9 @@ fn void Session.set_hand(&self, Hand h, HandMode m, double now)
 {
 	if (self.hand(h) == m) return;
 	if (self.running()) self.update(now);
-	bool was_listening = self.hand(h) == LISTEN;
+	bool was_sounding = self.hand(h) != MUTED; // a waiting hand's channel sounds the notes outside the keyboard (D196)
 	self.hands[h.ordinal] = m;
-	if (was_listening) self.out.push({ now, CHANNEL_OFF, channel_of(h), 0, 0 });
+	if (was_sounding) self.out.push({ now, CHANNEL_OFF, channel_of(h), 0, 0 });
 	self.fresh[..] = false;
 	self.chord = self.wait_chord_from(self.pos - 1e-3);
 	if (self.state == COUNT_IN && !self.in_tempo())
@@ -392,7 +421,12 @@ fn void Session.update(&self, double now)
 				double k = 1 - math::exp(-GLIDE_RATE * dt);
 				self.pos += (target - self.pos) * k;
 				if (math::abs(target - self.pos) < 1e-4) self.pos = target;
-				if (self.chord >= (int)self.tl.chords.len() && self.pos >= self.tl.length - 1e-3) self.state = FINISHED;
+				self.play_auto(now);
+				if (self.chord >= (int)self.tl.chords.len() && self.pos >= self.tl.length - 1e-3)
+				{
+					self.play_auto(now, true);
+					self.state = FINISHED;
+				}
 				return;
 			}
 			double p = self.anchor_pos + (now - self.anchor_now) * self.tempo;
@@ -440,7 +474,7 @@ fn void Session.schedule(&self, double now, double until = -1)
 	while (self.next_off < tl.by_off.len() && tl.notes[tl.by_off[self.next_off]].off < until)
 	{
 		PlayNote* n = &tl.notes[tl.by_off[self.next_off++]];
-		if (self.hand(n.hand) != LISTEN) continue;
+		if (!self.sounds(n)) continue;
 		self.out.push({ self.when(n.off), NOTE_OFF, channel_of(n.hand), n.midi, 0 });
 	}
 	while (self.next_pedal < tl.pedals.len() && tl.pedals[self.next_pedal].sec < until)
@@ -456,7 +490,7 @@ fn void Session.schedule(&self, double now, double until = -1)
 	while (self.next_on < tl.notes.len() && tl.notes[self.next_on].on < until)
 	{
 		PlayNote* n = &tl.notes[self.next_on++];
-		if (self.hand(n.hand) != LISTEN) continue;
+		if (!self.sounds(n)) continue;
 		self.out.push({ self.when(n.on), NOTE_ON, channel_of(n.hand), n.midi, n.velocity });
 	}
 	if (self.metronome)
@@ -470,12 +504,49 @@ fn void Session.schedule(&self, double now, double until = -1)
 	self.scheduled_to = until;
 }
 
-<* The sustain pedal on the channels of the listening hands. *>
+<* The sustain pedal on the channels of the hands that are not muted (a waiting hand's channel sounds the notes
+   outside the player's keyboard, D196). *>
 fn void Session.push_pedal(&self, double at, bool down)
 {
 	foreach (h : (Hand[2]){ RIGHT, LEFT })
 	{
-		if (self.hand(h) == LISTEN) self.out.push({ at, PEDAL, channel_of(h), down ? (char)1 : (char)0, 0 });
+		if (self.hand(h) != MUTED) self.out.push({ at, PEDAL, channel_of(h), down ? (char)1 : (char)0, 0 });
+	}
+}
+
+<*
+ Pure waiting (D196): the notes mtrain plays for a waiting hand (outside the player's keyboard) sound as the playhead
+ glides past them; those at the chord the player has to play wait for it. flush: everything left lets go (the end).
+*>
+fn void Session.play_auto(&self, double now, bool flush = false)
+{
+	Timeline* tl = self.tl;
+	double upto = flush ? 1e30 : self.pos + 1e-6;
+	double stop = flush ? 1e30 : self.stop_sec() - 1e-6;
+	// Releases and strikes in time order (a release first when they coincide), all at once now.
+	while (true)
+	{
+		bool has_off = self.next_off < tl.by_off.len() && tl.notes[tl.by_off[self.next_off]].off <= upto;
+		bool has_on = !flush && self.next_on < tl.notes.len() && tl.notes[self.next_on].on <= upto && tl.notes[self.next_on].on < stop;
+		if (!has_off && !has_on) break;
+		if (has_off && (!has_on || tl.notes[tl.by_off[self.next_off]].off <= tl.notes[self.next_on].on))
+		{
+			PlayNote* n = &tl.notes[tl.by_off[self.next_off++]];
+			if (self.sounds(n)) self.out.push({ now, NOTE_OFF, channel_of(n.hand), n.midi, 0 });
+			continue;
+		}
+		PlayNote* n = &tl.notes[self.next_on++];
+		if (self.sounds(n)) self.out.push({ now, NOTE_ON, channel_of(n.hand), n.midi, n.velocity });
+	}
+	while (self.next_pedal < tl.pedals.len() && tl.pedals[self.next_pedal].sec <= upto)
+	{
+		PedalAt* p = &tl.pedals[self.next_pedal++];
+		self.push_pedal(now, p.down);
+	}
+	while (self.next_control < tl.controls.len() && tl.controls[self.next_control].sec <= upto)
+	{
+		ControlAt* c = &tl.controls[self.next_control++];
+		self.push_control(now, c.controller, c.value);
 	}
 }
 
@@ -484,7 +555,7 @@ fn void Session.push_control(&self, double at, char controller, char value)
 {
 	foreach (h : (Hand[2]){ RIGHT, LEFT })
 	{
-		if (self.hand(h) == LISTEN) self.out.push({ at, CONTROL, channel_of(h), controller, value });
+		if (self.hand(h) != MUTED) self.out.push({ at, CONTROL, channel_of(h), controller, value });
 	}
 }
 
@@ -495,7 +566,7 @@ fn bool Session.in_chord(&self, char midi)
 	if (!c) return false;
 	for (int k = c.first; k < c.first + c.count; k++)
 	{
-		if (self.tl.keys[k].midi == midi && self.hand(self.tl.keys[k].hand) == WAIT) return true;
+		if (self.tl.keys[k].midi == midi && self.to_play(&self.tl.keys[k])) return true;
 	}
 	return false;
 }
@@ -546,7 +617,7 @@ fn void Session.try_complete(&self, double now)
 	double last = -1e18;
 	for (int k = c.first; k < c.first + c.count; k++)
 	{
-		if (self.hand(self.tl.keys[k].hand) != WAIT) continue;
+		if (!self.to_play(&self.tl.keys[k])) continue;
 		char m = self.tl.keys[k].midi;
 		if (!self.down[m] || !self.fresh[m]) return;
 		first = math::min(first, self.pressed_at[m]);

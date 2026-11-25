@@ -427,3 +427,20 @@ fn void library_last_played_and_remove() @test
 	assert(!file::is_dir(piece_dir), "its folder is deleted");
 	assert(file::is_file(midi_path), "the original file stays");
 }
+
+<* Older MIDI files write text in Windows-1252: titles come out as UTF-8 ("Fantasie über"); UTF-8 stays as it is. *>
+fn void midi_text_in_windows_1252() @test
+{
+	assert(score::is_utf8("Fantasie über") && !score::is_utf8((String)(char[]){ 'F', 0xFC, 'r' }));
+	assert(!score::is_utf8((String)(char[]){ 0xC3 }) && !score::is_utf8((String)(char[]){ 0xED, 0xA0, 0x80 }), "cut off, surrogate");
+	assert(score::text_to_utf8((char[]){ 'F', 0xFC, 'r' }, tmem) == "Für");
+	assert(score::text_to_utf8((char[]){ 0x93, 'a', 0x94, ' ', 0x80 }, tmem) == "“a” €", "Windows-1252 quotes and euro");
+	assert(score::text_to_utf8("Für", tmem) == "Für", "UTF-8 untouched");
+	// A format 0 file named in Windows-1252.
+	char[*] track = { 0x00, 0xFF, 0x03, 0x0D, 'F', 'a', 'n', 't', 'a', 's', 'i', 'e', ' ', 0xFC, 'b', 'e', 'r',
+	                  0x00, 0x90, 0x3C, 0x40, 0x83, 0x60, 0x80, 0x3C, 0x00, 0x00, 0xFF, 0x2F, 0x00 };
+	Score s;
+	importer::import_midi(&s, smf(0, { &track }))!!;
+	defer s.free();
+	assert(s.title == "Fantasie über", "title %s", s.title);
+}

@@ -58,6 +58,8 @@ fn void App.update_midi(&self)
 				self.capture_midi(&ev, device);
 				continue;
 			}
+			// D195: the keyboard played on; Settings' Detect takes the next two notes (D201).
+			if (self.keyboard_note(&ev, device)) continue;
 			// Bound events fire actions and never count as playing (D16); the rest is game input.
 			if (self.bindings.handle_midi(&ev, device)) continue;
 			if (self.screen == PLAY) self.play_midi(&ev);

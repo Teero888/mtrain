@@ -183,6 +183,30 @@ fn void App.play_density(&self)
 	}
 }
 
+<* D195: the session plays with the range of the keyboard played on (all keys when it has none). *>
+fn void App.play_apply_range(&self)
+{
+	PlayScreen* p = &self.play_screen;
+	if (!p.has_session) return;
+	int lo = 0;
+	int hi = 127;
+	self.key_range(&lo, &hi);
+	if (p.ses.range_lo == lo && p.ses.range_hi == hi) return;
+	p.ses.set_range(lo, hi, self.play_now());
+	self.play_flush();
+}
+
+<* The keys the strip shows: the keyboard's range (D198, widened to white keys at its ends), else the piece's (D18). *>
+fn void App.strip_keys(&self, int* lo, int* hi)
+{
+	PlayScreen* p = &self.play_screen;
+	*lo = p.key_lo;
+	*hi = p.key_hi;
+	if (!self.key_range(lo, hi)) return;
+	if (is_black(*lo)) (*lo)--;
+	if (is_black(*hi)) (*hi)++;
+}
+
 <* A fresh session, ready at song second `at`. *>
 fn void App.play_new_session(&self, double at)
 {
@@ -196,6 +220,11 @@ fn void App.play_new_session(&self, double at)
 	p.ses.init(&p.tl, p.hands[Hand.RIGHT.ordinal], p.hands[Hand.LEFT.ordinal], p.tempo_pct / 100.0, p.metronome);
 	p.ses.down = down;
 	p.has_session = true;
+	int lo = 0;
+	int hi = 127;
+	self.key_range(&lo, &hi);
+	p.ses.range_lo = (char)lo;
+	p.ses.range_hi = (char)hi;
 	if (p.loop_on) p.ses.set_loop(true, self.bar_sec(p.loop_a), self.bar_sec(p.loop_b + 1), self.play_now());
 	p.ses.ready(self.play_now(), at);
 	p.panel = NONE;
@@ -491,6 +520,7 @@ fn void App.draw_play(&self)
 		return;
 	}
 	self.set_binding_context(p.panel == NONE ? bind::Context.PLAY : bind::Context.MENU);
+	self.play_apply_range();
 	RunState before = p.ses.state;
 	p.ses.update(self.play_now());
 	self.play_flush();
@@ -715,7 +745,13 @@ fn void App.draw_play_sheet(&self, gfx::Rect area)
 		                    u.theme.accent.with_alpha(0.10f));
 	}
 	self.draw_loop_range(ox, oy, sp);
-	draw_engraving_inks(&self.r, &self.fonts, e, ox, oy, sp, x0, x1, inks);
+	// D197: notes outside the player's keyboard in the faded ink.
+	int lo;
+	int hi;
+	OutOfRange outside = { &p.score, 0, 127, dim };
+	bool ranged = self.key_range(&lo, &hi);
+	if (ranged) { outside.lo = lo; outside.hi = hi; }
+	draw_engraving_inks(&self.r, &self.fonts, e, ox, oy, sp, x0, x1, inks, ranged ? &outside : null);
 	if (c)
 	{
 		foreach (&hd : e.heads)
@@ -724,7 +760,7 @@ fn void App.draw_play_sheet(&self, gfx::Rect area)
 			for (int k = c.first; k < c.first + c.count; k++)
 			{
 				ChordKey* key = &p.tl.keys[k];
-				if (key.note != hd.note || p.ses.hand(key.hand) != WAIT) continue;
+				if (key.note != hd.note || !p.ses.to_play(key)) continue;
 				Color col = hand_colour(u, key.hand);
 				if (p.ses.down[key.midi] && p.ses.fresh[key.midi]) col = col.mix(gfx::rgba(255, 255, 255), 0.45f);
 				self.r.glyph(&self.fonts.music, hd.sym.cp, ox + hd.x * sp, oy + hd.y * sp, 4 * sp * hd.scale, col);
@@ -794,8 +830,11 @@ fn void App.draw_keyboard_strip(&self, gfx::Rect r)
 {
 	Ui* u = &self.ui;
 	PlayScreen* p = &self.play_screen;
+	int key_lo;
+	int key_hi;
+	self.strip_keys(&key_lo, &key_hi);
 	int whites = 0;
-	for (int k = p.key_lo; k <= p.key_hi; k++) if (!is_black(k)) whites++;
+	for (int k = key_lo; k <= key_hi; k++) if (!is_black(k)) whites++;
 	float ww = r.w / (float)math::max(whites, 1);
 	Color[128] fill;     // filled key
 	bool[128] filled;
@@ -807,7 +846,7 @@ fn void App.draw_keyboard_strip(&self, gfx::Rect r)
 		for (int k = c.first; k < c.first + c.count; k++)
 		{
 			ChordKey* key = &p.tl.keys[k];
-			if (p.ses.hand(key.hand) != WAIT) continue;
+			if (!p.ses.to_play(key)) continue;
 			target[key.midi] = hand_colour(u, key.hand);
 			targeted[key.midi] = true;
 		}
@@ -833,7 +872,7 @@ fn void App.draw_keyboard_strip(&self, gfx::Rect r)
 	self.r.rounded_rect(r.shrink(-4), 8, u.theme.well.fade(1.1f));
 	int wi = 0;
 	float[128] key_x;
-	for (int k = p.key_lo; k <= p.key_hi; k++)
+	for (int k = key_lo; k <= key_hi; k++)
 	{
 		if (is_black(k))
 		{
@@ -843,20 +882,20 @@ fn void App.draw_keyboard_strip(&self, gfx::Rect r)
 		gfx::Rect kr = { r.x + (float)wi * ww + 1, r.y, ww - 2, r.h };
 		self.r.rounded_rect(kr, 3, u.theme.key_white);
 		if (filled[k]) self.r.rounded_rect(kr, 3, fill[k]);
-		if (targeted[k] && !filled[k])
+		if (targeted[k] && !p.ses.down[k]) // also over a note the other hand sounds there
 		{
 			self.r.rounded_rect({ kr.x, kr.bottom() - r.h * 0.38f, kr.w, r.h * 0.38f }, 3, target[k]);
 		}
 		if (k % 12 == 0) self.r.text(&self.fonts.regular, midi_name(k), kr.x + 2, kr.y + 4, 11, u.theme.key_black.mix(u.theme.key_white, 0.4f));
 		wi++;
 	}
-	for (int k = p.key_lo; k <= p.key_hi; k++)
+	for (int k = key_lo; k <= key_hi; k++)
 	{
 		if (!is_black(k)) continue;
 		gfx::Rect kr = { key_x[k] - ww * 0.32f, r.y, ww * 0.64f, r.h * 0.62f };
 		self.r.rounded_rect(kr, 3, u.theme.key_black);
 		if (filled[k]) self.r.rounded_rect(kr, 3, fill[k]);
-		if (targeted[k] && !filled[k])
+		if (targeted[k] && !p.ses.down[k]) // also over a note the other hand sounds there
 		{
 			self.r.rounded_rect({ kr.x, kr.bottom() - kr.h * 0.45f, kr.w, kr.h * 0.45f }, 3, target[k]);
 		}

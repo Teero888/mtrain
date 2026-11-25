@@ -122,6 +122,20 @@ fn void Library.scan(&self)
 				.duration_s = doc.get_float("piece", "duration_s") ?? 0,
 			};
 			e.file = paths::join(mem, dir, e.original_name);
+			// Imported before MIDI text was converted: a title in Windows-1252 is repaired (and written back).
+			if (!score::is_utf8(e.title) || !score::is_utf8(e.composer))
+			{
+				foreach (s : (String*[2]){ &e.title, &e.composer })
+				{
+					String fixed = score::text_to_utf8(*s, mem);
+					free(*s);
+					*s = fixed;
+				}
+				doc.set("piece", "title", e.title);
+				doc.set("piece", "composer", e.composer);
+				String ini = paths::join(tmem, dir, "piece.ini");
+				if (catch err = store::write_atomic(ini, doc.to_string(tmem))) io::eprintfn("saving %s failed: %s", ini, err);
+			}
 			self.entries.push(e);
 		}
 	};
