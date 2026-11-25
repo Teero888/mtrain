@@ -100,12 +100,18 @@ const uint ORN_MORDENT = 1 << 3;
 const uint ORN_INVERTED_MORDENT = 1 << 4;
 const uint ORN_ARPEGGIO = 1 << 5;
 const uint ORN_TREMOLO = 1 << 6;
+const uint ORN_DELAYED_TURN = 1 << 7;          // a turn after the note (between it and the next)
+const uint ORN_INVERTED_DELAYED_TURN = 1 << 8;
+const uint ORN_ARPEGGIO_DOWN = 1 << 9;         // with ORN_ARPEGGIO: rolled from the top (arrow down)
+const uint ORN_ARPEGGIO_UP = 1 << 10;          // with ORN_ARPEGGIO: an arrow up is printed
+const uint ORN_NON_ARPEGGIO = 1 << 11;         // a bracket: struck together, not rolled
 const uint ART_STACCATO = 1 << 0;
 const uint ART_STACCATISSIMO = 1 << 1;
 const uint ART_ACCENT = 1 << 2;
 const uint ART_TENUTO = 1 << 3;
 const uint ART_MARCATO = 1 << 4;
 const uint ART_FERMATA = 1 << 5;
+const uint ART_STRESS = 1 << 6;
 
 struct Note
 {
@@ -120,6 +126,9 @@ struct Note
 	char voice;
 	Hand hand;
 	bool grace;
+	bool grace_slash;   // acciaccatura (slashed): played just before the beat (D163)
+	bool grace_after;   // after its main note (at the end of a measure or voice), not before the next one
+	char grace_order;   // position in its group of grace notes (notes of a grace chord share it)
 	bool chord;      // MusicXML <chord/>: same onset as the previous note
 	bool tie_start;
 	bool tie_stop;
@@ -130,6 +139,12 @@ struct Note
 	char fingering;     // 0 = none, 1-5
 	uint ornaments;
 	uint articulations;
+	char tremolo;            // tremolo strokes (1-4), 0 = none
+	char tremolo_type;       // 0 = on one note, 1 = first / 2 = second note of a two-note tremolo
+	Accidental orn_acc_above; // accidental printed with an ornament for its upper note (trill, turn, mordent)
+	Accidental orn_acc_below; // ... for its lower note
+	char arpeggio_number;     // MusicXML arpeggiate number: notes of one arpeggio across staves share it
+	int id;                   // index in Score.notes (kept up to date by sort(), so slurs can refer to notes)
 	int measure;        // index into Score.measures
 	// Notation hints from the file (D128); zero for MIDI imports.
 	Accidental accidental;   // printed accidental
@@ -161,6 +176,7 @@ struct Rest
 	char tuplet_normal;
 	bool tuplet_start;
 	bool tuplet_stop;
+	bool fermata;
 	int measure;
 }
 
@@ -221,6 +237,80 @@ struct PedalEvent
 	bool down;
 }
 
+<* A slur between two notes (indices into Score.notes). *>
+struct Slur
+{
+	int from;
+	int to;
+	char placement; // 0 = the engraver decides, 1 = above, 2 = below (file hint, D128)
+}
+
+enum DirKind : char
+{
+	DYNAMIC,   // text = letters as printed ("pp", "sfz", "fp")
+	WORDS,     // expression / tempo text
+	METRONOME, // beat_unit (+ dots) = per_minute
+}
+
+<* Text style of words, as the file asks (D150: Edwin roman / italic / bold). *>
+const char WORDS_ITALIC = 1;
+const char WORDS_BOLD = 2;
+
+<* Something written at a point of a staff: dynamics, words, metronome marks. *>
+struct Direction
+{
+	long tick;
+	int measure;
+	char staff;
+	char placement;  // 0 = default, 1 = above, 2 = below
+	DirKind kind;
+	String text;     // owned
+	char style;      // WORDS_ITALIC | WORDS_BOLD
+	bool tempo;      // words that set the tempo (they come with a tempo sound or metronome mark)
+	NoteType beat_unit;
+	char beat_dots;
+	float per_minute;
+	int velocity;    // DYNAMIC: the file's own playback level (<sound dynamics>), -1 = from the letters
+}
+
+enum SpanKind : char
+{
+	CRESCENDO,
+	DIMINUENDO,
+	OTTAVA,     // shift: notes are printed `shift` octaves lower (8va = 1, 15ma = 2) or higher (8vb = -1)
+	TRILL_LINE, // wavy line after a trill sign
+}
+
+<* A line over a stretch of time on a staff. *>
+struct Span
+{
+	SpanKind kind;
+	long tick;
+	long end;       // exclusive
+	char staff;
+	char placement; // 0 = default, 1 = above, 2 = below
+	ichar shift;
+	char number;    // MusicXML number (how the file matched start and stop)
+}
+
+enum PedalMarkKind : char
+{
+	START,
+	STOP,
+	CHANGE,
+}
+
+<* A printed pedal mark (D166); the sound comes from Score.pedals. *>
+struct PedalMark
+{
+	long tick;
+	int measure;  // the measure it is written in (a release at a measure's end shows before its barline)
+	char staff;
+	PedalMarkKind kind;
+	bool line;   // drawn as a line (with hooks / notches)
+	bool sign;   // drawn as Ped. / ✱
+}
+
 struct Score
 {
 	String title;
@@ -233,6 +323,10 @@ struct Score
 	List{PedalEvent} pedals;
 	List{Rest} rests;
 	List{ClefChange} clefs;
+	List{Slur} slurs;
+	List{Direction} directions;
+	List{Span} spans;
+	List{PedalMark} pedal_marks;
 	char staves;          // 2 for piano
 	bool has_accidentals; // the file prints its own accidentals (MusicXML); else the engraver computes them
 	bool has_beams;       // the file gives beam groups
@@ -254,6 +348,10 @@ fn void Score.init(&self, SourceFormat source, int ppq)
 	self.pedals.init(mem);
 	self.rests.init(mem);
 	self.clefs.init(mem);
+	self.slurs.init(mem);
+	self.directions.init(mem);
+	self.spans.init(mem);
+	self.pedal_marks.init(mem);
 	self.staves = 2;
 	self.title = "".copy(mem);
 	self.composer = "".copy(mem);
@@ -272,6 +370,11 @@ fn void Score.free(&self)
 	self.pedals.free();
 	self.rests.free();
 	self.clefs.free();
+	self.slurs.free();
+	foreach (&d : self.directions) free(d.text);
+	self.directions.free();
+	self.spans.free();
+	self.pedal_marks.free();
 	free(self.title);
 	free(self.composer);
 }
@@ -288,14 +391,31 @@ fn void Score.set_composer(&self, String s)
 	self.composer = s.trim().copy(mem);
 }
 
+<*
+ By onset; at one onset grace notes first (in their written order), then by pitch. Grace notes after their main
+ note carry the onset where the next note starts, but come before what starts there.
+*>
 fn int compare_notes(Note* a, Note* b) @private
 {
 	if (a.tick != b.tick) return a.tick < b.tick ? -1 : 1;
+	if (a.grace_after != b.grace_after) return a.grace_after ? -1 : 1;
 	if (a.grace != b.grace) return a.grace ? -1 : 1;
-	return (int)a.midi - (int)b.midi;
+	if (a.grace && a.grace_order != b.grace_order) return (int)a.grace_order - (int)b.grace_order;
+	if (a.grace && a.voice != b.voice) return (int)a.voice - (int)b.voice;
+	if (a.midi != b.midi) return (int)a.midi - (int)b.midi;
+	return a.id - b.id; // keeps the order stable for notes on one key (two voices)
 }
 
 fn int compare_tempo(TempoChange* a, TempoChange* b) @private => a.tick < b.tick ? -1 : (a.tick > b.tick ? 1 : 0);
+fn int compare_direction(Direction* a, Direction* b) @private => a.tick < b.tick ? -1 : (a.tick > b.tick ? 1 : (int)a.staff - (int)b.staff);
+fn int compare_span(Span* a, Span* b) @private => a.tick < b.tick ? -1 : (a.tick > b.tick ? 1 : (int)a.kind - (int)b.kind);
+<* At one tick a release comes before a press (the previous run ends, a new one starts). *>
+fn int compare_pedal_mark(PedalMark* a, PedalMark* b) @private
+{
+	if (a.tick != b.tick) return a.tick < b.tick ? -1 : 1;
+	const int[3] ORDER = { 2, 0, 1 }; // START, STOP, CHANGE
+	return ORDER[a.kind.ordinal] - ORDER[b.kind.ordinal];
+}
 fn int compare_rest(Rest* a, Rest* b) @private
 {
 	if (a.tick != b.tick) return a.tick < b.tick ? -1 : 1;
@@ -315,10 +435,30 @@ fn int compare_pedal(PedalEvent* a, PedalEvent* b) @private
 	return a.down ? 1 : -1;
 }
 
-<* Sorts notes by onset (grace notes first, then by pitch), tempos and pedal events by tick. *>
+<*
+ Sorts notes by onset (grace notes first, then by pitch), tempos, pedal events and the other lists by tick.
+ Slurs follow their notes: Note.id is the note's index before sorting (importers set it) and after.
+*>
 fn void Score.sort(&self)
 {
+	sz n = self.notes.len();
+	foreach (i, &note : self.notes) note.id = (int)i;
 	sort::quicksort(self.notes.array_view(), &compare_notes);
+	if (self.slurs.len())
+	{
+		int[] at = mem::new_array(int, n);
+		defer free(at);
+		foreach (i, &note : self.notes) at[note.id] = (int)i;
+		foreach (&sl : self.slurs)
+		{
+			if (sl.from >= 0 && sl.from < n) sl.from = at[sl.from];
+			if (sl.to >= 0 && sl.to < n) sl.to = at[sl.to];
+		}
+	}
+	foreach (i, &note : self.notes) note.id = (int)i;
+	sort::quicksort(self.directions.array_view(), &compare_direction);
+	sort::quicksort(self.spans.array_view(), &compare_span);
+	sort::quicksort(self.pedal_marks.array_view(), &compare_pedal_mark);
 	sort::quicksort(self.tempos.array_view(), &compare_tempo);
 	sort::quicksort(self.pedals.array_view(), &compare_pedal);
 	sort::quicksort(self.rests.array_view(), &compare_rest);
@@ -399,8 +539,10 @@ fn int Score.measure_at(&self, long tick)
 
 fn void Score.assign_measures(&self)
 {
-	foreach (&n : self.notes) n.measure = math::max(self.measure_at(n.tick), 0);
+	// Grace notes after a measure's last note belong to it, although they sit where the next one starts.
+	foreach (&n : self.notes) n.measure = math::max(self.measure_at(n.grace_after ? n.tick - 1 : n.tick), 0);
 	foreach (&r : self.rests) r.measure = math::max(self.measure_at(r.tick), 0);
+	foreach (&d : self.directions) d.measure = math::max(self.measure_at(d.tick), 0);
 }
 
 <* The clef of a staff at a tick (the last change at or before it); G clef / F clef by default. *>
@@ -568,4 +710,66 @@ fn List{int} Score.play_order(&self, Allocator allocator)
 		i++;
 	}
 	return order;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ornament pitches (D162, D163)
+
+fn int alter_of(Accidental a)
+{
+	switch (a)
+	{
+		case SHARP: case NATURAL_SHARP: return 1;
+		case FLAT: case NATURAL_FLAT: return -1;
+		case DOUBLE_SHARP: return 2;
+		case DOUBLE_FLAT: return -2;
+		default: return 0;
+	}
+}
+
+<* How a key signature alters a diatonic step (0..6 = C..B). *>
+fn int key_alter(KeySig key, int step)
+{
+	const int[7] SHARP_ORDER = { 3, 0, 4, 1, 5, 2, 6 }; // F C G D A E B
+	int f = key.fifths;
+	for (int i = 0; i < math::abs(f) && i < 7; i++)
+	{
+		int s = f > 0 ? SHARP_ORDER[i] : SHARP_ORDER[6 - i];
+		if (s == step) return f > 0 ? 1 : -1;
+	}
+	return 0;
+}
+
+<*
+ MIDI note of the step above (upper) or below a written note, for trills, turns and mordents: with the accidental
+ printed with the ornament, else as an earlier note on that step in the measure (same staff) has it, else as the
+ key signature has it.
+*>
+fn int Score.ornament_neighbour(&self, int ni, bool upper)
+{
+	Note* n = &self.notes[ni];
+	int d = (int)n.octave * 7 + n.step + (upper ? 1 : -1);
+	int step = (d % 7 + 7) % 7;
+	int octave = (d - step) / 7;
+	Accidental a = upper ? n.orn_acc_above : n.orn_acc_below;
+	int alter;
+	if (a != NONE)
+	{
+		alter = alter_of(a);
+	}
+	else
+	{
+		Measure* m = n.measure >= 0 && n.measure < self.measures.len() ? &self.measures[n.measure] : null;
+		alter = m ? key_alter(m.key, step) : 0;
+		if (m)
+		{
+			foreach (&o : self.notes)
+			{
+				if (o.tick >= n.tick) break;
+				if (o.tick < m.tick || o.staff != n.staff || o.step != step || o.octave != octave) continue;
+				alter = o.alter;
+			}
+		}
+	}
+	return math::clamp(pitch_to_midi(step, alter, octave), 0, 127);
 }

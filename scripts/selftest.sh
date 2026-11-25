@@ -37,6 +37,16 @@ else
 	echo "FAIL  sheet (see $log)"
 	fail=1
 fi
+# The rest of the notation (milestone 2 step 3): grace notes, ornaments, slurs, dynamics, pedal, ...
+log=build/shots/notation.log
+if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \
+   xvfb-run -a -s "-screen 0 1280x720x24" "$bin" --selftest sheet --sheet test/data/engrave/notation.musicxml --frames 60 \
+   --screenshot build/shots/notation.png >"$log" 2>&1 && ! grep -q '^layout:' "$log"; then
+	echo "ok    notation"
+else
+	echo "FAIL  notation (see $log)"
+	fail=1
+fi
 # The play screen (milestone 2 step 2), Wait mode on the features fixture.
 log=build/shots/play.log
 if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \

@@ -306,6 +306,46 @@ fn float Renderer.glyph(&self, Font* font, uint codepoint, float x, float y, flo
 	return g.advance * f;
 }
 
+<*
+ Draws one glyph turned a quarter turn anticlockwise about its pen position (x, y): what runs to the right in the
+ font runs upwards (arpeggio wiggles).
+*>
+fn void Renderer.glyph_turned(&self, Font* font, uint codepoint, float x, float y, float size, Color c)
+{
+	float f = font.factor(size);
+	Glyph* g = font.glyph(codepoint);
+	float k = 1;
+	if (size * self.scale > SDF_BIG_ABOVE)
+	{
+		Glyph* big = font.glyph(codepoint | BIG_GLYPH);
+		if (big.owner == font && big.w > 0)
+		{
+			g = big;
+			k = 1.0f / SDF_BIG_FACTOR;
+		}
+	}
+	if (g.w <= 0) return;
+	float fk = f * k;
+	float inv = 1.0f / ATLAS_SIZE;
+	float u0 = g.ax * inv;
+	float v0 = g.ay * inv;
+	float u1 = (float)(g.ax + g.w) * inv;
+	float v1 = (float)(g.ay + g.h) * inv;
+	// Corners of the unturned quad relative to the pen, then (dx, dy) -> (dy, -dx).
+	float l = g.xoff * fk;
+	float t = g.yoff * fk;
+	float r = l + g.w * fk;
+	float b = t + g.h * fk;
+	self.use_texture(font.atlas.tex);
+	uint col = c.pack();
+	float kind = (float)ShapeKind.SDF_GLYPH.ordinal;
+	Vertex* v = self.alloc_quad();
+	v[0] = { .x = x + t, .y = y - l, .u = u0, .v = v0, .color = col, .kind = kind };
+	v[1] = { .x = x + t, .y = y - r, .u = u1, .v = v0, .color = col, .kind = kind };
+	v[2] = { .x = x + b, .y = y - r, .u = u1, .v = v1, .color = col, .kind = kind };
+	v[3] = { .x = x + b, .y = y - l, .u = u0, .v = v1, .color = col, .kind = kind };
+}
+
 <* Draws a single line of text; (x, y) is the top-left of the line box. Returns the width. *>
 fn float Renderer.text(&self, Font* font, String s, float x, float y, float size, Color c)
 {

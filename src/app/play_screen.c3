@@ -95,7 +95,7 @@ fn void App.play_open(&self, String path, String dir)
 		return;
 	}
 	p.loaded = true;
-	engrave::engrave(&p.eng, &p.score, { .measure_numbers = true });
+	engrave::engrave(&p.eng, &p.score, { .measure_numbers = true, .hide_fingering = !self.settings.show_fingering });
 	p.score.pitch_range(&p.key_lo, &p.key_hi);
 	// D18: the keyboard fits the piece, whole octaves from C to B, at least three.
 	p.key_lo = math::max(21, p.key_lo / 12 * 12);
@@ -620,7 +620,7 @@ fn void App.draw_play_sheet(&self, gfx::Rect area)
 				if (key.note != hd.note || p.ses.hand(key.hand) != WAIT) continue;
 				Color col = hand_colour(u, key.hand);
 				if (p.ses.down[key.midi] && p.ses.fresh[key.midi]) col = col.mix(gfx::rgba(255, 255, 255), 0.45f);
-				self.r.glyph(&self.fonts.music, hd.sym.cp, ox + hd.x * sp, oy + hd.y * sp, 4 * sp, col);
+				self.r.glyph(&self.fonts.music, hd.sym.cp, ox + hd.x * sp, oy + hd.y * sp, 4 * sp * hd.scale, col);
 			}
 		}
 	}

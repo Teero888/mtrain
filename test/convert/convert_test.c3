@@ -338,3 +338,30 @@ fn void no_needless_double_sharps() @test
 	Note* g = at(&s, 79, 1);
 	assert(g && g.step == 4 && g.alter == 0, "G natural");
 }
+
+<* D167: the recorded pedal as marks: snapped to the notes, quick lifts become changes, blips are dropped. *>
+fn void pedal_marks_cleaned_up() @test
+{
+	Score s = midi_score(4, 4, 2);
+	defer s.free();
+	for (int q = 0; q < 8; q++) play(&s, q, 1, 60 + q % 3);
+	long p = PPQ;
+	s.pedals.push({ 10, true });                 // down just after beat 1
+	s.pedals.push({ p * 2 + 5, false });         // a quick lift at beat 3 ...
+	s.pedals.push({ p * 2 + 40, true });         // ... (35 ticks): a change
+	s.pedals.push({ p * 4 - 20, false });        // released before bar 2
+	s.pedals.push({ p * 5 + 15, true });         // a long gap: a new start at beat 2 of bar 2
+	s.pedals.push({ p * 5 + 50, false });        // a blip of 35 ticks: dropped
+	s.pedals.push({ p * 6, true });
+	s.pedals.push({ p * 8 - 10, false });
+	convert(&s);
+	long q = s.ppq;
+	PedalMark[] pm = s.pedal_marks.array_view();
+	assert(pm.len == 5, "marks %d", pm.len);
+	assert(pm[0].kind == START && pm[0].tick == 0 && pm[0].staff == 2 && !pm[0].line && !pm[0].sign, "default style (D166)");
+	assert(pm[1].kind == CHANGE && pm[1].tick == 2 * q);
+	assert(pm[2].kind == STOP && pm[2].tick == 4 * q);
+	assert(pm[3].kind == START && pm[3].tick == 6 * q, "the blip at beat 2 is gone: %d", pm[3].tick);
+	assert(pm[4].kind == STOP && pm[4].tick == 8 * q);
+	assert(s.pedals.len() == 8, "Listen still plays the pedal as recorded (D151)");
+}

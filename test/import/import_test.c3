@@ -259,3 +259,123 @@ fn void real_liszt_midi_if_present() @test
 	assert(s.notes.len() > 6000 && s.count_hand(LEFT) > 2000 && s.count_hand(RIGHT) > 3000);
 	assert(math::abs(s.duration_seconds() - 526.4) < 1.0, "duration %f", s.duration_seconds());
 }
+
+<* The rest of D33 (M2 step 3): grace notes, ornaments, slurs, lines, directions, pedal styles, cross-staff hands. *>
+fn void musicxml_notation() @test
+{
+	Score s;
+	importer::import_file(&s, "test/data/engrave/notation.musicxml")!!;
+	defer s.free();
+	assert(s.ppq == 4);
+	Note* grace_d = null;
+	int graces = 0;
+	foreach (&n : s.notes)
+	{
+		if (!n.grace) continue;
+		graces++;
+		if (n.midi == 74) grace_d = n;
+	}
+	assert(graces == 3 && grace_d && grace_d.grace_slash && grace_d.tick == 0 && grace_d.grace_order == 1);
+	// The two beamed grace notes of measure 2 keep their order (A before B) although sorted by onset.
+	sz a6 = 0;
+	sz b6 = 0;
+	foreach (i, &n : s.notes)
+	{
+		if (n.grace && n.midi == 93) a6 = i;
+		if (n.grace && n.midi == 95) b6 = i;
+	}
+	assert(a6 < b6 && s.notes[a6].grace_order == 1 && s.notes[b6].grace_order == 2 && !s.notes[a6].grace_slash);
+	// Slurs follow their notes through sorting.
+	assert(s.slurs.len() == 2);
+	foreach (&sl : s.slurs)
+	{
+		Note* a = &s.notes[sl.from];
+		Note* b = &s.notes[sl.to];
+		if (a.staff == 1) assert(a.midi == 72 && b.midi == 79 && sl.placement == 0, "C5 to G5");
+		if (a.staff == 2) assert(a.midi == 43 && b.midi == 50 && sl.placement == 2, "G2 to D3, below");
+	}
+	// Lines: hairpins, the ottava and the trill's wavy line.
+	int found = 0;
+	foreach (&sp : s.spans)
+	{
+		switch (sp.kind)
+		{
+			case CRESCENDO: assert(sp.tick == 16 && sp.end == 24 && sp.staff == 1 && sp.placement == 2); found |= 1;
+			case DIMINUENDO: assert(sp.tick == 48 && sp.end == 64); found |= 2;
+			case OTTAVA: assert(sp.tick == 16 && sp.end == 24 && sp.shift == 1 && sp.staff == 1); found |= 4;
+			case TRILL_LINE: assert(sp.tick == 8 && sp.end == 12); found |= 8;
+		}
+	}
+	assert(found == 15, "spans %d", found);
+	// Directions.
+	int dirs = 0;
+	foreach (&d : s.directions)
+	{
+		if (d.kind == WORDS && d.text == "Allegro") { assert(d.tempo && (d.style & score::WORDS_BOLD) && d.placement == 1); dirs |= 1; }
+		if (d.kind == METRONOME) { assert(d.per_minute == 120 && d.beat_unit == QUARTER && d.tick == 0); dirs |= 2; }
+		if (d.kind == WORDS && d.text == "dolce") { assert((d.style & score::WORDS_ITALIC) && d.placement == 2 && d.tick == 32); dirs |= 4; }
+		if (d.kind == DYNAMIC && d.text == "sfz") { assert(d.tick == 40 && d.measure == 2); dirs |= 8; }
+	}
+	assert(dirs == 15, "directions %d", dirs);
+	// Pedal: a bracket line with a change (measures 1-2), then Ped./✱ signs (measures 3-4); the release at the end
+	// of measure 2 stays in measure 2.
+	assert(s.pedal_marks.len() == 5);
+	PedalMark* pm = s.pedal_marks.array_view().ptr;
+	assert(pm[0].kind == START && pm[0].tick == 0 && pm[0].line && !pm[0].sign && pm[0].staff == 2);
+	assert(pm[1].kind == CHANGE && pm[1].tick == 8);
+	assert(pm[2].kind == STOP && pm[2].tick == 32 && pm[2].measure == 1);
+	assert(pm[3].kind == START && pm[3].tick == 32 && pm[3].sign && !pm[3].line);
+	assert(pm[4].kind == STOP && pm[4].tick == 56);
+	assert(s.pedals.len() == 6, "sound: down, up+down at the change, up, down, up");
+	// Ornaments, arpeggios, tremolos, fermatas.
+	foreach (&n : s.notes)
+	{
+		if (n.tick == 8 && n.midi == 78) assert((n.ornaments & score::ORN_TRILL) && n.orn_acc_above == SHARP);
+		if (n.tick == 20 && n.midi == 98) assert(n.ornaments & score::ORN_TURN);
+		if (n.tick == 24) assert(n.ornaments & score::ORN_INVERTED_MORDENT);
+		if (n.tick == 28) assert((n.ornaments & score::ORN_MORDENT) && (n.articulations & score::ART_STACCATISSIMO));
+		if (n.tick == 32) assert((n.ornaments & (score::ORN_ARPEGGIO | score::ORN_ARPEGGIO_UP)) == (score::ORN_ARPEGGIO | score::ORN_ARPEGGIO_UP) && n.arpeggio_number == 1);
+		if (n.tick == 40 && n.midi == 72) assert(n.tremolo == 2 && n.tremolo_type == 1);
+		if (n.tick == 44 && n.midi == 76) assert(n.tremolo == 2 && n.tremolo_type == 2);
+		if (n.tick == 36 && n.midi == 48) assert(n.tremolo == 3 && (n.ornaments & score::ORN_TREMOLO));
+		if (n.tick == 56 && n.staff == 1) assert(n.articulations & score::ART_FERMATA);
+	}
+	bool rest_fermata = false;
+	foreach (&r : s.rests) if (r.tick == 56 && r.staff == 2) rest_fermata = r.fermata;
+	assert(rest_fermata);
+	// D165: the right hand's eighths drawn on the lower staff stay right hand.
+	foreach (&n : s.notes)
+	{
+		if (n.tick >= 48 && n.tick < 56 && n.staff == 2 && n.voice == 1) assert(n.hand == RIGHT, "cross-staff note %d", n.midi);
+		if (n.tick == 48 && n.voice == 5) assert(n.hand == LEFT);
+	}
+	// D164: p, an accent, a crescendo to mf, staccato and staccatissimo lengths.
+	foreach (&n : s.notes)
+	{
+		if (n.tick == 0 && n.midi == 72) assert(n.velocity == 49 && n.perf_duration == 2, "staccato C5: v %d len %d", n.velocity, n.perf_duration);
+		if (n.tick == 12 && n.midi == 79) assert(n.velocity == 49 + 16, "accent");
+		if (n.tick == 20 && n.midi == 98) assert(n.velocity == 65, "half way up the crescendo: %d", n.velocity);
+		if (n.tick == 24 && n.midi == 76) assert(n.velocity == 80, "mf");
+		if (n.tick == 28 && n.midi == 78) assert(n.perf_duration == 1, "staccatissimo");
+	}
+}
+
+<* A file lists one voice after the other: a slur or hairpin can stop (first voice) before it starts (second). *>
+fn void musicxml_stops_before_starts() @test
+{
+	String text = `<?xml version="1.0"?><score-partwise><part-list><score-part id="P1"/></part-list><part id="P1">
+<measure number="1"><attributes><divisions>1</divisions><time><beats>2</beats><beat-type>4</beat-type></time></attributes>
+<note><pitch><step>C</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type></note>
+<note><pitch><step>D</step><octave>5</octave></pitch><duration>1</duration><voice>1</voice><type>quarter</type><notations><slur type="stop" number="1"/></notations></note>
+<direction><direction-type><wedge type="stop" number="1"/></direction-type></direction>
+<backup><duration>2</duration></backup>
+<direction><direction-type><wedge type="crescendo" number="1"/></direction-type></direction>
+<note><pitch><step>E</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type><notations><slur type="start" number="1"/></notations></note>
+<note><pitch><step>F</step><octave>4</octave></pitch><duration>1</duration><voice>2</voice><type>quarter</type></note>
+</measure></part></score-partwise>`;
+	Score s;
+	importer::import_musicxml(&s, text)!!;
+	defer s.free();
+	assert(s.slurs.len() == 1 && s.notes[s.slurs[0].from].midi == 64 && s.notes[s.slurs[0].to].midi == 74, "E4 to D5");
+	assert(s.spans.len() == 1 && s.spans[0].kind == CRESCENDO && s.spans[0].tick == 0 && s.spans[0].end == 2);
+}

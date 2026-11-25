@@ -360,3 +360,179 @@ fn void flat_fortissimo_is_softened() @test
 	defer td.free();
 	assert(td.notes[3].velocity == 115 && td.notes[0].velocity == 40, "dynamics kept");
 }
+
+<* A note with its written pitch (ornaments need the step; C major). *>
+fn Note* pitched(Score* s, double q, double len, int midi, int step, int octave, Hand h = RIGHT)
+{
+	note(s, q, len, midi, h);
+	Note* n = &s.notes[^1];
+	n.step = (char)step;
+	n.octave = (char)octave;
+	n.type = QUARTER;
+	return n;
+}
+
+fn PlayNote*[] played(Timeline* t, double from, double to)
+{
+	PlayNote*[] out = mem::talloc_array(PlayNote*, t.notes.len());
+	sz n = 0;
+	foreach (&p : t.notes) if (p.on >= from - 1e-9 && p.on < to - 1e-9) out[n++] = p;
+	return out[:n];
+}
+
+<* D163: trills, mordents and turns are played as notes. *>
+fn void ornaments_are_played_out() @test
+{
+	Score s = bars(1); // 120 bpm: a quarter is 0.5 s, a 32nd 0.0625 s
+	defer s.free();
+	pitched(&s, 0, 1, 72, 0, 5).ornaments = score::ORN_TRILL;           // C5 trill
+	pitched(&s, 1, 1, 76, 2, 5).ornaments = score::ORN_MORDENT;         // E5 mordent (lower)
+	pitched(&s, 2, 1, 79, 4, 5).ornaments = score::ORN_TURN;            // G5 turn
+	pitched(&s, 3, 1, 72, 0, 5).ornaments = score::ORN_INVERTED_MORDENT;
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	PlayNote*[] trill = played(&t, 0, 0.5);
+	assert(trill.len == 7, "a 32nd trill over a quarter, ending on the note: %d", trill.len);
+	foreach (i, p : trill) assert(p.midi == (i % 2 == 0 ? 72 : 74), "C D C D ...");
+	assert(math::abs(trill[^1].off - 0.5) < 1e-6);
+	PlayNote*[] mordent = played(&t, 0.5, 1.0);
+	assert(mordent.len == 3 && mordent[0].midi == 76 && mordent[1].midi == 74 && mordent[2].midi == 76);
+	assert(math::abs(mordent[2].off - 1.0) < 1e-6, "the last note is held");
+	PlayNote*[] turn = played(&t, 1.0, 1.5);
+	assert(turn.len == 4 && turn[0].midi == 81 && turn[1].midi == 79 && turn[2].midi == 77 && turn[3].midi == 79, "A G F G");
+	PlayNote*[] upper = played(&t, 1.5, 2.0);
+	assert(upper.len == 3 && upper[1].midi == 74, "inverted mordent: C D C");
+}
+
+<* D163: slashed grace notes just before the beat, unslashed ones on the beat taking time; arpeggios roll. *>
+fn void grace_notes_and_arpeggios() @test
+{
+	Score s = bars(1);
+	defer s.free();
+	note(&s, 0, 1, 60);
+	note(&s, 1, 0, 74);       // slashed grace before the E on beat 2
+	s.notes[^1].grace = true;
+	s.notes[^1].grace_slash = true;
+	s.notes[^1].grace_order = 1;
+	note(&s, 1, 1, 76);
+	note(&s, 2, 0, 74);       // an eighth appoggiatura before the half note on beat 3
+	s.notes[^1].grace = true;
+	s.notes[^1].grace_order = 1;
+	s.notes[^1].type = EIGHTH;
+	note(&s, 2, 2, 72);
+	for (int i = 0; i < 3; i++)
+	{
+		note(&s, 0, 1, 48 + i * 4, LEFT); // a rolled C major chord in the left hand on beat 1
+		s.notes[^1].ornaments = score::ORN_ARPEGGIO;
+	}
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	PlayNote* g1 = null;
+	PlayNote* e = null;
+	PlayNote* g2 = null;
+	PlayNote* c = null;
+	double[3] roll;
+	foreach (&p : t.notes)
+	{
+		if (p.midi == 74 && p.on < 0.75) g1 = p;
+		if (p.midi == 74 && p.on >= 0.75) g2 = p;
+		if (p.midi == 76) e = p;
+		if (p.midi == 72) c = p;
+		if (p.hand == LEFT) roll[(p.midi - 48) / 4] = p.on;
+	}
+	assert(g1 && e && g1.on < 0.5 && g1.off <= 0.5 + 1e-9 && math::abs(e.on - 0.5) < 1e-9, "acciaccatura before the beat");
+	assert(g2 && c && math::abs(g2.on - 1.0) < 1e-9 && math::abs(c.on - 1.25) < 1e-9, "appoggiatura on the beat: the C waits an eighth");
+	assert(math::abs(c.off - 2.0) < 1e-9, "the main note still ends on time");
+	assert(roll[0] == 0 && roll[1] > roll[0] && roll[2] > roll[1] && roll[2] < 0.1, "rolled from the bottom");
+}
+
+<* D164: a fermata holds twice as long; what follows (and the metronome) waits. *>
+fn void fermata_holds() @test
+{
+	Score s = bars(2);
+	defer s.free();
+	note(&s, 0, 1, 60);
+	note(&s, 3, 1, 67);
+	s.notes[^1].articulations = score::ART_FERMATA;
+	note(&s, 4, 1, 72);
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	assert(math::abs(t.bars[1].sec - 2.5) < 1e-9, "bar 2 starts half a second later: %f", t.bars[1].sec);
+	PlayNote* g = null;
+	foreach (&p : t.notes) if (p.midi == 67) g = p;
+	assert(g && math::abs(g.on - 1.5) < 1e-9 && math::abs(g.off - 2.5) < 1e-9, "held twice as long");
+	assert(math::abs(t.length - 4.5) < 1e-9);
+	assert(t.beats.len() == 8 && math::abs(t.beats[4].sec - 2.5) < 1e-9, "the next beat waits");
+}
+
+<* D162: grace notes and the notes of a mordent are steps; the chord's other notes stay held. *>
+fn void wait_steps_for_ornaments() @test
+{
+	Score s = bars(1);
+	defer s.free();
+	note(&s, 0, 0, 74);     // slashed grace D5 before C5
+	s.notes[^1].grace = true;
+	s.notes[^1].grace_slash = true;
+	s.notes[^1].grace_order = 1;
+	note(&s, 0, 1, 72);
+	pitched(&s, 1, 1, 76, 2, 5).ornaments = score::ORN_MORDENT; // E5 with a mordent ...
+	note(&s, 1, 1, 48, LEFT);                                   // ... over a left-hand C3
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	assert(t.chords.len() == 5, "grace, C, E+C3, D, E: %d", t.chords.len());
+	assert(t.keys[t.chords[0].first].midi == 74 && t.keys[t.chords[1].first].midi == 72);
+	assert(t.chords[3].main == 2 && t.keys[t.chords[3].first].midi == 74 && t.keys[t.chords[4].first].midi == 76);
+	Session ses;
+	ses.init(&t, WAIT, WAIT, 1, false);
+	defer ses.free();
+	ses.start(0);
+	ses.key_down(74, 0.1);
+	assert(ses.chord == 1, "the grace note first");
+	ses.key_up(74, 0.15);
+	ses.key_down(72, 0.2);
+	ses.key_up(72, 0.3);
+	assert(ses.chord == 2);
+	ses.key_down(76, 0.4);
+	ses.key_down(48, 0.42);
+	assert(ses.chord == 3, "the chord");
+	ses.key_up(76, 0.5);
+	ses.key_down(74, 0.55);
+	assert(ses.chord == 4 && ses.ghosts.len() == 0, "the lower note, with the left hand's C still held");
+	ses.key_up(74, 0.6);
+	ses.key_down(76, 0.65);
+	assert(ses.chord == 5, "back to the main note");
+}
+
+<* D162: an arpeggiated chord may be rolled (the 120 ms window doesn't apply). *>
+fn void rolled_chord_in_wait_mode() @test
+{
+	Score s = bars(1);
+	defer s.free();
+	for (int i = 0; i < 3; i++)
+	{
+		note(&s, 0, 1, 60 + i * 4);
+		s.notes[^1].ornaments = score::ORN_ARPEGGIO;
+	}
+	note(&s, 1, 1, 72);
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	assert(t.chords[0].rolled && !t.chords[1].rolled);
+	Session ses;
+	ses.init(&t, WAIT, WAIT, 1, false);
+	defer ses.free();
+	ses.start(0);
+	ses.key_down(60, 0.0);
+	ses.key_down(64, 0.3);
+	ses.key_down(68, 0.6);
+	assert(ses.chord == 1, "rolled over 600 ms");
+}

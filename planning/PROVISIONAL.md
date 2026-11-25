@@ -518,3 +518,78 @@ of the Liszt Rhapsody No. 2 and four Für Elise files from `~/midi`.
   Settings screen: the status message sits beside Save / Reload / Defaults, so the button row ends at the panel
   padding at every UI scale, with a divider above it.
 
+
+## Milestone 2 step 3: rest of D33 (D162–D169, 2026-11-25)
+
+Checked against MuseScore 4.7's SVG output of the hand-written fixture `test/data/engrave/notation.musicxml` and of
+six CC0 OpenScore Lieder piano parts (D169; kept outside the repo).
+- **PV112 How written files sound (D164):** dynamic levels as velocities pppp 10, ppp 20, pp 33, p 49, mp 64, mf 80,
+  f 96, ff 112, fff 120, ffff 127 (the file's `<sound dynamics>` wins); marks apply to both staves (as in MuseScore).
+  sf, sfz, fz, rf, rfz: 104 for the notes on their beat only; sffz 116; fp, sfp, sfpp, pf: the first level on the
+  beat, the second after. A hairpin moves the level evenly to the mark at its end (within a quarter after it),
+  else one level (16) up or down. Accent and stress +16, marcato +26. Staccato sounds half its value,
+  staccatissimo a third, portato three quarters, tenuto and the rest in full. Converted MIDI keeps its recorded
+  velocities and timing (D151).
+- **PV113 Pedal marks without a staff** go under the lowest staff; a release written at the end of a measure is
+  drawn before its barline; at one tick a release sorts before a press.
+- **PV114 Grace notes (drawing):** 70 % size (MuseScore), stems up (in a lower voice down), a stroke through the
+  stem and flag of slashed ones; they take room in front of their note (after its accidentals and arpeggio),
+  0.3 apart and 0.45 from it. Grace notes that no note of their voice follows in the measure are drawn after the
+  note before them.
+- **PV115 Ornaments in Listen mode (D163):** a trill starts on the main note and alternates with the note above in
+  32nds at the tempo (55–110 ms per note), an odd number of notes so it ends on the main note; a turn plays upper,
+  main, lower, main in 32nds and holds the last; a delayed turn holds the main note and turns at its end;
+  mordents play main, neighbour, main and hold the last. The neighbour notes follow the accidental printed with
+  the ornament, else an earlier note on that step in the bar, else the key. Slashed grace notes come just before
+  the beat (a 32nd each, at most 70 ms); unslashed ones start on the beat with their written value, together at
+  most half the main note, which waits for them (its voice only). Tremolo strokes repeat the note (1 stroke 8ths,
+  2 16ths, 3 32nds); a two-note tremolo alternates its notes. An arpeggio rolls 35 ms per note from the bottom
+  (from the top when the file says down); the notes end together.
+- **PV116 Fermatas (D164):** the time under a note or rest with a fermata (its written length; fermatas at one
+  moment in several voices merge) runs twice as long, in steady and rubato tempo; metronome clicks under it are
+  skipped.
+- **PV117 Wait-mode steps (D162):** grace notes are steps at their main note's beat, in written order (those after
+  a note first); a turn's first step is the chord with the upper note (inverted turn: lower) instead of the main
+  note, then main, lower, main; a delayed turn: the chord, then upper, main, lower, main; mordents: the chord,
+  then the neighbour, then the main note. During these steps the chord's other notes count as held (D160). A
+  rolled chord has no 120 ms window. Trills and tremolos: their notes as written (a two-note tremolo: both
+  notes once).
+- **PV118 Placement (MuseScore-like):** staccato, staccatissimo and tenuto next to the notehead, in a space when
+  inside the staff (with several voices on the stem side); fingering next to them (Edwin 1.6; above, on the
+  lowest staff of a grand staff below; chords stacked); accents, ornaments and fermatas are placed after the
+  slurs, outside them, ornaments and fermatas at least 0.6 outside the staff, accidentals of ornaments at 60 %
+  above / below the sign. Dynamics centred on their note with the baseline at least 2.3 below the staff,
+  hairpins (1.2 open, 0.12 thick) with their middle at least 2.45 below (both measured from MuseScore); a row of
+  touching dynamics and hairpins shares one height; a hairpin starts after a dynamic at its start and stops
+  before one at its end. Words above unless the file says below (Edwin roman 2.0, italic as the file says, bold
+  2.4 for tempo text); words and a metronome mark at one point go on one line ("Allegro ♩ = 120"). Ottavas as
+  "8" / "15" (MuseScore 4's style) with a dashed line and a hook at the last note. A trill's wavy line runs to
+  its end. Everything placed outside the staff keeps 0.5 from what is there (per-staff skylines).
+- **PV119 Slurs:** on the file's side, else below when both ends have their stems up and above otherwise (with
+  several voices on the first note's stem side); they end 0.75 off the notehead, or just past the stem end on the
+  stem side. Drawn as cubic curves (control points a quarter of the length in from each end), 0.05–0.21 thick
+  (Leland). They clear their own voice's notes, stems, beams and close marks by 0.4: first by bending more (up to
+  1 + 0.25 × length, at most 4), then by moving out (at most 2.5; past that they may cross). A slur from one staff
+  to the other belongs to the whole system so it doesn't push the staves apart; one continuing after a jump gets
+  a stub, like ties.
+- **PV120 Arpeggios:** Leland's wiggle turned upright (the renderer can now draw a glyph turned a quarter), 1.1
+  room left of the chord, the arrow at the end it rolls to when the file gives a direction; chords the file links
+  (same number) across the staves get one long arpeggio. Non-arpeggio: a bracket.
+- **PV121 Tremolo strokes:** on the stem, halfway between the notehead and the stem end (above a stemless note);
+  two-note tremolos as beams between the two stems, clear of half-note stems.
+- **PV122 Cross-staff (D165):** a voice's own staff is the one with at least two thirds of its notes; notes on the
+  other staff keep its hand unless the voice sounds on both staves at the same time in that measure (then it is
+  two parts sharing a number and hands go by staff). Beams over both staves run level between them; stems from
+  the upper staff come down to the beam's lower edge, stems from the lower staff up to its upper edge; further
+  beams stack towards the first chord's notes. Stem directions from the file, else upper staff down, lower up.
+- **PV123 Starts and stops** of slurs, hairpins, ottavas and wavy lines are paired in time order once the whole
+  file is read (a file lists one voice after the other, so a hairpin under the second voice can stop on the first
+  voice's last note before it starts in the file); a line never stopped ends with the piece.
+- **PV124 MIDI pedal marks (D167):** each press and release snapped to the nearest converted onset within a 16th,
+  else to the 16th grid; a lift shorter than a 16th becomes a change; a press shorter than a 16th is dropped;
+  under the lowest staff in the default style (Ped. + line).
+- **PV125 Known gaps after step 3:** dynamics are not centred between the staves (MuseScore's own output of these
+  files doesn't do it either); a long hairpin or slur over a passage with very high or low notes can push the
+  staves apart for the whole piece (D149); grace notes after a note in the middle of a measure count as before
+  the next note; only one ornament per chord is drawn and played; no "cresc." dash lines (the words are shown);
+  wrong-note ghosts ignore ottavas.

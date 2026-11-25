@@ -17,69 +17,136 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# (C3 enum name, SMuFL glyph name, codepoint)
+# (C3 enum name, SMuFL glyph name); codepoints and advance widths come from Leland.otf by name
 GLYPHS = [
-    ("BRACE", "brace", 0xE000),
-    ("REPEAT_DOT", "repeatDot", 0xE044),
-    ("SEGNO", "segno", 0xE047),
-    ("CODA", "coda", 0xE048),
-    ("G_CLEF", "gClef", 0xE050),
-    ("G_CLEF_8VB", "gClef8vb", 0xE052),
-    ("G_CLEF_8VA", "gClef8va", 0xE053),
-    ("C_CLEF", "cClef", 0xE05C),
-    ("F_CLEF", "fClef", 0xE062),
-    ("F_CLEF_8VB", "fClef8vb", 0xE064),
-    ("PERCUSSION_CLEF", "unpitchedPercussionClef1", 0xE069),
-    ("G_CLEF_CHANGE", "gClefChange", 0xE07A),
-    ("C_CLEF_CHANGE", "cClefChange", 0xE07B),
-    ("F_CLEF_CHANGE", "fClefChange", 0xE07C),
-    ("TIME_SIG_0", "timeSig0", 0xE080),
-    ("TIME_SIG_1", "timeSig1", 0xE081),
-    ("TIME_SIG_2", "timeSig2", 0xE082),
-    ("TIME_SIG_3", "timeSig3", 0xE083),
-    ("TIME_SIG_4", "timeSig4", 0xE084),
-    ("TIME_SIG_5", "timeSig5", 0xE085),
-    ("TIME_SIG_6", "timeSig6", 0xE086),
-    ("TIME_SIG_7", "timeSig7", 0xE087),
-    ("TIME_SIG_8", "timeSig8", 0xE088),
-    ("TIME_SIG_9", "timeSig9", 0xE089),
-    ("TIME_SIG_COMMON", "timeSigCommon", 0xE08A),
-    ("TIME_SIG_CUT", "timeSigCutCommon", 0xE08B),
-    ("NOTEHEAD_DOUBLE_WHOLE", "noteheadDoubleWhole", 0xE0A0),
-    ("NOTEHEAD_WHOLE", "noteheadWhole", 0xE0A2),
-    ("NOTEHEAD_HALF", "noteheadHalf", 0xE0A3),
-    ("NOTEHEAD_BLACK", "noteheadBlack", 0xE0A4),
-    ("AUGMENTATION_DOT", "augmentationDot", 0xE1E7),
-    ("FLAG_8TH_UP", "flag8thUp", 0xE240),
-    ("FLAG_8TH_DOWN", "flag8thDown", 0xE241),
-    ("FLAG_16TH_UP", "flag16thUp", 0xE242),
-    ("FLAG_16TH_DOWN", "flag16thDown", 0xE243),
-    ("FLAG_32ND_UP", "flag32ndUp", 0xE244),
-    ("FLAG_32ND_DOWN", "flag32ndDown", 0xE245),
-    ("FLAG_64TH_UP", "flag64thUp", 0xE246),
-    ("FLAG_64TH_DOWN", "flag64thDown", 0xE247),
-    ("FLAG_128TH_UP", "flag128thUp", 0xE248),
-    ("FLAG_128TH_DOWN", "flag128thDown", 0xE249),
-    ("ACCIDENTAL_FLAT", "accidentalFlat", 0xE260),
-    ("ACCIDENTAL_NATURAL", "accidentalNatural", 0xE261),
-    ("ACCIDENTAL_SHARP", "accidentalSharp", 0xE262),
-    ("ACCIDENTAL_DOUBLE_SHARP", "accidentalDoubleSharp", 0xE263),
-    ("ACCIDENTAL_DOUBLE_FLAT", "accidentalDoubleFlat", 0xE264),
-    ("ACCIDENTAL_NATURAL_FLAT", "accidentalNaturalFlat", 0xE267),
-    ("ACCIDENTAL_NATURAL_SHARP", "accidentalNaturalSharp", 0xE268),
-    ("ACCIDENTAL_PARENS_LEFT", "accidentalParensLeft", 0xE26A),
-    ("ACCIDENTAL_PARENS_RIGHT", "accidentalParensRight", 0xE26B),
-    ("REST_DOUBLE_WHOLE", "restDoubleWhole", 0xE4E2),
-    ("REST_WHOLE", "restWhole", 0xE4E3),
-    ("REST_HALF", "restHalf", 0xE4E4),
-    ("REST_WHOLE_LEGER", "restWholeLegerLine", 0xE4F4),
-    ("REST_HALF_LEGER", "restHalfLegerLine", 0xE4F5),
-    ("REST_QUARTER", "restQuarter", 0xE4E5),
-    ("REST_8TH", "rest8th", 0xE4E6),
-    ("REST_16TH", "rest16th", 0xE4E7),
-    ("REST_32ND", "rest32nd", 0xE4E8),
-    ("REST_64TH", "rest64th", 0xE4E9),
-    ("REST_128TH", "rest128th", 0xE4EA),
+    ("BRACE", "brace"),
+    ("REPEAT_DOT", "repeatDot"),
+    ("SEGNO", "segno"),
+    ("CODA", "coda"),
+    ("G_CLEF", "gClef"),
+    ("G_CLEF_8VB", "gClef8vb"),
+    ("G_CLEF_8VA", "gClef8va"),
+    ("C_CLEF", "cClef"),
+    ("F_CLEF", "fClef"),
+    ("F_CLEF_8VB", "fClef8vb"),
+    ("PERCUSSION_CLEF", "unpitchedPercussionClef1"),
+    ("G_CLEF_CHANGE", "gClefChange"),
+    ("C_CLEF_CHANGE", "cClefChange"),
+    ("F_CLEF_CHANGE", "fClefChange"),
+    ("TIME_SIG_0", "timeSig0"),
+    ("TIME_SIG_1", "timeSig1"),
+    ("TIME_SIG_2", "timeSig2"),
+    ("TIME_SIG_3", "timeSig3"),
+    ("TIME_SIG_4", "timeSig4"),
+    ("TIME_SIG_5", "timeSig5"),
+    ("TIME_SIG_6", "timeSig6"),
+    ("TIME_SIG_7", "timeSig7"),
+    ("TIME_SIG_8", "timeSig8"),
+    ("TIME_SIG_9", "timeSig9"),
+    ("TIME_SIG_COMMON", "timeSigCommon"),
+    ("TIME_SIG_CUT", "timeSigCutCommon"),
+    ("NOTEHEAD_DOUBLE_WHOLE", "noteheadDoubleWhole"),
+    ("NOTEHEAD_WHOLE", "noteheadWhole"),
+    ("NOTEHEAD_HALF", "noteheadHalf"),
+    ("NOTEHEAD_BLACK", "noteheadBlack"),
+    ("AUGMENTATION_DOT", "augmentationDot"),
+    ("FLAG_8TH_UP", "flag8thUp"),
+    ("FLAG_8TH_DOWN", "flag8thDown"),
+    ("FLAG_16TH_UP", "flag16thUp"),
+    ("FLAG_16TH_DOWN", "flag16thDown"),
+    ("FLAG_32ND_UP", "flag32ndUp"),
+    ("FLAG_32ND_DOWN", "flag32ndDown"),
+    ("FLAG_64TH_UP", "flag64thUp"),
+    ("FLAG_64TH_DOWN", "flag64thDown"),
+    ("FLAG_128TH_UP", "flag128thUp"),
+    ("FLAG_128TH_DOWN", "flag128thDown"),
+    ("ACCIDENTAL_FLAT", "accidentalFlat"),
+    ("ACCIDENTAL_NATURAL", "accidentalNatural"),
+    ("ACCIDENTAL_SHARP", "accidentalSharp"),
+    ("ACCIDENTAL_DOUBLE_SHARP", "accidentalDoubleSharp"),
+    ("ACCIDENTAL_DOUBLE_FLAT", "accidentalDoubleFlat"),
+    ("ACCIDENTAL_NATURAL_FLAT", "accidentalNaturalFlat"),
+    ("ACCIDENTAL_NATURAL_SHARP", "accidentalNaturalSharp"),
+    ("ACCIDENTAL_PARENS_LEFT", "accidentalParensLeft"),
+    ("ACCIDENTAL_PARENS_RIGHT", "accidentalParensRight"),
+    ("REST_DOUBLE_WHOLE", "restDoubleWhole"),
+    ("REST_WHOLE", "restWhole"),
+    ("REST_HALF", "restHalf"),
+    ("REST_WHOLE_LEGER", "restWholeLegerLine"),
+    ("REST_HALF_LEGER", "restHalfLegerLine"),
+    ("REST_QUARTER", "restQuarter"),
+    ("REST_8TH", "rest8th"),
+    ("REST_16TH", "rest16th"),
+    ("REST_32ND", "rest32nd"),
+    ("REST_64TH", "rest64th"),
+    ("REST_128TH", "rest128th"),
+    ("DYNAMIC_P", "dynamicPiano"),
+    ("DYNAMIC_M", "dynamicMezzo"),
+    ("DYNAMIC_F", "dynamicForte"),
+    ("DYNAMIC_R", "dynamicRinforzando"),
+    ("DYNAMIC_S", "dynamicSforzando"),
+    ("DYNAMIC_Z", "dynamicZ"),
+    ("DYNAMIC_N", "dynamicNiente"),
+    ("DYNAMIC_PPPPPP", "dynamicPPPPPP"),
+    ("DYNAMIC_PPPPP", "dynamicPPPPP"),
+    ("DYNAMIC_PPPP", "dynamicPPPP"),
+    ("DYNAMIC_PPP", "dynamicPPP"),
+    ("DYNAMIC_PP", "dynamicPP"),
+    ("DYNAMIC_MP", "dynamicMP"),
+    ("DYNAMIC_MF", "dynamicMF"),
+    ("DYNAMIC_PF", "dynamicPF"),
+    ("DYNAMIC_FF", "dynamicFF"),
+    ("DYNAMIC_FFF", "dynamicFFF"),
+    ("DYNAMIC_FFFF", "dynamicFFFF"),
+    ("DYNAMIC_FFFFF", "dynamicFFFFF"),
+    ("DYNAMIC_FFFFFF", "dynamicFFFFFF"),
+    ("DYNAMIC_FP", "dynamicFortePiano"),
+    ("DYNAMIC_FZ", "dynamicForzando"),
+    ("DYNAMIC_SF", "dynamicSforzando1"),
+    ("DYNAMIC_SFP", "dynamicSforzandoPiano"),
+    ("DYNAMIC_SFPP", "dynamicSforzandoPianissimo"),
+    ("DYNAMIC_SFZ", "dynamicSforzato"),
+    ("DYNAMIC_SFZP", "dynamicSforzatoPiano"),
+    ("DYNAMIC_SFFZ", "dynamicSforzatoFF"),
+    ("DYNAMIC_RF", "dynamicRinforzando1"),
+    ("DYNAMIC_RFZ", "dynamicRinforzando2"),
+    ("ACCENT_ABOVE", "articAccentAbove"),
+    ("ACCENT_BELOW", "articAccentBelow"),
+    ("STACCATO_ABOVE", "articStaccatoAbove"),
+    ("STACCATO_BELOW", "articStaccatoBelow"),
+    ("TENUTO_ABOVE", "articTenutoAbove"),
+    ("TENUTO_BELOW", "articTenutoBelow"),
+    ("STACCATISSIMO_ABOVE", "articStaccatissimoAbove"),
+    ("STACCATISSIMO_BELOW", "articStaccatissimoBelow"),
+    ("MARCATO_ABOVE", "articMarcatoAbove"),
+    ("MARCATO_BELOW", "articMarcatoBelow"),
+    ("STRESS_ABOVE", "articStressAbove"),
+    ("STRESS_BELOW", "articStressBelow"),
+    ("FERMATA_ABOVE", "fermataAbove"),
+    ("FERMATA_BELOW", "fermataBelow"),
+    ("TRILL", "ornamentTrill"),
+    ("TURN", "ornamentTurn"),
+    ("TURN_INVERTED", "ornamentTurnInverted"),
+    ("MORDENT_UPPER", "ornamentShortTrill"),
+    ("MORDENT_LOWER", "ornamentMordent"),
+    ("WIGGLE_TRILL", "wiggleTrill"),
+    ("WIGGLE_ARPEGGIO", "wiggleArpeggiatoUp"),
+    ("WIGGLE_ARPEGGIO_UP_ARROW", "wiggleArpeggiatoUpArrow"),
+    ("WIGGLE_ARPEGGIO_DOWN_ARROW", "wiggleArpeggiatoDownArrow"),
+    ("TREMOLO_1", "tremolo1"),
+    ("TREMOLO_2", "tremolo2"),
+    ("TREMOLO_3", "tremolo3"),
+    ("TREMOLO_4", "tremolo4"),
+    ("PEDAL_PED", "keyboardPedalPed"),
+    ("PEDAL_UP", "keyboardPedalUp"),
+    ("OTTAVA", "ottava"),
+    ("QUINDICESIMA", "quindicesima"),
+    ("MET_WHOLE", "metNoteWhole"),
+    ("MET_HALF", "metNoteHalfUp"),
+    ("MET_QUARTER", "metNoteQuarterUp"),
+    ("MET_8TH", "metNote8thUp"),
+    ("MET_16TH", "metNote16thUp"),
+    ("MET_DOT", "metAugmentationDot"),
 ]
 
 # Anchor used as "stem attachment" for each glyph family: noteheads give the stem's attachment on the
@@ -103,6 +170,12 @@ DEFAULTS = [
     ("TIE_MIDPOINT_THICKNESS", "tieMidpointThickness"),
     ("TUPLET_BRACKET_THICKNESS", "tupletBracketThickness"),
     ("REPEAT_ENDING_LINE_THICKNESS", "repeatEndingLineThickness"),
+    ("SLUR_ENDPOINT_THICKNESS", "slurEndpointThickness"),
+    ("SLUR_MIDPOINT_THICKNESS", "slurMidpointThickness"),
+    ("HAIRPIN_THICKNESS", "hairpinThickness"),
+    ("PEDAL_LINE_THICKNESS", "pedalLineThickness"),
+    ("OCTAVE_LINE_THICKNESS", "octaveLineThickness"),
+    ("BRACKET_THICKNESS", "subBracketThickness"),
 ]
 
 
@@ -113,8 +186,25 @@ def anchor(anchors, names):
     return [0.0, 0.0]
 
 
+def font_glyphs():
+    """SMuFL name -> (codepoint, advance width in staff spaces) from Leland.otf (needs fontTools)."""
+    try:
+        from fontTools.ttLib import TTFont
+    except ImportError:
+        sys.exit("fontTools is needed (pacman -S python-fonttools / pip install fonttools)")
+    font = TTFont(os.path.join(ROOT, "resources/fonts/Leland.otf"))
+    upem = font["head"].unitsPerEm
+    hmtx = font["hmtx"]
+    out = {}
+    for cp, name in font.getBestCmap().items():
+        if 0xE000 <= cp <= 0xF8FF:
+            out[name] = (cp, hmtx[name][0] / upem * 4)  # SMuFL: 1 em = 4 staff spaces
+    return out
+
+
 def main():
     meta = json.load(open(os.path.join(ROOT, "resources/fonts/Leland.json")))
+    font = font_glyphs()
     bboxes = meta["glyphBBoxes"]
     anchors = meta["glyphsWithAnchors"]
     defaults = meta["engravingDefaults"]
@@ -125,20 +215,24 @@ def main():
                f"({meta.get('fontName', '?')} {meta.get('fontVersion', '?')}). Do not edit.")
     out.append("<*")
     out.append(" SMuFL glyphs the engraver uses: codepoint, bounding box (south-west x/y, north-east x/y) and the")
-    out.append(" stem anchors (up: stemUpSE / flags stemUpNW, down: stemDownNW / flags stemDownSW). Staff spaces, y up.")
+    out.append(" stem anchors (up: stemUpSE / flags stemUpNW, down: stemDownNW / flags stemDownSW), and the advance width.")
+    out.append(" Staff spaces, y up.")
     out.append("*>")
     out.append("module mtrain::engrave;")
     out.append("")
-    out.append("enum Sym : char (uint cp, float x0, float y0, float x1, float y1, float up_x, float up_y, float down_x, float down_y)")
+    out.append("enum Sym : char (uint cp, float x0, float y0, float x1, float y1, float up_x, float up_y, float down_x, float down_y, float adv)")
     out.append("{")
-    for name, smufl, cp in GLYPHS:
+    for name, smufl in GLYPHS:
         if smufl not in bboxes:
             sys.exit(f"{smufl} not in Leland.json")
+        if smufl not in font:
+            sys.exit(f"{smufl} not in Leland.otf")
+        cp, adv = font[smufl]
         bb = bboxes[smufl]
         a = anchors.get(smufl, {})
         up = anchor(a, ANCHOR_UP)
         down = anchor(a, ANCHOR_DOWN)
-        vals = [bb["bBoxSW"][0], bb["bBoxSW"][1], bb["bBoxNE"][0], bb["bBoxNE"][1], up[0], up[1], down[0], down[1]]
+        vals = [bb["bBoxSW"][0], bb["bBoxSW"][1], bb["bBoxNE"][0], bb["bBoxNE"][1], up[0], up[1], down[0], down[1], round(adv, 4)]
         out.append(f"\t{name} {{ 0x{cp:04X}, " + ", ".join(f"{v:g}f" for v in vals) + " },")
     out.append("}")
     out.append("")

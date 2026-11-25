@@ -40,10 +40,15 @@ const float TEXT_SIZE = 2.2;       // volta numbers (roman), D.C. / D.S. / Fine 
 const float VOLTA_Y = -6.2;        // volta line, above the bar numbers
 const float VOLTA_HOOK = 1.9;
 const float REST_CLEAR = 0.3;      // a rest keeps this far from the symbols of other voices (MuseScore-like)
+const float GRACE_SCALE = 0.7;     // grace notes are drawn at 70 % (MuseScore)
+const float GRACE_GAP = 0.3;       // between grace notes
+const float GRACE_MAIN_GAP = 0.45; // last grace note to its main note (or what sticks out left of it)
+const float ARPEGGIO_W = 1.1;      // room an arpeggio takes left of its chord
 
 struct EngraveOptions
 {
 	bool measure_numbers;
+	bool hide_fingering;  // D168: Settings "Show fingering" off
 	float staff_distance; // top line to top line; 0 = automatic (STAFF_GAP, widened so nothing collides)
 }
 
@@ -72,6 +77,18 @@ struct Chord
 	char tup_actual;
 	char tup_bracket;
 	int first_note; // a note index (for tuplet/tie bookkeeping)
+	bool grace;
+	bool grace_after;
+	char grace_order;
+	bool slash;     // acciaccatura
+	float scale;    // 1, GRACE_SCALE for grace notes
+	bool cross;     // drawn on the staff of the other hand (D165): its beams may cross the staves
+	uint arpeggio;  // ORN_ARPEGGIO / ORN_NON_ARPEGGIO bits of its notes
+	char arp_number;
+	int anchor;     // grace notes after a note: the chord they follow
+	bool cross_beam; // its beam runs between the staves (stem and beam belong to the whole system)
+	float gw;       // grace chords: width (accidentals, notehead, flag)
+	float gl;       // grace chords: what sticks out left of x (accidentals)
 }
 
 struct RestItem
@@ -96,6 +113,8 @@ struct Col
 	float left;   // extent to the left of x
 	float right;  // extent to the right of x
 	float pre;    // extra space before (mid-measure clef changes)
+	float grace;  // room for grace notes before it
+	float after;  // room taken on the right by grace notes after its notes
 }
 
 struct NoteInfo
@@ -139,6 +158,13 @@ struct Engraver
 	bool[4] multi;         // staves with several voices in the current measure
 	List{TieOcc} ties;     // tie starts waiting for their end
 	int volta_start;       // measure box index where the current volta bracket started (-1 none)
+	// Kept for the marks drawn after all measures (lines.c3)
+	List{NotePos} occ;     // every drawn note, in drawing order
+	List{sz} box_items;    // first item index of each measure box
+	List{TrillOcc} trills; // trill signs, for their wavy lines
+	List{OuterMark} outer; // accents, ornaments and fermatas, placed after the slurs (lines.c3)
+	Skyline[4] sky;        // lines.c3
+	int sky_bins;
 }
 
 fn void Engraver.init(&self, Score* s, Engraving* out, EngraveOptions opt)
@@ -150,6 +176,10 @@ fn void Engraver.init(&self, Score* s, Engraving* out, EngraveOptions opt)
 	self.rests.init(mem);
 	self.cols.init(mem);
 	self.ties.init(mem);
+	self.occ.init(mem);
+	self.box_items.init(mem);
+	self.trills.init(mem);
+	self.outer.init(mem);
 }
 
 fn void Engraver.free(&self)
@@ -160,6 +190,10 @@ fn void Engraver.free(&self)
 	self.rests.free();
 	self.cols.free();
 	self.ties.free();
+	self.occ.free();
+	self.box_items.free();
+	self.trills.free();
+	self.outer.free();
 }
 
 <*
@@ -259,6 +293,8 @@ fn void Engraver.run(&self)
 	foreach (t : self.ties) self.draw_tie(t, t.x + t.head_w + 2.0f, t.y);
 	out.width = x + 1;
 	out.columns.push({ play_tick, x });
+	// Slurs, lines and text placed around what is drawn (lines.c3).
+	self.late_marks();
 }
 
 fn bool same_clef(ClefChange a, ClefChange b) => a.sign == b.sign && a.line == b.line && a.octave_change == b.octave_change;
@@ -282,7 +318,32 @@ fn float clef_y(ClefChange c, int step, int octave)
 	return ref_y - (float)(d - ref_d) * 0.5f;
 }
 
-fn float Engraver.note_y(&self, Note* n) => self.staff_top(n.staff) + clef_y(self.clef_for(n.staff, n.tick), n.step, n.octave);
+fn float Engraver.note_y(&self, Note* n)
+{
+	int octave = (int)n.octave - self.ottava_shift(n.staff, n.tick);
+	return self.staff_top(n.staff) + clef_y(self.clef_for(n.staff, n.tick), n.step, octave);
+}
+
+<* Octaves the notes of a staff are printed lower (8va: 1) or higher (8vb: -1) at a tick. *>
+fn int Engraver.ottava_shift(&self, int staff, long tick)
+{
+	foreach (&sp : self.s.spans)
+	{
+		if (sp.tick > tick) break;
+		if (sp.kind == OTTAVA && sp.staff == staff && tick < sp.end) return sp.shift;
+	}
+	return 0;
+}
+
+<* A grace chord or note belongs to this chord (same onset, staff and voice; grace notes by their place in the group). *>
+fn bool chord_takes(Chord* c, Note* n)
+{
+	if (c.tick != n.tick || c.staff != math::max(n.staff, (char)1) || c.voice != n.voice || c.grace != n.grace) return false;
+	return !n.grace || (c.grace_order == n.grace_order && c.grace_after == n.grace_after);
+}
+
+<* D165: a note drawn on the staff of the other hand. *>
+fn bool is_cross(Note* n) => (n.staff <= 1) != (n.hand == RIGHT);
 
 <* The clef in force for a staff at a tick inside the measure being engraved (mid-measure changes included). *>
 fn ClefChange Engraver.clef_for(&self, int staff, long tick) => self.s.clef_at(staff, tick);
@@ -554,6 +615,7 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 	Engraving* out = self.out;
 	Measure* m = &s.measures[mi];
 	long end = m.tick + m.length;
+	self.box_items.push(out.items.len());
 	self.cn.clear();
 	self.ni.clear();
 	self.chords.clear();
@@ -572,17 +634,18 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 		x = self.repeat_sign(x, true) + 0.2f;
 	}
 
-	// Chords: notes of this measure grouped by tick, staff and voice (grace notes come with D33 step 3).
+	// Chords: notes of this measure grouped by tick, staff and voice; grace notes by their place in the group.
+	// (Grace notes after the last note of a measure sit where the next measure starts but belong here.)
 	sz n0 = lower_bound(s.notes, m.tick);
-	sz n1 = lower_bound(s.notes, end);
+	sz n1 = lower_bound(s.notes, end + 1);
 	for (sz i = n0; i < n1; i++)
 	{
 		Note* n = &s.notes[i];
-		if (n.grace) continue;
+		if (n.measure != mi) continue;
 		int found = -1;
 		foreach (ci, &c : self.chords)
 		{
-			if (c.tick == n.tick && c.staff == n.staff && c.voice == n.voice)
+			if (chord_takes(c, n))
 			{
 				found = (int)ci;
 				break;
@@ -591,8 +654,10 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 		if (found < 0)
 		{
 			Chord c = { .tick = n.tick, .staff = math::max(n.staff, (char)1), .voice = n.voice, .group = -1,
-			            .first_note = (int)i, .type = n.type, .dots = n.dots };
-			if (c.type == NONE) c.type = type_from_duration(n.duration, s.ppq, &c.dots);
+			            .first_note = (int)i, .type = n.type, .dots = n.dots, .grace = n.grace,
+			            .grace_after = n.grace_after, .grace_order = n.grace_order, .slash = n.grace_slash,
+			            .scale = n.grace ? GRACE_SCALE : 1, .cross = is_cross(n), .anchor = -1 };
+			if (c.type == NONE) c.type = n.grace ? NoteType.EIGHTH : type_from_duration(n.duration, s.ppq, &c.dots);
 			c.flags = flag_count(c.type);
 			self.chords.push(c);
 			found = (int)self.chords.len() - 1;
@@ -605,6 +670,11 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 		if (n.tuplet_stop) c.tup_stop = true;
 		if (n.tuplet_actual) c.tup_actual = n.tuplet_actual;
 		if (n.tuplet_bracket) c.tup_bracket = n.tuplet_bracket;
+		if (n.ornaments & (score::ORN_ARPEGGIO | score::ORN_NON_ARPEGGIO))
+		{
+			c.arpeggio |= n.ornaments & (score::ORN_ARPEGGIO | score::ORN_NON_ARPEGGIO | score::ORN_ARPEGGIO_UP | score::ORN_ARPEGGIO_DOWN);
+			c.arp_number = n.arpeggio_number;
+		}
 	}
 	// Note lists per chord, top to bottom.
 	foreach (&c : self.chords)
@@ -613,7 +683,7 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 		for (sz i = n0; i < n1; i++)
 		{
 			Note* n = &s.notes[i];
-			if (n.grace || n.tick != c.tick || math::max(n.staff, (char)1) != c.staff || n.voice != c.voice) continue;
+			if (n.measure != mi || !chord_takes(c, n)) continue;
 			self.cn.push((int)i);
 			self.ni.push({ .y = self.note_y(n) });
 		}
@@ -633,10 +703,20 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 		c.col = self.col_for(c.tick);
 		if (c.type == WHOLE || c.type == BREVE || c.type == LONG || c.type == MAXIMA) c.stemless = true;
 	}
-	// Voices per staff decide default stem directions and rest positions.
+	// Grace notes after a note follow the last chord of their voice before them.
+	foreach (ci, &c : self.chords)
+	{
+		if (!c.grace_after) continue;
+		foreach (k, &d : self.chords)
+		{
+			if (d.grace || d.voice != c.voice || d.staff != c.staff || d.tick >= c.tick) continue;
+			if (c.anchor < 0 || d.tick > self.chords[c.anchor].tick) c.anchor = (int)k;
+		}
+	}
+	// Voices per staff decide default stem directions and rest positions (cross-staff chords are visitors).
 	char[4] lowest_voice;
 	bool[4] multi;
-	foreach (&c : self.chords) self.note_voice(c.staff, c.voice, &lowest_voice, &multi);
+	foreach (&c : self.chords) if (!c.cross) self.note_voice(c.staff, c.voice, &lowest_voice, &multi);
 	sz r0 = lower_bound(s.rests, m.tick);
 	sz r1 = lower_bound(s.rests, end);
 	for (sz i = r0; i < r1; i++) self.note_voice(s.rests[i].staff, s.rests[i].voice, &lowest_voice, &multi);
@@ -652,6 +732,18 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 			continue;
 		}
 		int si = math::clamp((int)c.staff, 1, 4) - 1;
+		if (c.grace)
+		{
+			// Grace notes: stems up, except in a lower voice.
+			c.up = !multi[si] || c.voice == lowest_voice[si];
+			continue;
+		}
+		if (c.cross)
+		{
+			// Cross-staff: stems point to the staff the voice comes from.
+			c.up = c.staff > 1;
+			continue;
+		}
 		if (multi[si])
 		{
 			c.up = c.voice == lowest_voice[si];
@@ -696,9 +788,10 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 	// Accidentals, shifted noteheads and extents.
 	self.reset_alters(m);
 	sort::quicksort(self.cols.array_view(), &compare_cols);
-	foreach (&c : self.chords) c.col = self.col_index(c.tick);
+	foreach (&c : self.chords) c.col = c.grace_after ? (c.anchor >= 0 ? self.col_index(self.chords[c.anchor].tick) : -1) : self.col_index(c.tick);
 	foreach (&r : self.rests) if (!r.whole_measure) r.col = self.col_index(s.rests[r.rest].tick);
 	foreach (ci, &col : self.cols) self.column_extents(ci, col);
+	self.grace_room();
 	// Mid-measure clef changes take room before their column.
 	foreach (&cc : s.clefs)
 	{
@@ -714,13 +807,13 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 		cx += col.pre;
 		if (i == 0)
 		{
-			cx += col.left;
+			cx += col.left + col.grace;
 		}
 		else
 		{
 			Col* prev = &self.cols[i - 1];
 			float ideal = space_for(col.tick - prev.tick, s.ppq);
-			cx = math::max(prev.x + ideal, prev.x + prev.right + COLUMN_PAD + col.left + col.pre);
+			cx = math::max(prev.x + ideal, prev.x + prev.right + COLUMN_PAD + col.left + col.pre + col.grace);
 		}
 		col.x = cx;
 	}
@@ -752,18 +845,23 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 		out.cur_staff = cc.staff;
 		out.cur_voice = 0;
 		float y = self.staff_top(cc.staff) + (float)(5 - cc.line);
-		out.glyph(g, col.x - col.left - col.pre + 0.1f, y);
+		out.glyph(g, col.x - col.left - col.grace - col.pre + 0.1f, y);
 		self.clef[math::clamp((int)cc.staff, 1, 4) - 1] = *cc;
 	}
 
 	// Chords.
+	self.place_graces();
 	foreach (&c : self.chords)
 	{
-		c.x = self.cols[c.col].x;
+		if (c.col < 0) continue;
+		if (!c.grace) c.x = self.cols[c.col].x;
 		self.draw_chord(c, play_tick + (c.tick - m.tick));
 	}
 	self.draw_beams();
-	foreach (&c : self.chords) self.draw_stem_and_flag(c);
+	foreach (&c : self.chords) if (c.col >= 0) self.draw_stem_and_flag(c);
+	foreach (&c : self.chords) if (c.col >= 0) self.note_positions(c, box);
+	foreach (ci, &col : self.cols) self.column_marks((int)ci, play_tick + (col.tick - m.tick));
+	foreach (&c : self.chords) if (c.col >= 0 && !c.grace) self.chord_marks(c);
 	foreach (&r : self.rests)
 	{
 		float rx;
@@ -780,6 +878,7 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 		out.cur_staff = r.staff;
 		out.cur_voice = r.voice;
 		out.glyph(r.sym, rx, r.y);
+		if (s.rests[r.rest].fermata) self.rest_fermata(r, rx);
 		for (int d = 0; d < r.dots; d++)
 		{
 			float dy = r.y;
@@ -801,7 +900,7 @@ fn float Engraver.measure(&self, int mi, long play_tick, float x, bool first, bo
 		for (sz i = first_item; i < out.items.len(); i++)
 		{
 			Item* it = &out.items[i];
-			if (it.staff != 1 || it.kind == TEXT || it.max_x < x || it.min_x > x + 0.2f + w + 1.0f) continue;
+			if (it.staff != 1 || (it.kind == TEXT && it.voice == 0) || it.max_x < x || it.min_x > x + 0.2f + w + 1.0f) continue;
 			float iy0;
 			float iy1;
 			it.vext(&iy0, &iy1);
@@ -1018,7 +1117,7 @@ fn void Engraver.column_extents(&self, sz ci, Col* col)
 		float notes_right = 0;
 		foreach (&c : self.chords)
 		{
-			if (c.col != ci || c.staff != st) continue;
+			if (c.col != ci || c.staff != st || c.grace) continue;
 			Sym head = notehead(c.type);
 			c.head_w = head.width();
 			for (int k = 0; k < c.count; k++) self.ni[(sz)(c.start + k)].disp = 0;
@@ -1063,7 +1162,7 @@ fn void Engraver.column_extents(&self, sz ci, Col* col)
 		float acc_left = 0;
 		foreach (&c : self.chords)
 		{
-			if (c.col != ci || c.staff != st) continue;
+			if (c.col != ci || c.staff != st || c.grace) continue;
 			for (int k = 0; k < c.count; k++)
 			{
 				Note* n = &s.notes[self.cn[(sz)(c.start + k)]];
@@ -1092,7 +1191,7 @@ fn void Engraver.column_extents(&self, sz ci, Col* col)
 		{
 			foreach (&c : self.chords)
 			{
-				if (c.col != ci || c.staff != st) continue;
+				if (c.col != ci || c.staff != st || c.grace) continue;
 				for (int k = 0; k < c.count; k++)
 				{
 					NoteInfo* inf = &self.ni[(sz)(c.start + k)];
@@ -1130,6 +1229,15 @@ fn void Engraver.column_extents(&self, sz ci, Col* col)
 		if (r.whole_measure || r.col != ci) continue;
 		right = math::max(right, r.sym.width() + (r.dots ? DOT_GAP + (float)r.dots * DOT_DOT : 0));
 	}
+	// An arpeggio stands left of everything else of its chord.
+	foreach (&c : self.chords)
+	{
+		if (c.col == ci && !c.grace && c.arpeggio)
+		{
+			left += ARPEGGIO_W;
+			break;
+		}
+	}
 	col.left = left;
 	col.right = right;
 }
@@ -1145,6 +1253,8 @@ fn void Engraver.draw_chord(&self, Chord* c, long play_tick)
 	Score* s = self.s;
 	Engraving* out = self.out;
 	Sym head = notehead(c.type);
+	float sc = c.scale;
+	if (c.grace) c.head_w = head.width() * sc;
 	out.cur_staff = c.staff;
 	out.cur_voice = c.voice;
 	float top_staff = self.staff_top(c.staff);
@@ -1157,8 +1267,8 @@ fn void Engraver.draw_chord(&self, Chord* c, long play_tick)
 		int ni = self.cn[(sz)(c.start + k)];
 		NoteInfo* inf = &self.ni[(sz)(c.start + k)];
 		float hx = c.x + (inf.disp > 0 ? c.head_w - STEM_THICKNESS : (inf.disp < 0 ? -(c.head_w - STEM_THICKNESS) : 0));
-		out.glyph(head, hx, inf.y, ni);
-		out.heads.push({ ni, play_tick, hx, inf.y, head });
+		out.glyph(head, hx, inf.y, ni, sc);
+		out.heads.push({ ni, play_tick, hx, inf.y, head, sc });
 		left_x = math::min(left_x, hx);
 		right_x = math::max(right_x, hx + c.head_w);
 		min_y = math::min(min_y, inf.y);
@@ -1167,13 +1277,13 @@ fn void Engraver.draw_chord(&self, Chord* c, long play_tick)
 		{
 			if (inf.cautionary)
 			{
-				out.glyph(ACCIDENTAL_PARENS_LEFT, c.x + inf.acc_x - 0.4f, inf.y, ni);
-				out.glyph(inf.acc, c.x + inf.acc_x, inf.y, ni);
-				out.glyph(ACCIDENTAL_PARENS_RIGHT, c.x + inf.acc_x + inf.acc.width(), inf.y, ni);
+				out.glyph(ACCIDENTAL_PARENS_LEFT, c.x + inf.acc_x - 0.4f * sc, inf.y, ni, sc);
+				out.glyph(inf.acc, c.x + inf.acc_x, inf.y, ni, sc);
+				out.glyph(ACCIDENTAL_PARENS_RIGHT, c.x + inf.acc_x + inf.acc.width() * sc, inf.y, ni, sc);
 			}
 			else
 			{
-				out.glyph(inf.acc, c.x + inf.acc_x, inf.y, ni);
+				out.glyph(inf.acc, c.x + inf.acc_x, inf.y, ni, sc);
 			}
 		}
 		// Dots: in the space, moved up from a line (down for a lower voice with stems down).
@@ -1194,7 +1304,7 @@ fn void Engraver.draw_chord(&self, Chord* c, long play_tick)
 		}
 	}
 	// Ledger lines above and below the staff.
-	float ext = LEGER_LINE_EXTENSION;
+	float ext = LEGER_LINE_EXTENSION * sc;
 	for (float ly = top_staff - 1; ly >= min_y - 0.01f; ly -= 1)
 	{
 		out.bar(left_x - ext, ly, right_x + ext, ly, LEGER_LINE_THICKNESS);
@@ -1206,20 +1316,21 @@ fn void Engraver.draw_chord(&self, Chord* c, long play_tick)
 	// Stem geometry (drawn after beams have set the tips).
 	if (c.stemless) return;
 	float mid = top_staff + 2;
+	float len = (STEM_LENGTH + (float)math::max(0, c.flags - 2) * 0.5f) * sc;
 	if (c.up)
 	{
-		c.stem_x = c.x + head.up_x - STEM_THICKNESS / 2;
-		c.stem_base = max_y - head.up_y;
-		float tip = min_y - STEM_LENGTH - (float)math::max(0, c.flags - 2) * 0.5f;
-		if (tip > mid) tip = mid; // notes far below the staff: stems reach the middle line
+		c.stem_x = c.x + head.up_x * sc - STEM_THICKNESS / 2;
+		c.stem_base = max_y - head.up_y * sc;
+		float tip = min_y - len;
+		if (tip > mid && !c.grace) tip = mid; // notes far below the staff: stems reach the middle line
 		c.stem_tip = tip;
 	}
 	else
 	{
-		c.stem_x = c.x + head.down_x + STEM_THICKNESS / 2;
-		c.stem_base = min_y - head.down_y;
-		float tip = max_y + STEM_LENGTH + (float)math::max(0, c.flags - 2) * 0.5f;
-		if (tip < mid) tip = mid;
+		c.stem_x = c.x + head.down_x * sc + STEM_THICKNESS / 2;
+		c.stem_base = min_y - head.down_y * sc;
+		float tip = max_y + len;
+		if (tip < mid && !c.grace) tip = mid;
 		c.stem_tip = tip;
 	}
 }
@@ -1234,20 +1345,30 @@ fn void Engraver.draw_stem_and_flag(&self, Chord* c)
 {
 	if (c.stemless) return;
 	Engraving* out = self.out;
-	out.cur_staff = c.staff;
+	out.cur_staff = c.cross_beam ? 0 : c.staff;
 	out.cur_voice = c.voice;
 	int note = self.cn[c.start];
+	float sc = c.scale;
 	out.bar(c.stem_x, c.stem_base, c.stem_x, c.stem_tip, STEM_THICKNESS, note);
+	out.cur_staff = c.staff;
+	if (c.slash)
+	{
+		// Acciaccatura: a stroke through the stem (and flag) near its end.
+		float d = c.up ? 1 : -1;
+		float yb = c.stem_tip + d * 1.55f * sc;
+		float yt = c.stem_tip + d * 0.35f * sc;
+		out.bar(c.stem_x - 0.55f * sc, yb, c.stem_x + 0.95f * sc, yt, STEM_THICKNESS * 1.2f, note);
+	}
 	if (c.group >= 0 || c.flags == 0) return;
 	Sym f = flag_sym(c.flags, c.up);
 	float attach_x = c.stem_x - STEM_THICKNESS / 2;
 	if (c.up)
 	{
-		out.glyph(f, attach_x - f.up_x, c.stem_tip + f.up_y, note);
+		out.glyph(f, attach_x - f.up_x * sc, c.stem_tip + f.up_y * sc, note, sc);
 	}
 	else
 	{
-		out.glyph(f, attach_x - f.down_x, c.stem_tip + f.down_y, note);
+		out.glyph(f, attach_x - f.down_x * sc, c.stem_tip + f.down_y * sc, note, sc);
 	}
 }
 
@@ -1263,7 +1384,7 @@ fn void Engraver.compute_beams(&self, Measure* m)
 	// Chords are in note order (by tick); walk each staff/voice.
 	foreach (ci, &c : self.chords)
 	{
-		if (c.flags == 0 || c.stemless) continue;
+		if (c.flags == 0 || c.stemless || c.grace) continue;
 		if (c.beams[0] != NONE) continue; // already in a group
 		// Collect the run of beamable chords of this voice in the same beat (or the same tuplet, when a tuplet
 		// spans several beats, e.g. 9 sixteenths over a 2/4 bar).
@@ -1274,7 +1395,7 @@ fn void Engraver.compute_beams(&self, Measure* m)
 			for (sz j = ci; j < self.chords.len(); j++)
 			{
 				Chord* d = &self.chords[j];
-				if (d.staff != c.staff || d.voice != c.voice) continue;
+				if (d.staff != c.staff || d.voice != c.voice || d.grace) continue;
 				if (d.tup_stop)
 				{
 					group_end = math::max(group_end, d.tick + 1);
@@ -1288,7 +1409,7 @@ fn void Engraver.compute_beams(&self, Measure* m)
 		for (sz j = ci + 1; j < self.chords.len() && len < 64; j++)
 		{
 			Chord* d = &self.chords[j];
-			if (d.staff != c.staff || d.voice != c.voice) continue;
+			if (d.staff != c.staff || d.voice != c.voice || d.grace) continue;
 			if (d.tick >= group_end) break;
 			if (d.flags == 0 || d.stemless) break;
 			if (self.rest_between(c.staff, c.voice, self.chords[run[len - 1]].tick, d.tick)) break;
@@ -1342,12 +1463,23 @@ fn void Engraver.unify_beam_directions(&self)
 		int downs = 0;
 		int[128] members;
 		int count = 0;
+		bool crossing = false;
 		for (sz j = ci; j < self.chords.len() && count < 128; j++)
 		{
 			Chord* d = &self.chords[j];
-			if (d.staff != c.staff || d.voice != c.voice) continue;
-			if (j != ci && d.beams[0] == NONE) break;
-			if (j != ci && d.beams[0] == BEGIN) break;
+			if (d.voice != c.voice || d.grace != c.grace) continue;
+			if (d.staff != c.staff)
+			{
+				// Cross-staff (D165): a chord of this voice on the other staff that continues the beam.
+				bool continues = d.beams[0] == CONTINUE || d.beams[0] == END;
+				if (!continues || !(d.cross || c.cross)) continue;
+				crossing = true;
+			}
+			else
+			{
+				if (j != ci && d.beams[0] == NONE) break;
+				if (j != ci && d.beams[0] == BEGIN) break;
+			}
 			members[count++] = (int)j;
 			if (d.up) { ups++; } else { downs++; }
 			if (d.beams[0] == END) break;
@@ -1356,6 +1488,20 @@ fn void Engraver.unify_beam_directions(&self)
 		{
 			// A lone "begin" without an end: no beam, flags instead.
 			c.beams = {};
+			continue;
+		}
+		if (crossing)
+		{
+			// The stems keep their own directions (towards the beam between the staves); without hints the
+			// upper staff's stems point down and the lower staff's up.
+			int top_staff = 4;
+			for (int k = 0; k < count; k++) top_staff = math::min(top_staff, (int)self.chords[members[k]].staff);
+			for (int k = 0; k < count; k++)
+			{
+				Chord* d = &self.chords[members[k]];
+				d.group = g;
+				if (!self.s.has_stems) d.up = d.staff > top_staff;
+			}
 			continue;
 		}
 		bool up = ups >= downs;
@@ -1392,15 +1538,28 @@ fn void Engraver.draw_beams(&self)
 	{
 		int[128] mem_idx;
 		int count = 0;
+		bool drawn = true;
+		bool crossing = false;
 		foreach (ci, &c : self.chords)
 		{
-			if (c.group == g && count < 128) mem_idx[count++] = (int)ci;
+			if (c.group != g || count >= 128) continue;
+			mem_idx[count++] = (int)ci;
+			if (c.col < 0 || c.stemless) drawn = false;
 		}
-		if (count < 2) continue;
+		if (count < 2 || !drawn) continue;
 		Chord* first = &self.chords[mem_idx[0]];
 		Chord* last = &self.chords[mem_idx[count - 1]];
+		for (int k = 1; k < count; k++) if (self.chords[mem_idx[k]].staff != first.staff) crossing = true;
+		if (crossing)
+		{
+			self.draw_cross_beam(mem_idx[:count]);
+			continue;
+		}
 		out.cur_staff = first.staff;
 		out.cur_voice = first.voice;
+		float sc = first.scale;
+		float thick = BEAM_THICKNESS * sc;
+		float step = (BEAM_THICKNESS + BEAM_SPACING) * sc;
 		bool up = first.up;
 		float dir = up ? -1 : 1; // stems go up = towards smaller y
 		float x0 = first.stem_x;
@@ -1409,19 +1568,18 @@ fn void Engraver.draw_beams(&self)
 		float y0 = first.stem_tip;
 		float y1 = last.stem_tip;
 		float rise = y1 - y0;
-		if (math::abs(rise) > BEAM_MAX_RISE) rise = rise > 0 ? BEAM_MAX_RISE : -BEAM_MAX_RISE;
+		float max_rise = BEAM_MAX_RISE * sc;
+		if (math::abs(rise) > max_rise) rise = rise > 0 ? max_rise : -max_rise;
 		float slope = x1 > x0 ? rise / (x1 - x0) : 0;
 		// Every stem must keep its minimum length: move the beam away from the notes as needed.
 		float shift = 0;
-		int max_levels = 1;
 		for (int k = 0; k < count; k++)
 		{
 			Chord* c = &self.chords[mem_idx[k]];
 			int levels = 0;
 			foreach (b : c.beams) if (b != NONE) levels++;
-			max_levels = math::max(max_levels, levels);
 			float near = up ? self.ni[c.start].y : self.ni[(sz)(c.start + c.count - 1)].y;
-			float need = BEAM_MIN_STEM + (float)(math::max(levels, 1) - 1) * (BEAM_THICKNESS + BEAM_SPACING);
+			float need = BEAM_MIN_STEM * sc + (float)(math::max(levels, 1) - 1) * step;
 			float by = y0 + slope * (c.stem_x - x0);
 			float len = (near - by) * -dir; // positive = beam beyond the note on the stem side
 			if (len < need) shift = math::max(shift, need - len);
@@ -1435,9 +1593,10 @@ fn void Engraver.draw_beams(&self)
 		}
 		// Beam segments per level.
 		float half = STEM_THICKNESS / 2;
+		float hook = HOOK_LENGTH * sc;
 		for (int level = 1; level <= score::MAX_BEAMS; level++)
 		{
-			float off = (float)(level - 1) * (BEAM_THICKNESS + BEAM_SPACING) * -dir;
+			float off = (float)(level - 1) * step * -dir;
 			int seg_start = -1;
 			for (int k = 0; k < count; k++)
 			{
@@ -1451,13 +1610,13 @@ fn void Engraver.draw_beams(&self)
 						if (seg_start >= 0)
 						{
 							Chord* a = &self.chords[mem_idx[seg_start]];
-							self.beam_segment(a.stem_x - half, c.stem_x + half, x0, y0 + off, slope, dir, self.cn[a.start]);
+							self.beam_segment(a.stem_x - half, c.stem_x + half, x0, y0 + off, slope, dir, self.cn[a.start], thick);
 						}
 						seg_start = -1;
 					case FORWARD_HOOK:
-						self.beam_segment(c.stem_x - half, c.stem_x + HOOK_LENGTH, x0, y0 + off, slope, dir, self.cn[c.start]);
+						self.beam_segment(c.stem_x - half, c.stem_x + hook, x0, y0 + off, slope, dir, self.cn[c.start], thick);
 					case BACKWARD_HOOK:
-						self.beam_segment(c.stem_x - HOOK_LENGTH, c.stem_x + half, x0, y0 + off, slope, dir, self.cn[c.start]);
+						self.beam_segment(c.stem_x - hook, c.stem_x + half, x0, y0 + off, slope, dir, self.cn[c.start], thick);
 					default:
 						break;
 				}
@@ -1466,12 +1625,107 @@ fn void Engraver.draw_beams(&self)
 	}
 }
 
-<* One beam bar between xa and xb on the line through (x0, y0) with the given slope; its outer edge is on the line. *>
-fn void Engraver.beam_segment(&self, float xa, float xb, float x0, float y0, float slope, float dir, int note)
+<*
+ A beam whose chords stand on both staves (cross-staff, D165): it runs level between them; stems from the upper
+ notes come down to its lower edge, stems from the lower notes up to its upper edge. Further beams stack towards
+ the notes of the segment's first chord.
+*>
+fn void Engraver.draw_cross_beam(&self, int[] members)
 {
-	float ya = y0 + slope * (xa - x0) - dir * BEAM_THICKNESS / 2;
-	float yb = y0 + slope * (xb - x0) - dir * BEAM_THICKNESS / 2;
-	self.out.bar(xa, ya, xb, yb, BEAM_THICKNESS, note);
+	Engraving* out = self.out;
+	int count = (int)members.len;
+	float lo = -1e9; // the beam must lie at least this low (below the notes whose stems come down) ...
+	float hi = 1e9;  // ... and at least this high (above the notes whose stems go up)
+	foreach (mi : members)
+	{
+		Chord* c = &self.chords[mi];
+		if (c.up)
+		{
+			hi = math::min(hi, self.ni[c.start].y - BEAM_MIN_STEM);
+		}
+		else
+		{
+			lo = math::max(lo, self.ni[(sz)(c.start + c.count - 1)].y + BEAM_MIN_STEM);
+		}
+	}
+	float y = lo <= -1e8 ? hi : (hi >= 1e8 ? lo : (lo + hi) / 2);
+	out.cur_staff = 0;
+	out.cur_voice = self.chords[members[0]].voice;
+	float half = STEM_THICKNESS / 2;
+	float step = BEAM_THICKNESS + BEAM_SPACING;
+	float[128] reach; // how far each stem has to go: the far edge of the beams it carries
+	foreach (k, mi : members)
+	{
+		Chord* c = &self.chords[mi];
+		reach[k] = c.up ? y - BEAM_THICKNESS / 2 : y + BEAM_THICKNESS / 2;
+	}
+	for (int level = 1; level <= score::MAX_BEAMS; level++)
+	{
+		int seg_start = -1;
+		for (int k = 0; k < count; k++)
+		{
+			Chord* c = &self.chords[members[k]];
+			int a = -1;
+			int b = -1;
+			float xa;
+			float xb;
+			switch (c.beams[level - 1])
+			{
+				case BEGIN:
+					seg_start = k;
+					continue;
+				case CONTINUE:
+					continue;
+				case END:
+					if (seg_start < 0) continue;
+					a = seg_start;
+					b = k;
+					xa = self.chords[members[a]].stem_x - half;
+					xb = c.stem_x + half;
+					seg_start = -1;
+				case FORWARD_HOOK:
+					a = b = k;
+					xa = c.stem_x - half;
+					xb = c.stem_x + HOOK_LENGTH;
+				case BACKWARD_HOOK:
+					a = b = k;
+					xa = c.stem_x - HOOK_LENGTH;
+					xb = c.stem_x + half;
+				default:
+					continue;
+			}
+			// Level 1 on the line; further levels towards the first chord's notes.
+			float side = self.chords[members[a]].up ? 1 : -1;
+			float by = y + (float)(level - 1) * step * side;
+			out.bar(xa, by, xb, by, BEAM_THICKNESS, self.cn[self.chords[members[a]].start]);
+			for (int q = a; q <= b; q++)
+			{
+				Chord* d = &self.chords[members[q]];
+				if (d.up)
+				{
+					reach[q] = math::min(reach[q], by - BEAM_THICKNESS / 2);
+				}
+				else
+				{
+					reach[q] = math::max(reach[q], by + BEAM_THICKNESS / 2);
+				}
+			}
+		}
+	}
+	foreach (k, mi : members)
+	{
+		Chord* c = &self.chords[mi];
+		c.stem_tip = reach[k];
+		c.cross_beam = true;
+	}
+}
+
+<* One beam bar between xa and xb on the line through (x0, y0) with the given slope; its outer edge is on the line. *>
+fn void Engraver.beam_segment(&self, float xa, float xb, float x0, float y0, float slope, float dir, int note, float thick = BEAM_THICKNESS)
+{
+	float ya = y0 + slope * (xa - x0) - dir * thick / 2;
+	float yb = y0 + slope * (xb - x0) - dir * thick / 2;
+	self.out.bar(xa, ya, xb, yb, thick, note);
 }
 
 // ---------------------------------------------------------------------------------------------

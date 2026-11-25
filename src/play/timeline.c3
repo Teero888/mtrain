@@ -54,6 +54,9 @@ struct WaitChord
 	int count;
 	int held_first; // into Timeline.held: keys the score still holds from earlier notes (D160: not wrong)
 	int held_count;
+	bool rolled;    // an arpeggio: its keys may be struck one after the other (D162)
+	int main;       // a step of a turn or mordent: the chord it belongs to (its other keys stay held); -1 none
+	int orn_note;   // ... and the ornamented note
 }
 
 struct BeatAt
@@ -350,14 +353,24 @@ fn void Timeline.build(&self, Score* s, bool rubato)
 	}
 	self.knots.push({ tick, sec });
 	self.end_tick = tick;
-	self.length = sec;
-	// Metronome beats at their real positions (the loop above put them all at the bar start).
-	sz bi = 0;
+	// D164: fermatas hold longer; the sheet and the metronome wait for them.
+	List{long[2]} fermatas;
+	fermatas.init(mem);
+	defer fermatas.free();
+	self.fermata_ranges(s, &fermatas);
+	self.stretch(&fermatas);
+	foreach (&bar : self.bars) bar.sec = self.sec_at(bar.tick);
+	self.length = self.sec_at(tick);
+	// Metronome beats at their real positions (none under a fermata).
+	self.beats.clear();
 	foreach (&bar : self.bars)
 	{
 		int beats;
 		long bt = beat_ticks(s.measures[bar.measure].time, s.ppq, &beats);
-		for (long b = 0; b < bar.length; b += bt) self.beats[bi++].sec = self.sec_at(bar.tick + b);
+		for (long b = 0; b < bar.length; b += bt)
+		{
+			if (!inside(&fermatas, bar.tick + b)) self.beats.push({ self.sec_at(bar.tick + b), b == 0 });
+		}
 	}
 
 	// Notes by measure, so each bar in playing order finds its own.
@@ -379,16 +392,7 @@ fn void Timeline.build(&self, Score* s, bool rubato)
 	}
 	foreach (&bar : self.bars)
 	{
-		Measure* m = &s.measures[bar.measure];
-		for (int k = first[bar.measure]; k < first[bar.measure + 1]; k++)
-		{
-			Note* n = &sounding[idx[k]];
-			long on = bar.tick + (n.perf_tick - m.tick);
-			long len = n.grace ? (long)s.ppq / 16 : math::max(n.perf_duration, 1L);
-			double son = self.sec_at(on);
-			self.notes.push({ son, math::max(self.sec_at(on + len), son + 0.02), n.midi,
-			                  n.velocity ? n.velocity : (char)80, n.hand });
-		}
+		self.realize_bar(s, bar, sounding.array_view(), idx[first[bar.measure]:first[bar.measure + 1] - first[bar.measure]]);
 	}
 	sort::quicksort(self.notes.array_view(), fn int(PlayNote* a, PlayNote* b) => a.on < b.on ? -1 : (a.on > b.on ? 1 : 0));
 	for (int i = 0; i < (int)self.notes.len(); i++) self.by_off.push(i);
@@ -418,28 +422,24 @@ fn void Timeline.build(&self, Score* s, bool rubato)
 		}
 	}
 
-	// Wait-mode chords: written notes struck together (tied continuations and grace notes don't count).
+	// Wait-mode steps (D28, D162): written notes struck together, grace notes and the notes of turns and mordents
+	// one after the other (tied continuations don't count; a key struck twice at once counts once).
+	int[] wfirst = mem::new_array(int, nm + 1);
+	defer free(wfirst);
+	foreach (&n : s.notes) wfirst[math::clamp(n.measure, 0, (int)nm - 1) + 1]++;
+	for (sz i = 1; i <= nm; i++) wfirst[i] += wfirst[i - 1];
+	int[] widx = mem::new_array(int, s.notes.len());
+	defer free(widx);
+	int[] wfill = mem::new_array(int, nm);
+	defer free(wfill);
+	foreach (i, &n : s.notes)
+	{
+		int m = math::clamp(n.measure, 0, (int)nm - 1);
+		widx[wfirst[m] + wfill[m]++] = (int)i;
+	}
 	foreach (&bar : self.bars)
 	{
-		Measure* m = &s.measures[bar.measure];
-		long chord_tick = -1;
-		foreach (ni, &n : s.notes)
-		{
-			if (n.measure != bar.measure || n.tie_stop || n.grace) continue;
-			long t = bar.tick + (n.tick - m.tick);
-			if (t != chord_tick)
-			{
-				self.chords.push({ t, self.sec_at(t), (int)self.keys.len(), 0, 0, 0 });
-				chord_tick = t;
-			}
-			// A key struck twice at once (two voices on one key) counts once.
-			WaitChord* c = &self.chords[^1];
-			bool dup = false;
-			for (int k = c.first; k < c.first + c.count; k++) if (self.keys[k].midi == n.midi) dup = true;
-			if (dup) continue;
-			self.keys.push({ n.midi, n.hand, (int)ni });
-			c.count++;
-		}
+		self.wait_bar(s, bar, widx[wfirst[bar.measure]:wfirst[bar.measure + 1] - wfirst[bar.measure]]);
 	}
 
 	// Keys still held by the score at each chord: written notes (ties merged) that started before and end after.
@@ -468,6 +468,15 @@ fn void Timeline.build(&self, Score* s, bool rubato)
 		for (sz a = active.len(); a > 0; a--) if (active[a - 1].end <= c.tick) active.remove_at(a - 1);
 		c.held_first = (int)self.held.len();
 		foreach (&h : active) self.held.push({ h.midi, h.hand, -1 });
+		if (c.main >= 0)
+		{
+			// A step of a turn or mordent: the chord's other notes are still held.
+			WaitChord* b = &self.chords[c.main];
+			for (int k = b.first; k < b.first + b.count; k++)
+			{
+				if (self.keys[k].note != c.orn_note) self.held.push(self.keys[k]);
+			}
+		}
 		c.held_count = (int)self.held.len() - c.held_first;
 	}
 }

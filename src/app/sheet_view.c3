@@ -42,11 +42,20 @@ fn void draw_engraving_inks(Renderer* r, Fonts* fonts, Engraving* e, float ox, f
 		switch (it.kind)
 		{
 			case GLYPH:
-				r.glyph(&fonts.music, it.sym.cp, ax, ay, 4 * sp * it.scale, ink);
+				if (it.turned)
+				{
+					r.glyph_turned(&fonts.music, it.sym.cp, ax, ay, 4 * sp * it.scale, ink);
+				}
+				else
+				{
+					r.glyph(&fonts.music, it.sym.cp, ax, ay, 4 * sp * it.scale, ink);
+				}
 			case BAR:
 				r.bar(ax, ay, ox + it.x2 * sp, oy + it.y2 * sp, it.thick * sp, ink);
 			case TIE:
 				draw_tie(r, ax, ay, ox + it.x2 * sp, oy + it.y2 * sp, it.bend * sp, sp, ink);
+			case SLUR:
+				draw_slur(r, ax, ay, ox + it.x2 * sp, oy + it.y2 * sp, it.bend * sp, sp, ink);
 			case TEXT:
 				// D150: Edwin; the item's y is the baseline, Renderer.text takes the top of the line box.
 				Font* f = &fonts.text[it.style];
@@ -78,6 +87,37 @@ fn void draw_tie(Renderer* r, float x0, float y0, float x1, float y1, float bend
 	r.curve(&pts, &hw, ink);
 }
 
+<*
+ A slur: a cubic curve with its control points over the first and last quarter of its length (flatter than a
+ tie's arc over long distances), thin at the ends and thickest in the middle (SMuFL slur thicknesses).
+*>
+fn void draw_slur(Renderer* r, float x0, float y0, float x1, float y1, float bend, float sp, Color ink)
+{
+	// A cubic whose two control points stand h off the chord peaks at 0.75 h.
+	float h = bend / 0.75f;
+	float dx = x1 - x0;
+	float dy = y1 - y0;
+	float s = 0.25f;
+	float[2] c1 = { x0 + dx * s, y0 + dy * s + h };
+	float[2] c2 = { x1 - dx * s, y1 - dy * s + h };
+	const int N = 40;
+	float[2][N + 1] pts;
+	float[N + 1] hw;
+	for (int i = 0; i <= N; i++)
+	{
+		float t = (float)i / N;
+		float u = 1 - t;
+		float a = u * u * u;
+		float b = 3 * u * u * t;
+		float c = 3 * u * t * t;
+		float d = t * t * t;
+		pts[i] = { a * x0 + b * c1[0] + c * c2[0] + d * x1, a * y0 + b * c1[1] + c * c2[1] + d * y1 };
+		float w = engrave::SLUR_ENDPOINT_THICKNESS + (engrave::SLUR_MIDPOINT_THICKNESS - engrave::SLUR_ENDPOINT_THICKNESS) * (1 - (2 * t - 1) * (2 * t - 1));
+		hw[i] = w * sp / 2;
+	}
+	r.curve(&pts, &hw, ink);
+}
+
 const Color PAPER = { 248, 246, 240, 255 };   // D144 paper look (warm white, like MuseScore's default paper)
 const Color PAPER_INK = { 20, 20, 24, 255 };
 
@@ -89,6 +129,7 @@ struct SheetTestState
 	Engraving eng;
 	bool loaded;
 	String source;      // what is shown (file path or library hash), owned
+	bool fingering;     // engraved with fingering (D168)
 	String error;       // owned
 	float scroll;       // engraving x under the playhead
 	float target;
@@ -110,9 +151,10 @@ fn void SheetTestState.free(&self)
 fn void App.sheet_load(&self, String path)
 {
 	SheetTestState* st = &self.sheet_test;
-	if (st.source == path) return;
+	if (st.source == path && st.fingering == self.settings.show_fingering) return;
 	st.free();
 	st.source = path.copy(mem);
+	st.fingering = self.settings.show_fingering;
 	Score s;
 	if (catch err = importer::import_file(&s, path))
 	{
@@ -122,7 +164,7 @@ fn void App.sheet_load(&self, String path)
 	}
 	defer s.free();
 	long t0 = (long)clock::now();
-	engrave::engrave(&st.eng, &s, { .measure_numbers = true });
+	engrave::engrave(&st.eng, &s, { .measure_numbers = true, .hide_fingering = !self.settings.show_fingering });
 	st.approximate = s.approximate_notation();
 	st.engrave_ms = (double)((long)clock::now() - t0) / 1e6;
 	st.loaded = true;

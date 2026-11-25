@@ -70,8 +70,13 @@ Each step ends usable and tested (unit tests + layout snapshot tests, D36; self-
   metronome, options panel and pause menu; reached from the Library's Play button. Tests in `test/play/`; PV100–PV105.
   Reworked after the owner's review (D157–D160): Wait / Listen / Muted per hand (D140 in tempo), the slide-down
   control bar instead of the options panel, hand colours on the keyboard strip, stricter chord rule. PV106–PV110.
-- **Next:** step 3 (rest of D33: grace notes, ornaments, expression, pedal marks, ottavas, cross-staff), or step 5
-  (practice tools) first if the owner prefers.
+- **Step 3 built (2026-11-25, owner: "finish number 3 first, then 5 and 6"):** grace notes, ornaments (trills with
+  wavy lines, turns, mordents, arpeggios, tremolos), articulations, fermatas, fingering (setting, D168), slurs,
+  dynamics, hairpins, words and metronome marks, ottavas, pedal marks (D166, also from MIDI, D167), cross-staff
+  notes and beams (D165) — `src/engrave/{grace,marks,lines}.c3`; played out in Listen mode and as steps in Wait
+  mode (D162–D164, `src/play/ornaments.c3`). Fixture `test/data/engrave/notation.musicxml` and the `notation`
+  snapshot. PV112–PV125.
+- **Next:** step 5 (practice tools), then step 6 (main menu + song select).
 
 ## To propose to the owner when the step is built
 

@@ -150,9 +150,97 @@ fn void to_sheet(Score* s, bool key_known)
 	s.has_accidentals = false;
 	s.has_beams = false;
 	s.has_stems = false;
+	pedal_marks(s);
 	s.sort();
 	s.assign_measures();
 	choose_clefs(s);
+}
+
+<*
+ D167: pedal marks for the sheet from the recorded pedal (Listen keeps playing it as recorded, D151): each
+ press and release snapped to the nearest converted onset within a 16th (else to the 16th grid); a lift shorter
+ than a 16th becomes a change; presses shorter than a 16th are dropped. Drawn under the lowest staff.
+*>
+fn void pedal_marks(Score* s)
+{
+	s.pedal_marks.clear();
+	if (s.pedals.len() == 0) return;
+	long grid = math::max((long)s.ppq / 4, 1L);
+	List{long} onsets;
+	onsets.init(mem);
+	defer onsets.free();
+	foreach (&n : s.notes)
+	{
+		if (onsets.len() == 0 || onsets[^1] != n.tick) onsets.push(n.tick);
+	}
+	sort::quicksort(onsets.array_view());
+	List{PedalEvent} ev;
+	ev.init(mem);
+	defer ev.free();
+	foreach (&p : s.pedals) ev.push(*p);
+	sort::quicksort(ev.array_view(), fn int(PedalEvent* a, PedalEvent* b) => a.tick < b.tick ? -1 : (a.tick > b.tick ? 1 : (a.down == b.down ? 0 : (a.down ? 1 : -1))));
+	char staff = (char)math::max((int)s.staves, 1);
+	bool down = false;
+	long down_at = 0;
+	long up_at = -1; // a release waiting to see whether the pedal goes down again at once
+	foreach (&p : ev)
+	{
+		if (p.down == down) continue;
+		down = p.down;
+		long t = snap_to(onsets.array_view(), p.tick, grid);
+		if (down)
+		{
+			if (up_at >= 0 && p.tick - up_at < grid)
+			{
+				// A quick lift: a change where it was lifted.
+				s.pedal_marks.push({ .tick = snap_to(onsets.array_view(), up_at, grid), .staff = staff, .kind = CHANGE, .measure = -1 });
+			}
+			else
+			{
+				if (up_at >= 0) s.pedal_marks.push({ .tick = snap_to(onsets.array_view(), up_at, grid), .staff = staff, .kind = STOP, .measure = -1 });
+				s.pedal_marks.push({ .tick = t, .staff = staff, .kind = START, .measure = -1 });
+			}
+			up_at = -1;
+			down_at = p.tick;
+		}
+		else
+		{
+			if (p.tick - down_at < grid && s.pedal_marks.len() && s.pedal_marks[^1].kind == START)
+			{
+				s.pedal_marks.pop()!!; // too short to show
+				continue;
+			}
+			up_at = p.tick;
+		}
+	}
+	if (up_at >= 0) s.pedal_marks.push({ .tick = snap_to(onsets.array_view(), up_at, grid), .staff = staff, .kind = STOP, .measure = -1 });
+	// Their measures (a release at a measure's start shows there).
+	foreach (&pm : s.pedal_marks) pm.measure = math::max(s.measure_at(pm.tick), 0);
+}
+
+<* The nearest onset within grid, else the nearest grid line. *>
+fn long snap_to(long[] onsets, long t, long grid)
+{
+	sz lo = 0;
+	sz hi = onsets.len;
+	while (lo < hi)
+	{
+		sz mid = (lo + hi) / 2;
+		if (onsets[mid] < t) { lo = mid + 1; } else { hi = mid; }
+	}
+	long best = -1;
+	long dist = grid;
+	for (sz i = lo > 0 ? lo - 1 : 0; i < onsets.len && i <= lo; i++)
+	{
+		long d = math::abs(onsets[i] - t);
+		if (d <= dist)
+		{
+			dist = d;
+			best = onsets[i];
+		}
+	}
+	if (best >= 0) return best;
+	return (t + grid / 2) / grid * grid;
 }
 
 fn long gcd(long a, long b)

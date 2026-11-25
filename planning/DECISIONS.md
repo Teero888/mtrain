@@ -213,6 +213,14 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D159 | Keyboard strip colours | **Each hand in its own colour** (owner's request): pink right, blue left, for the keys to play, the keys sounding and the keys pressed; wrong keys red |
 | D160 | Wait-mode chord (changes D28/D131) | **Struck together, nothing wrong held** (owner's request): a chord counts when all its keys are down, struck within a short window of each other (PV: 120 ms), and no other key is down except keys the score still holds from earlier notes; wrong keys block until released (they still show as red ghosts) |
 | D161 | Pause menu (changes D139) | **Continue / Restart / Quit** (owner: the Options entry did nothing useful once the control bar exists); the control bar shows only while hovered, with a small arrow tab under the minimap when hidden |
+| D162 | Wait mode + ornaments (D28, D160) | **Short ones as steps:** grace notes, turns and mordents are notes played in order, each waited for (as D71: right pitches, right order); trills and tremolos need only their main note; an arpeggiated chord may be rolled (the struck-together window doesn't apply) |
+| D163 | Listen mode + ornaments | **Played out:** trills alternate with the note above, turns and mordents as quick notes, arpeggios rolled from the bottom, tremolos as repeated notes, slashed grace notes just before the beat, unslashed (appoggiaturas) on the beat taking time |
+| D164 | Listen mode + expression | **All three:** dynamics and hairpins set the loudness (hairpins gradually); articulations (staccato shorter, accent/marcato louder, tenuto full length); fermatas held longer (about twice) with the music, sheet and metronome waiting |
+| D165 | Cross-staff notes' hand (changes D23 for them) | **The voice's home staff:** a note drawn on the other staff keeps the hand of the staff where its voice mostly is |
+| D166 | Pedal marks | **File's style, else lines:** follow MusicXML's Ped./✱ signs or bracket lines; without that (and for MIDI) MuseScore's default: "Ped." then a line with a hook at the release and a notch at each change |
+| D167 | MIDI pedal marks | **Shown, cleaned up:** snapped to the converted grid, a lift shorter than about a 16th becomes a change notch; Listen plays the pedal as recorded (D151) |
+| D168 | Fingering | **Setting "Show fingering", on by default** |
+| D169 | Step 3 test material | **Fixtures + CC0 scores:** hand-written MusicXML fixtures for the snapshot tests (committed) plus a few public-domain OpenScore piano scores exported to MusicXML with mscore, kept in a scratch folder (not committed) for checks against MuseScore |
 
 ---
 
@@ -605,13 +613,26 @@ lengths; quantization, rests and staccato come with the converter).
   D158.
 - "the different hands should be visualized in different colors on the piano on the bottom. also why is there a
   start button in the options menu that doesn't make any sense" → D159; D158 drops the panel with Start.
-- Bugs reported: changing the tempo re-struck the sounding notes; "notes don't match the sound" (being located).
+- Bugs reported: changing the tempo re-struck the sounding notes; "notes don't match the sound" (being located;
+  2026-11-25 the owner said it was a false report).
 - "also the waiting mode is incorrectly implemented. it shouldn't let you forward if you have wrong keys pressed
   or pressed the keys not at the same." → D160.
 - Follow-ups: no position slider (drag the sheet; a minimap on top); "the minimap should not overlay the settings,
   it should be at the top of the settings"; "the settings should hide if not hovered. just make a small downwards
   arrow on a sliver on the top when its hidden"; "remove the options button from the esc menu it does nothing"
   → D161.
+
+### Round 37 (2026-11-25): rest of D33 (M2 step 3)
+Owner: "finish number 3 first, then 5 and 6".
+- **D162 Wait mode + ornaments:** **Short ones as steps (rec)** · Main notes only · Everything written out.
+- **D163 Listen mode + ornaments:** **Played out (rec)** · Main notes only.
+- **D164 Listen mode + expression (multi-select):** **Dynamics + hairpins** · **Articulations** · **Fermatas** (all
+  chosen, as recommended).
+- **D165 Cross-staff hand:** **Voice's home staff (rec)** · Staff it's drawn on (D23 as is).
+- **D166 Pedal look:** **File's style, else lines (rec)** · Ped. and ✱ signs always · Bracket lines always.
+- **D167 MIDI pedal:** **Yes, cleaned up (rec)** · Yes, as recorded · No marks for MIDI.
+- **D168 Fingering:** **Setting, on by default (rec)** · Always shown.
+- **D169 Test material:** **Fixtures + CC0 scores (rec)** · Fixtures only · Owner provides scores.
 
 ---
 

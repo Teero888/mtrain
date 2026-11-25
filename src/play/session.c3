@@ -460,7 +460,7 @@ fn void Session.try_complete(&self, double now)
 		first = math::min(first, self.pressed_at[m]);
 		last = math::max(last, self.pressed_at[m]);
 	}
-	if (last - first > CHORD_WINDOW) return;
+	if (last - first > CHORD_WINDOW && !c.rolled) return; // D162: an arpeggio may be rolled
 	for (int m = 0; m < 128; m++)
 	{
 		if (self.down[m] && !self.in_chord((char)m) && !self.held_by_score((char)m)) return;

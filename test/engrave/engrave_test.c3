@@ -193,3 +193,65 @@ fn void rests_avoid_other_voices() @test
 	assert(count_glyphs(&e, REST_WHOLE_LEGER) == 1, "whole rest with ledger line");
 	check_snapshot(&e, "voices");
 }
+
+<* The rest of D33 (M2 step 3): grace notes, ornaments, articulations, fingering, slurs, lines and text. *>
+fn void notation_marks() @test
+{
+	Engraving e = engraved("test/data/engrave/notation.musicxml");
+	defer e.free();
+	check_snapshot(&e, "notation");
+	// Grace notes are small; the one slashed grace note has its stroke.
+	int small = 0;
+	foreach (&it : e.items) if (it.kind == GLYPH && it.sym == NOTEHEAD_BLACK && math::abs(it.scale - engrave::GRACE_SCALE) < 1e-4) small++;
+	assert(small == 3, "grace noteheads %d", small);
+	assert(count_kind(&e, SLUR) == 2, "slurs");
+	assert(count_glyphs(&e, TRILL) == 1 && count_glyphs(&e, WIGGLE_TRILL) >= 1, "trill and its wavy line");
+	assert(count_glyphs(&e, TURN) == 1 && count_glyphs(&e, MORDENT_UPPER) == 1 && count_glyphs(&e, MORDENT_LOWER) == 1);
+	assert(count_glyphs(&e, STACCATO_ABOVE) + count_glyphs(&e, STACCATO_BELOW) == 1);
+	assert(count_glyphs(&e, ACCENT_ABOVE) == 1 && count_glyphs(&e, TENUTO_ABOVE) == 1);
+	assert(count_glyphs(&e, FERMATA_ABOVE) == 2, "over the chord and over the rest");
+	assert(count_glyphs(&e, DYNAMIC_P) == 1 && count_glyphs(&e, DYNAMIC_MF) == 1 && count_glyphs(&e, DYNAMIC_SFZ) == 1);
+	assert(count_glyphs(&e, OTTAVA) == 1 && count_glyphs(&e, PEDAL_PED) == 1 && count_glyphs(&e, PEDAL_UP) == 1);
+	assert(count_glyphs(&e, TREMOLO_3) == 1, "single-note tremolo");
+	assert(count_text(&e, "Allegro", BOLD) == 1 && count_text(&e, "dolce", ITALIC) == 1 && count_text(&e, " = 120", ROMAN) == 1);
+	assert(count_text(&e, "5", ROMAN, true) == 1 && count_text(&e, "3", ROMAN, true) == 1, "fingering");
+	// One arpeggio over both staves (linked by the file), drawn upright, with its arrow.
+	int wiggles = 0;
+	float top = 1e9;
+	float bottom = -1e9;
+	foreach (&it : e.items)
+	{
+		if (it.kind != GLYPH || !it.turned) continue;
+		wiggles++;
+		assert(it.staff == 0, "across the staves");
+		top = math::min(top, it.y);
+		bottom = math::max(it.y, bottom);
+	}
+	assert(wiggles > 10 && top < 4 && bottom > e.staff_y[1] + 2, "arpeggio from staff 1 into staff 2: %d %.2f..%.2f", wiggles, top, bottom);
+	assert(count_glyphs(&e, WIGGLE_ARPEGGIO_UP_ARROW) == 1);
+	// The cross-staff beam belongs to the whole system and runs between the staves.
+	bool cross = false;
+	foreach (&it : e.items)
+	{
+		if (it.kind == BAR && it.staff == 0 && math::abs(it.thick - engrave::BEAM_THICKNESS) < 1e-3 && it.x != it.x2)
+		{
+			cross = it.y > 4 && it.y < e.staff_y[1];
+		}
+	}
+	assert(cross, "cross-staff beam between the staves");
+	// Under the 8va the notes are printed an octave lower: C7 sits where C6 would.
+	ClefChange treble = { .sign = G, .line = 2 };
+	float c6 = engrave::clef_y(treble, 0, 6);
+	bool c7 = false;
+	foreach (&hd : e.heads) if (math::abs(hd.y - c6) < 1e-3 && hd.scale == 1) c7 = true;
+	assert(c7, "ottava shifts the notes");
+
+	// D168: without fingering.
+	Score s;
+	importer::import_file(&s, "test/data/engrave/notation.musicxml")!!;
+	defer s.free();
+	Engraving nf;
+	engrave::engrave(&nf, &s, { .measure_numbers = true, .hide_fingering = true });
+	defer nf.free();
+	assert(count_text(&nf, "5", ROMAN, true) == 0 && count_text(&nf, "1", ROMAN, true) == 0, "fingering hidden");
+}

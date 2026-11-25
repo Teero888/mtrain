@@ -14,6 +14,7 @@ enum ItemKind : char
 	BAR,   // a straight bar (stem, ledger line, barline, beam, bracket) from (x, y) to (x2, y2), thickness `thick`
 	TIE,   // a tie/slur arc from (x, y) to (x2, y2) bulging by `bend` (negative = up)
 	TEXT,  // text `text` (index into Engraving.texts) starting at x with its baseline at y, `thick` = font size (em)
+	SLUR,  // a slur from (x, y) to (x2, y2): a cubic curve whose middle is `bend` from the line between the ends
 }
 
 struct Item
@@ -31,6 +32,7 @@ struct Item
 	char staff;    // 1-based staff the item belongs to, 0 = the whole system (barlines, brace)
 	char voice;    // voice of the notes/rests it belongs to, 0 = none
 	TextStyle style; // TEXT: Edwin style (D150)
+	bool turned;     // GLYPH: turned a quarter anticlockwise about (x, y) (arpeggio wiggles run upwards)
 }
 
 <* Vertical extent of an item. *>
@@ -39,15 +41,22 @@ fn void Item.vext(&self, float* y0, float* y1)
 	switch (self.kind)
 	{
 		case GLYPH:
+			if (self.turned)
+			{
+				*y0 = self.y - self.sym.x1 * self.scale;
+				*y1 = self.y - self.sym.x0 * self.scale;
+				return;
+			}
 			*y0 = self.y - self.sym.y1 * self.scale;
 			*y1 = self.y - self.sym.y0 * self.scale;
 		case BAR:
 			*y0 = math::min(self.y, self.y2) - self.thick / 2;
 			*y1 = math::max(self.y, self.y2) + self.thick / 2;
 		case TIE:
+		case SLUR:
 			float mid = (self.y + self.y2) / 2 + self.bend;
-			*y0 = math::min(math::min(self.y, self.y2), mid);
-			*y1 = math::max(math::max(self.y, self.y2), mid);
+			*y0 = math::min(math::min(self.y, self.y2), mid) - 0.1f;
+			*y1 = math::max(math::max(self.y, self.y2), mid) + 0.1f;
 		case TEXT:
 			*y0 = self.y - TEXT_CAP_HEIGHT[self.style] * self.thick;
 			*y1 = self.y + TEXT_DESCENT[self.style] * self.thick;
@@ -87,6 +96,7 @@ struct NoteHead
 	long play_tick;
 	float x, y;
 	Sym sym;      // the notehead glyph (for drawing it highlighted)
+	float scale;  // 1, smaller for grace notes
 }
 
 struct Engraving
@@ -253,9 +263,11 @@ fn String Engraving.dump(&self, Allocator allocator)
 	{
 		switch (it.kind)
 		{
-			case GLYPH: d.appendf("glyph %s %.2f %.2f%s\n", it.sym, it.x, it.y, it.scale != 1 ? string::tformat(" x%.2f", it.scale) : "");
+			case GLYPH: d.appendf("glyph %s %.2f %.2f%s%s\n", it.sym, it.x, it.y, it.scale != 1 ? string::tformat(" x%.2f", it.scale) : "",
+			                      it.turned ? " turned" : "");
 			case BAR: d.appendf("bar %.2f %.2f %.2f %.2f %.2f\n", it.x, it.y, it.x2, it.y2, it.thick);
 			case TIE: d.appendf("tie %.2f %.2f %.2f %.2f %.2f\n", it.x, it.y, it.x2, it.y2, it.bend);
+			case SLUR: d.appendf("slur %.2f %.2f %.2f %.2f %.2f\n", it.x, it.y, it.x2, it.y2, it.bend);
 			case TEXT: d.appendf("text \"%s\" %s %.2f %.2f %.2f\n", self.texts[it.text], it.style, it.x, it.y, it.thick);
 		}
 	}
@@ -269,6 +281,21 @@ fn void Engraving.glyph(&self, Sym s, float x, float y, int note = -1, float sca
 {
 	self.items.push({ .kind = GLYPH, .sym = s, .scale = scale, .x = x, .y = y, .note = note,
 	                  .min_x = x + s.x0 * scale, .max_x = x + s.x1 * scale, .staff = (char)self.cur_staff,
+	                  .voice = (char)self.cur_voice });
+}
+
+<* A glyph turned a quarter anticlockwise about (x, y). *>
+fn void Engraving.glyph_turned(&self, Sym s, float x, float y, float scale = 1)
+{
+	self.items.push({ .kind = GLYPH, .sym = s, .scale = scale, .x = x, .y = y, .note = -1, .turned = true,
+	                  .min_x = x - s.y1 * scale, .max_x = x - s.y0 * scale, .staff = (char)self.cur_staff,
+	                  .voice = (char)self.cur_voice });
+}
+
+fn void Engraving.slur(&self, float x, float y, float x2, float y2, float bend)
+{
+	self.items.push({ .kind = SLUR, .x = x, .y = y, .x2 = x2, .y2 = y2, .bend = bend, .note = -1,
+	                  .min_x = math::min(x, x2), .max_x = math::max(x, x2), .staff = (char)self.cur_staff,
 	                  .voice = (char)self.cur_voice });
 }
 
