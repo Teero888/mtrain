@@ -177,7 +177,7 @@ fn void App.play_bot_step(&self)
 	double now = self.play_now();
 	// Waiting: the chord to play, a moment after the playhead got there; now and then a wrong key first.
 	WaitChord* c = ses.current_chord();
-	if (c && ses.running() && !ses.in_tempo() && math::abs(ses.pos - c.sec) < 1e-3)
+	if (c && ses.running() && math::abs(ses.pos - c.sec) < 1e-3)
 	{
 		if (ses.chord % 4 == 2 && !ses.chord_slip) ses.key_down((char)(p.tl.keys[c.first].midi + 1), now);
 		for (int m = 0; m < 128; m++) if (ses.down[m]) ses.key_up((char)m, now);

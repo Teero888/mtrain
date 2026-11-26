@@ -36,7 +36,7 @@ It was written for future AI agents (and humans) starting without any chat histo
    (step 1 built), the results screen D254–D257 (step 2 built), the run history D258–D261 (step 3 built), the calibration
    wizard D262–D263 (step 4 built): milestone 3 is built. Speed in Wait runs and the one history chart are
    D264–D267 (built); keeping the monitor on is D268 (built); the chart's tempo colour
-   and axis D269 (built).
+   and axis D269 (built); what a Wait run times and how it plays is D272–D274 (built).
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -190,7 +190,7 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D126 | Notation scope in M2 | **Full D33 scope** |
 | D127 | Sheet sources in M2 | **MusicXML and MIDI:** the D24 MIDI→sheet converter is part of milestone 2 |
 | D128 | MusicXML layout hints | **Notation hints yes, positions no:** use the file's beams, stem directions, printed accidentals and voices; compute all spacing and positions ourselves |
-| D129 | Scroll behaviour | **Fixed playhead** (about a third of the width); the music glides under it (in Wait mode to the next chord when it is played) |
+| D129 | Scroll behaviour | **Fixed playhead** (about a third of the width); the music glides under it (in Wait mode to the next chord when it is played) (**the Wait-mode jump replaced by D274**) |
 | D130 | Wait mode display | **Sheet + keyboard strip:** the chord to play highlighted on the sheet (pink right / blue left hand) and a slim on-screen keyboard under the staves showing its keys and the keys pressed |
 | D131 | Wrong notes (D28) | **Red ghost notehead** at the played pitch on the sheet (with accidental if needed), fading; the key also lights red on the strip |
 | D132 | M2 practice features | **All:** Listen mode · tempo % + metronome + count-in (removed, D204) · loop a bar range + hands separately (D68) · saved segments with the D70/D86 keys |
@@ -331,6 +331,11 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D267 | History charts (changes PV211's two charts; owner: "we probably want to overlay the tempo and accuracy graphs in 1") | **One chart:** accuracy and tempo overlaid |
 | D268 | The monitor sleeping while playing (owner: "my midi device is not a keyboard that keeps it awake or awakes it") | **Built into mtrain:** MIDI input on any screen keeps the monitor on and wakes it, running playback keeps it on; without either it sleeps as usual |
 | D269 | The history chart's tempo colour and axis (changes PV219; owner: "its currently hard to see what % it is at. also id like the color to not be brown") | **The theme's accent** for the tempo line (accuracy stays blue); a better readable % axis |
+| D270 | When a Wait run's clock starts (owner: "is the time before i hit the first note in the wait mode counted? it shouldn't") | **At the first key pressed,** right or wrong (**replaced by D272**, before it was committed) |
+| D271 | Where it stops (changes D264 and D265 for new runs) | **At the last chord completed:** the tempo achieved is the music between the first and last chord at 100 % over that time, so playing at 100 % reads 100 %; runs.csv gets one new column; older runs keep D264's calculation (**replaced by D272**, before it was committed) |
+| D272 | What a Wait run times (replaces D270, D271; changes D129 at a run's ends; owner: "start the timer exactly when the run starts, then once we get to the first note in wait mode, we stop the timer. and as soon as we press anything the timer continues. so we retain the complete run length correctly") | **The whole run, without the stand at the first note:** the time starts with the run, stands from reaching the first note until a key is pressed, then runs to the end; the playhead moves in real time (all through the run since D274). The tempo achieved is again D264's (the bars' length at 100 % over that time, D265: runs.csv unchanged) |
+| D273 | Runs recorded before D272 (owner: "don't rewrite the runs where you dont know the start time") | **Only runs whose start time is known are converted** (those recorded by the D270/D271 build); older ones stay as they are |
+| D274 | How the music moves while only waiting (replaces D129's glide to the next chord; owner: "the piece should just play normally and if we get to a waiting note then it continues when you press the note correctly, how could you ever be faster then") | **Normally, in tempo,** stopping at each chord until it is played correctly, as with a listening hand (D140); a Wait run can't be faster than 100 % |
 
 ---
 
@@ -906,6 +911,19 @@ longer specific segments before starting. also the top minimap is unnesessary no
 ### Round 63 (2026-11-26): the history chart's look
 - **D269 Tempo colour:** **Your theme accent (rec)** · Pink · Green · Coral red. With it (owner's request): a better
   readable Y axis.
+
+### Round 64 (2026-11-26): what a Wait run times
+- **D270 Clock start:** **First key you press (rec)** · First chord completed.
+- **D271 Clock stop:** **At your last chord (rec)** · At the run's end, as now.
+
+### Round 65 (2026-11-26): what a Wait run times, again
+- **D272 The ends** (owner's rule, quoted in the table), with the stretches before the first note and after the last:
+  Count them at 100 % without waiting (rec) · **Move the playhead through them in real time** ("that was actually my
+  intension all along").
+- **D273 Old runs:** offered: Leave the unknown wait in (rec) · Assume 1 s · Don't rewrite. Owner: **don't rewrite
+  the runs where the start time isn't known**.
+- **D274 Only waiting** (owner, after B had only changed the run's ends): **the piece plays normally and goes on
+  when the waiting note is played correctly**.
 
 ---
 

@@ -84,7 +84,7 @@ struct RunResult
 	int ornaments_missed;
 	int chords;           // Wait
 	int first_try;
-	double seconds;       // time taken (not paused)
+	double seconds;       // time taken (not paused; Wait: without the stand at the first chord, D272)
 	double tempo;         // 1 = 100 %
 	double mean_err;      // timed: the average timing error (real seconds, + = late)
 	int timed_hits;       // the hits the histogram and the average are made of
@@ -105,7 +105,7 @@ fn void RunResult.from_session(&self, Session* ses)
 	self.bars.init(mem);
 	Timeline* tl = ses.tl;
 	self.timed = ses.scored();
-	self.seconds = ses.run_seconds;
+	self.seconds = ses.waiting() ? ses.wait_seconds() : ses.run_seconds;
 	self.tempo = ses.tempo;
 	self.wrong = (int)ses.wrongs.len();
 	if (tl.bars.len() == 0) return;

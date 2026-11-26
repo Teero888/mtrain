@@ -369,14 +369,14 @@ fn void App.play_start_run(&self)
 	self.play_lead_in();
 }
 
-<* D242: the sheet stands still for LEAD_IN at the run's start, then the music starts (at once when only waiting). *>
+<* D242: the sheet stands still for LEAD_IN at the run's start, then the music starts (no lead-in when only waiting). *>
 fn void App.play_lead_in(&self)
 {
 	PlayScreen* p = &self.play_screen;
 	p.ses.ready(self.play_now(), self.run_from());
 	p.practice_logged = 0;
 	p.panel = NONE;
-	p.leading = p.ses.in_tempo();
+	p.leading = p.ses.listening() || !p.ses.waiting();
 	p.lead_until = gfx::time() + LEAD_IN;
 	if (!p.leading) p.ses.start(self.play_now(), self.run_from());
 	self.play_flush();

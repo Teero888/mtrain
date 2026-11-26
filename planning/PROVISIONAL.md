@@ -1031,3 +1031,13 @@ parts of PV177-PV179 no longer apply.)
   keeps 22 px apart), labelled left and right; the 90 % line stays dashed, labelled where there is room; the chart is
   taller (36 % of the window's height, 130-400 px), giving up height in a small window so the list keeps about five
   rows.
+
+## What a Wait run times (D272; 2026-11-26)
+
+`src/play/session.c3` (wait_seconds).
+- **PV223 Details (changes PV218's note on the ends):** a first key pressed before the music reaches the first note
+  leaves the time running unless that note is still open when it gets there (then it stands until the next key). A
+  chord stamped a moment before the music arrived counts from the arrival. A whole piece is timed to its end (not the
+  0.3 s after it). Pauses don't count; practice time (D222) still counts all running time.
+- **PV224 With D274:** only waiting now clicks the metronome when it is on and sounds the notes outside the keyboard
+  (D196) in tempo; there is still no lead-in (D242, PV185); chords can still be played ahead of the music (D140).

@@ -4,12 +4,12 @@
  One run through a piece (M2 step 2). Each hand is waited for, played by you and judged (D208, judge.c3), played for
  you, or muted (D157):
 
- - No hand waits: the piece runs in tempo; Listen hands sound (Listen mode).
- - Hands wait, none listens: the music stops at the next chord of the waiting hands until all its keys are down,
-   struck together (within CHORD_WINDOW) since the previous chord, with no other key down except keys the score
-   still holds (D160; a wrong key blocks until released), then glides on (D129).
- - One hand waits, the other listens: after you complete a chord the music runs on in tempo, playing the other
-   hand, and stops at your next chord (D140).
+ - The music always runs in tempo (D274). Listen hands sound.
+ - Hands wait: the music stops at the next chord of the waiting hands until all its keys are down, struck together
+   (within CHORD_WINDOW) since the previous chord, with no other key down except keys the score still holds (D160; a
+   wrong key blocks until released), then runs on from there (D140), and stops at your next chord. A chord completed
+   before the music gets there doesn't stop it, so a Wait run is never faster than the piece; its time stands still
+   only at the first chord, until a first key is pressed (D272).
  - A hand on Play (never together with Wait, D252): the music runs in tempo and your notes of that hand are judged.
 
  A run plays from where it starts to its end (D224, D226: a segment or the whole piece, once): at a segment's end
@@ -26,7 +26,6 @@ import std::collections::list, std::math;
 
 const double LOOKAHEAD = 0.15;      // seconds of sound scheduled ahead of the audio clock
 const double GHOST_SECONDS = 1.2;   // D131: wrong-note ghosts fade over this long
-const double GLIDE_RATE = 14;       // Wait mode: 1/s, exponential glide to the next chord
 const double CHORD_WINDOW = 0.12;   // D160: a chord's keys must be struck within this many seconds of each other
 // Score playback channels on the synth: above MIDI's 16, so nothing played live (it keeps its own channel, 0-15)
 // can ever stop, bend or detune what the score plays.
@@ -96,6 +95,7 @@ struct Session
 	double now;            // last audio-clock time seen
 	// Waiting
 	int chord;             // the chord to play next (index into tl.chords; only chords with keys of waiting hands)
+	double reached;        // audio-clock time the music got to the chord it is standing at
 	char range_lo;         // D195: the keys the player's keyboard has (all by default)
 	char range_hi;
 	bool[128] down;        // keys held
@@ -122,6 +122,10 @@ struct Session
 	List{ChordTry} tries;  // Wait (D257): each completed chord, right on the first try or not
 	bool chord_slip;       // a wrong key was pressed while the current chord was the one to play
 	double run_seconds;    // time spent running (not paused)
+	// A Wait run's time (D272), on run_seconds' clock
+	int first_wait;        // the first chord to wait for (index into tl.chords)
+	double resume_run;     // the first key pressed at or after reaching it (-1: none) ...
+	double end_run;        // the playhead reaching the run's end (-1: not yet)
 	List{Out} out;
 }
 
@@ -151,8 +155,6 @@ fn void Session.free(&self)
 fn HandMode Session.hand(&self, Hand h) => self.hands[h.ordinal];
 fn bool Session.waiting(&self) => self.hands[0] == WAIT || self.hands[1] == WAIT;
 fn bool Session.listening(&self) => self.hands[0] == LISTEN || self.hands[1] == LISTEN;
-<* The music moves in tempo (anything but pure waiting). *>
-fn bool Session.in_tempo(&self) => self.listening() || !self.waiting();
 fn bool Session.running(&self) => self.state == RUNNING;
 
 <* Index of the first chord at or after sec with a key of a waiting hand (tl.chords.len() if none). *>
@@ -221,6 +223,7 @@ fn void Session.set_range(&self, int lo, int hi, double now)
 	foreach (hand : (Hand[2]){ RIGHT, LEFT }) if (self.hand(hand) == WAIT) self.out.push({ now, CHANNEL_OFF, channel_of(hand), 0, 0 });
 	self.fresh[..] = false;
 	self.chord = self.wait_chord_from(self.pos - 1e-3);
+	if (self.tries.len() == 0) self.first_wait = self.chord;
 	if (self.running()) self.reschedule(now);
 }
 
@@ -232,6 +235,7 @@ fn void Session.ready(&self, double now, double at = 0)
 {
 	self.out.push({ now, SILENCE, 0, 0, 0 });
 	self.now = now;
+	self.reached = now;
 	self.state = READY;
 	self.start_pos = math::clamp(at, 0.0, self.tl.length);
 	self.pos = self.start_pos;
@@ -243,6 +247,50 @@ fn void Session.ready(&self, double now, double at = 0)
 	self.tries.clear();
 	self.chord_slip = false;
 	self.run_seconds = 0;
+	self.first_wait = self.chord;
+	self.resume_run = -1;
+	self.end_run = -1;
+}
+
+<* The running time (pauses left out) at audio-clock time `at`, which may be a little off the last update. *>
+fn double Session.run_time(&self, double at) => self.run_seconds + (at - self.now);
+
+<* Where the first chord to wait for is (song seconds), or the run's end when there is none. *>
+fn double Session.first_wait_sec(&self)
+{
+	if (self.first_wait >= (int)self.tl.chords.len()) return self.end_sec();
+	return math::min(self.tl.chords[self.first_wait].sec, self.end_sec());
+}
+
+<* The running time at which the playhead reaches that chord: it goes there in tempo. *>
+fn double Session.arrival_run(&self) => (self.first_wait_sec() - self.start_pos) / self.tempo;
+
+<*
+ D272: a Wait run's time: from its start to its end, without the stand at the first chord (from reaching it until a
+ first key is pressed). So far, while the run goes on.
+*>
+fn double Session.wait_seconds(&self)
+{
+	double end = self.end_run >= 0 ? self.end_run : self.run_seconds;
+	double arrival = self.arrival_run();
+	double stood = 0;
+	if (self.resume_run >= 0)
+	{
+		stood = self.resume_run - arrival;
+	}
+	else if (self.tries.len() == 0)
+	{
+		stood = end - arrival;
+	}
+	return math::max(end - math::max(stood, 0.0), 0.0);
+}
+
+<* A first key (or the first chord completed) once the first chord is reached: the time goes on. *>
+fn void Session.resume_time(&self, double at)
+{
+	if (self.resume_run >= 0 || self.tries.len() > 0) return;
+	double t = self.run_time(at);
+	if (t >= self.arrival_run() - 1e-9) self.resume_run = t;
 }
 
 <* Starts (or restarts) at song position `at`, at once (no count-in, D204). *>
@@ -388,21 +436,11 @@ fn void Session.update(&self, double now)
 			return;
 		case RUNNING:
 			self.run_seconds += dt;
-			if (!self.in_tempo())
-			{
-				// Pure waiting: glide to the next chord (D129).
-				double target = self.stop_sec();
-				double k = 1 - math::exp(-GLIDE_RATE * dt);
-				self.pos += (target - self.pos) * k;
-				if (math::abs(target - self.pos) < 1e-4) self.pos = target;
-				self.play_auto(now);
-				if (!self.has_chord() && self.pos >= self.end_sec() - 1e-3) self.finish(now);
-				return;
-			}
 			double p = self.anchor_pos + (now - self.anchor_now) * self.tempo;
 			if (self.waiting() && p >= self.stop_sec() && self.has_chord())
 			{
 				// D140: stopped at the player's chord; the clock starts again when it is complete.
+				if (self.anchor_pos < self.stop_sec()) self.reached = self.when(self.stop_sec());
 				self.pos = self.stop_sec();
 				self.anchor(now);
 			}
@@ -413,7 +451,12 @@ fn void Session.update(&self, double now)
 			self.schedule(now);
 			if (self.scored()) self.judge_misses(now);
 			// A segment ends at its end; the piece a moment after its last bar.
-			if (self.pos >= (self.ends_early() ? self.end : self.tl.length + 0.3)) self.finish(now);
+			if (self.pos >= (self.ends_early() ? self.end : self.tl.length + 0.3))
+			{
+				// D272: the time ends where the playhead passed the end.
+				if (self.waiting()) self.end_run = self.run_seconds - math::max(self.pos - self.end_sec(), 0.0) / self.tempo;
+				self.finish(now);
+			}
 	}
 }
 
@@ -429,13 +472,9 @@ fn void Session.finish(&self, double now)
 		self.push_pedal(now, false);
 		foreach (h : (Hand[2]){ RIGHT, LEFT }) self.out.push({ now, CHANNEL_OFF, channel_of(h), 0, 0 });
 	}
-	else if (self.in_tempo())
-	{
-		self.schedule(now, 1e30);
-	}
 	else
 	{
-		self.play_auto(now, true);
+		self.schedule(now, 1e30);
 	}
 	self.state = FINISHED;
 }
@@ -498,42 +537,6 @@ fn void Session.push_pedal(&self, double at, bool down)
 	}
 }
 
-<*
- Pure waiting (D196): the notes mtrain plays for a waiting hand (outside the player's keyboard) sound as the playhead
- glides past them; those at the chord the player has to play wait for it. flush: everything left lets go (the end).
-*>
-fn void Session.play_auto(&self, double now, bool flush = false)
-{
-	Timeline* tl = self.tl;
-	double upto = flush ? 1e30 : self.pos + 1e-6;
-	double stop = flush ? 1e30 : self.stop_sec() - 1e-6;
-	// Releases and strikes in time order (a release first when they coincide), all at once now.
-	while (true)
-	{
-		bool has_off = self.next_off < tl.by_off.len() && tl.notes[tl.by_off[self.next_off]].off <= upto;
-		bool has_on = !flush && self.next_on < tl.notes.len() && tl.notes[self.next_on].on <= upto && tl.notes[self.next_on].on < stop;
-		if (!has_off && !has_on) break;
-		if (has_off && (!has_on || tl.notes[tl.by_off[self.next_off]].off <= tl.notes[self.next_on].on))
-		{
-			PlayNote* n = &tl.notes[tl.by_off[self.next_off++]];
-			if (self.sounds(n)) self.out.push({ now, NOTE_OFF, channel_of(n.hand), n.midi, 0 });
-			continue;
-		}
-		PlayNote* n = &tl.notes[self.next_on++];
-		if (self.sounds(n)) self.out.push({ now, NOTE_ON, channel_of(n.hand), n.midi, n.velocity });
-	}
-	while (self.next_pedal < tl.pedals.len() && tl.pedals[self.next_pedal].sec <= upto)
-	{
-		PedalAt* p = &tl.pedals[self.next_pedal++];
-		self.push_pedal(now, p.down);
-	}
-	while (self.next_control < tl.controls.len() && tl.controls[self.next_control].sec <= upto)
-	{
-		ControlAt* c = &tl.controls[self.next_control++];
-		self.push_control(now, c.controller, c.value);
-	}
-}
-
 <* A controller change on the channels of the listening hands (D192). *>
 fn void Session.push_control(&self, double at, char controller, char value)
 {
@@ -567,6 +570,7 @@ fn void Session.key_down(&self, char midi, double now)
 		return;
 	}
 	if (!self.waiting() || !self.running()) return;
+	self.resume_time(now); // D272: any key, right or wrong
 	if (!self.in_chord(midi))
 	{
 		if (self.held_by_score(midi)) return;
@@ -623,14 +627,20 @@ fn void Session.try_complete(&self, double now)
 	{
 		if (self.down[m] && !self.in_chord((char)m) && !self.held_by_score((char)m)) return;
 	}
-	// Complete. Glide on (D129), or run on in tempo from the chord (D140).
+	// Complete. The music runs on from the chord (D140).
+	self.resume_time(now);
 	self.tries.push({ c.tick, !self.chord_slip });
 	self.chord_slip = false;
 	double at = c.sec;
 	self.chord = self.next_wait_chord(self.chord);
 	self.fresh[..] = false;
 	// Stopped at it: the clock starts again now. Completed early: the music just goes on.
-	if (self.in_tempo() && self.state == RUNNING && self.pos >= at - 1e-6) self.anchor(now);
+	// (Never from before it got there: a press stamped a moment earlier than its arrival counts from the arrival.)
+	if (self.state == RUNNING && self.pos >= at - 1e-6)
+	{
+		double arrival = self.anchor_pos < at ? self.when(at) : self.reached;
+		self.anchor(math::max(now, arrival));
+	}
 }
 
 fn void Session.add_ghost(&self, char midi, double now)

@@ -137,7 +137,7 @@ fn void wait_mode_needs_the_whole_chord() @test
 	ses.key_down(67, 0.6);
 	assert(ses.chord == 3, "repeated G struck again");
 	for (double now = 0.6; now < 3; now += 0.016) ses.update(now);
-	assert(ses.state == FINISHED, "glides to the end");
+	assert(ses.state == FINISHED, "runs to the end");
 	assert(ses.ghosts.len() == 0, "ghosts fade");
 }
 
@@ -571,7 +571,7 @@ fn void segment_run_in_tempo() @test
 	assert(ses.state == RUNNING && ses.end == 4);
 }
 
-<* D224 in Wait mode: the run ends after the last chord before its end. *>
+<* D224 in Wait mode: after the last chord before its end the run goes on in tempo to that end. *>
 fn void segment_run_while_waiting() @test
 {
 	Score s = bars(2);
@@ -594,8 +594,10 @@ fn void segment_run_while_waiting() @test
 	assert(ses.chord == 1);
 	ses.key_down(62, 0.3);
 	assert(!ses.has_chord() && !ses.current_chord(), "E is after the end");
-	for (double now = 0.3; now < 2 && ses.state != FINISHED; now += 0.01) ses.update(now);
-	assert(ses.state == FINISHED && math::abs(ses.pos - 2) < 1e-2, "glided to the end: %f", ses.pos);
+	for (double now = 0.3; now < 1.9; now += 0.01) ses.update(now);
+	assert(ses.state == RUNNING, "D274: the bar takes its two seconds");
+	for (double now = 1.9; now < 3 && ses.state != FINISHED; now += 0.01) ses.update(now);
+	assert(ses.state == FINISHED && math::abs(ses.pos - 2) < 1e-2, "ran to the end: %f", ses.pos);
 }
 
 <* Listen session output from start to finish at 100 Hz. *>
@@ -862,7 +864,7 @@ fn void play_hand_is_judged() @test
 	Session ses;
 	ses.init(&t, PLAY, LISTEN, 1, false);
 	defer ses.free();
-	assert(ses.scored() && ses.in_tempo());
+	assert(ses.scored());
 	ses.start(0, 0);
 	ses.key_down(60, 0.010);
 	ses.key_up(60, 0.2);
@@ -1056,6 +1058,162 @@ fn void wait_run_result() @test
 	assert(math::abs(r.accuracy - 0.75) < 1e-12 && r.grade == C);
 	assert(r.bars[0].misses == 1 && r.bars[1].misses == 1 && r.bars[0].n == 4, "one slip in each bar");
 	assert(r.weak_n == 1 && r.weak[0].from == 0 && r.weak[0].to == 1, "both bars at 75 %: one stretch");
+}
+
+<* Feeds frames of 1/60 s up to audio-clock time `to`. *>
+fn void run_until(Session* ses, double* now, double to)
+{
+	while (*now + 1.0 / 60 < to) ses.update(*now += 1.0 / 60);
+	ses.update(*now = to);
+}
+
+<* Four one-second chords from second 1 of a 6 s piece (60 bpm, bars of 4/4: the run is bars 1-2 up to 8 s). *>
+fn Score timed_wait_piece()
+{
+	Score s = bars(2);
+	s.tempos.push({ 0, 60e6 / 60 });
+	for (int i = 0; i < 4; i++) note(&s, (double)(1 + i), 1, 60 + i);
+	finish(&s);
+	return s;
+}
+
+<*
+ D272: a Wait run takes its whole length: in tempo to the first chord, standing there until a key is pressed, and in
+ tempo from the last chord to the end. Playing in time takes exactly the run's length, however long the first key took.
+*>
+fn void wait_run_time() @test
+{
+	Score s = timed_wait_piece();
+	defer s.free();
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	Session ses;
+	ses.init(&t, WAIT, WAIT, 1, false);
+	defer ses.free();
+	ses.start(0, 0);
+	double now = 0;
+	run_until(&ses, &now, 0.5);
+	assert(math::abs(ses.pos - 0.5) < 1e-9, "in tempo to the first chord: %f", ses.pos);
+	run_until(&ses, &now, 6); // standing at the first chord (second 1) for five seconds
+	assert(ses.pos == 1 && math::abs(ses.wait_seconds() - 1) < 1e-9, "the time stands: %f", ses.wait_seconds());
+	for (int i = 0; i < 4; i++)
+	{
+		run_until(&ses, &now, 6.004 + (double)i); // in time, between two frames
+		ses.key_down((char)(60 + i), now + 0.003);
+		ses.key_up((char)(60 + i), now + 0.004);
+	}
+	run_until(&ses, &now, 12); // the last chord is at 4 s, played at 9 s: 4 more seconds to the end
+	assert(ses.state == RUNNING && math::abs(ses.pos - 7) < 0.2, "in tempo to the end: %f", ses.pos);
+	run_until(&ses, &now, 14.5);
+	assert(ses.state == FINISHED);
+	RunResult r;
+	defer r.free();
+	r.from_session(&ses);
+	assert(math::abs(r.seconds - 8) < 1e-6, "played in time: the run's 8 s, %f", r.seconds);
+}
+
+<* D272: a wrong key sets the time going again, pauses don't count, and a first key before the chord stops nothing. *>
+fn void wait_run_time_keys_and_pauses() @test
+{
+	Score s = timed_wait_piece();
+	defer s.free();
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	Session ses;
+	ses.init(&t, WAIT, WAIT, 1, false);
+	defer ses.free();
+	ses.start(0, 0);
+	double now = 0;
+	run_until(&ses, &now, 3);
+	ses.key_down(80, now); // wrong, 2 s after arriving: from here the time counts
+	ses.key_up(80, now);
+	run_until(&ses, &now, 5);
+	ses.pause(now);
+	run_until(&ses, &now, 15);
+	ses.resume(now);
+	for (int i = 0; i < 4; i++)
+	{
+		ses.key_down((char)(60 + i), now);
+		ses.key_up((char)(60 + i), now);
+	}
+	run_until(&ses, &now, 25);
+	// 1 s to the first chord, 2 s after the wrong key, then the music's 7 s from the first chord to the end.
+	assert(ses.state == FINISHED && math::abs(ses.wait_seconds() - 10) < 1e-6, "%f", ses.wait_seconds());
+
+	// Everything completed before the music got there: nothing stands, and the run still takes its whole length.
+	ses.start(30, 0);
+	now = 30;
+	run_until(&ses, &now, 30.5);
+	for (int i = 0; i < 4; i++)
+	{
+		ses.key_down((char)(60 + i), now);
+		ses.key_up((char)(60 + i), now);
+	}
+	run_until(&ses, &now, 40);
+	assert(ses.state == FINISHED && math::abs(ses.wait_seconds() - 8) < 1e-6, "%f", ses.wait_seconds());
+}
+
+<*
+ D274: a Wait run is never faster than the piece, however early the keys come: before the music gets to a chord, or
+ stamped a moment before it got there but handled a frame later.
+*>
+fn void wait_run_is_never_faster() @test
+{
+	Score s = timed_wait_piece();
+	defer s.free();
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	// Each key this long before (-) or after (+) the music reaches its chord, handled at the next frame.
+	double[6] offsets = { -1.0, -0.3, -0.005, 0.0, 0.005, 0.7 };
+	foreach (offset : offsets)
+	{
+		Session ses;
+		ses.init(&t, WAIT, WAIT, 1, false);
+		defer ses.free();
+		ses.start(0, 0);
+		double now = 0;
+		double late = 0; // how much the music has stood so far
+		for (int i = 0; i < 4; i++)
+		{
+			double at = 1 + (double)i + late + offset;
+			double frame = math::ceil(at * 60 + 0.5) / 60;
+			if (frame > now) run_until(&ses, &now, frame);
+			ses.key_down((char)(60 + i), at);
+			ses.key_up((char)(60 + i), at);
+			if (offset > 0) late += offset;
+		}
+		run_until(&ses, &now, 30);
+		assert(ses.state == FINISHED);
+		// Late keys cost their lateness, except at the first chord, where the time stands.
+		double expected = 8 + 3 * math::max(offset, 0.0);
+		assert(math::abs(ses.wait_seconds() - expected) < 1e-6, "offset %f: %f s, expected %f", offset, ses.wait_seconds(), expected);
+	}
+}
+
+<* D272 with a listening hand: the same time, the music running in tempo. *>
+fn void wait_run_time_with_a_listening_hand() @test
+{
+	Score s = timed_wait_piece();
+	defer s.free();
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	Session ses;
+	ses.init(&t, WAIT, LISTEN, 1, false);
+	defer ses.free();
+	ses.start(0, 0);
+	double now = 0;
+	for (int i = 0; i < 4; i++)
+	{
+		run_until(&ses, &now, 4.0 + (double)i); // the first key 3 s after arriving, then in time
+		ses.key_down((char)(60 + i), now);
+		ses.key_up((char)(60 + i), now);
+	}
+	run_until(&ses, &now, 15);
+	assert(ses.state == FINISHED && math::abs(ses.wait_seconds() - 8) < 1e-6, "%f", ses.wait_seconds());
 }
 
 <* The results cover exactly the run's bars (a run's end is the next bar's start). *>
