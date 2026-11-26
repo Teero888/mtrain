@@ -34,7 +34,8 @@ It was written for future AI agents (and humans) starting without any chat histo
    plan in `planning/M3_PLAN.md`; the keyboard control bar is D212–D215; the play screen's redesign into set up, then
    play it through is D224–D239, with the setup in song select D240–D249 (built); judging rules D250–D253
    (step 1 built), the results screen D254–D257 (step 2 built), the run history D258–D261 (step 3 built), the calibration
-   wizard D262–D263 (step 4 built): milestone 3 is built.
+   wizard D262–D263 (step 4 built): milestone 3 is built. Speed in Wait runs is
+   D264–D266 (built).
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -323,6 +324,9 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D261 | Practice time storage (D222) | **practice.csv**, append-only beside runs.csv: one line per stretch of playing (date, piece, seconds), added up when read; runs.csv keeps only finished rated runs |
 | D262 | Where the calibration wizard starts (D72) | **Settings → Timing:** a Calibrate button next to the two offsets |
 | D263 | The wizard's flow | **Both parts in a row:** the click (audio) then the flash (visual), each about 30 s, either can be skipped; both results at the end with Save or Cancel |
+| D264 | Tempo of a Wait run (owner's request: "the goal is to see improved in speed too, even in wait mode") | **The tempo achieved:** the played bars' length at 100 % divided by the time taken; runs with a waiting hand, old records included |
+| D265 | Storing it | **Worked out when shown** from duration_s and the piece; runs.csv is unchanged |
+| D266 | The set tempo and Wait runs (changes D258 for Wait; owner: "the set tempo in the setup doesnt really matter for wait runs. wait runs should always be at 100% tempo.") | **Always 100 %:** a run with a waiting hand ignores the setup's tempo; Wait bests are per piece, bars and hands |
 
 ---
 
@@ -882,6 +886,13 @@ longer specific segments before starting. also the top minimap is unnesessary no
 ### Round 60 (2026-11-26): the calibration wizard (M3 step 4)
 - **D262 Start from:** **Settings → Timing (rec)** · Settings + first-run hint · Settings + main menu.
 - **D263 Flow:** **Both in a row (rec)** · Pick one.
+
+### Round 61 (2026-11-26): speed in Wait runs
+- **D264 Wait tempo** (owner's request): **bars' length at 100 % ÷ time taken**.
+- **D265 Storage:** **Work it out when shown (rec)** · New column, convert old runs.
+- **D266 Wait bests:** offered: One best, any set tempo (rec) · Also show best speed · Leave bests as they are.
+  Owner's own answer: **"the set tempo in the setup doesnt really matter for wait runs. wait runs should always be
+  at 100% tempo."**
 
 ---
 

@@ -203,6 +203,19 @@ fn sz knot_before(Knot[] k, long tick)
 	return lo;
 }
 
+<* Song seconds (100 % tempo) of bars from..to (playing order; from -1: the whole piece), or -1 if there are none. *>
+fn double Timeline.bars_seconds(&self, int from, int to)
+{
+	if (from < 0) return self.length;
+	int n = (int)self.bars.len();
+	if (to < from || to >= n) return -1;
+	double end = to + 1 < n ? self.bars[(sz)(to + 1)].sec : self.length;
+	return end - self.bars[from].sec;
+}
+
+<* D265: the tempo achieved, in % of the original, for music `original` seconds long played in `taken`; -1 unknown. *>
+fn double achieved_tempo(double original, double taken) => original > 0 && taken > 0 ? original / taken * 100 : -1;
+
 <* Index of the bar containing a play tick. *>
 fn sz Timeline.bar_at(&self, long tick)
 {

@@ -66,7 +66,7 @@ fn RunRecord App.setup_key(&self)
 	String play = self.played_hands(PLAY);
 	String wait = self.played_hands(WAIT);
 	return { .piece = p.hash, .from_bar = p.seg_a, .to_bar = p.seg_b, .kind = play.len ? "play" : (wait.len ? "wait" : ""),
-	         .hands = play.len ? play : wait, .tempo_percent = (float)math::round(p.tempo_pct * 10) / 10, .rubato = p.rubato };
+	         .hands = play.len ? play : wait, .tempo_percent = (float)math::round(self.run_tempo() * 10) / 10, .rubato = p.rubato };
 }
 
 <* D221: the finished run goes into runs.csv; its personal best so far is kept for the results (D79). *>
@@ -112,6 +112,23 @@ fn void App.play_log_practice(&self)
 	if (catch err = stats::append_practice(self.data_dir, &s)) io::eprintfn("saving practice time failed: %s", err);
 }
 
+<*
+ The tempo (%) shown for a run of the loaded piece: a Play run's set tempo; a Wait run's achieved one (D264), the
+ bars' length at 100 % (with the run's rubato setting) over the time taken. -1 when the piece has no such bars.
+*>
+fn double App.shown_tempo(&self, RunRecord* r)
+{
+	if (r.kind != "wait") return r.tempo_percent;
+	PlayScreen* p = &self.play_screen;
+	int k = r.rubato ? 1 : 0;
+	if (!p.has_original[k])
+	{
+		p.original[k].build(&p.score, r.rubato);
+		p.has_original[k] = true;
+	}
+	return play::achieved_tempo(p.original[k].bars_seconds(r.from_bar, r.to_bar), r.duration_s);
+}
+
 <* "3 days ago" and the like. *>
 fn String ago_text(long unix)
 {
@@ -144,8 +161,15 @@ fn void App.draw_results(&self, float w, float h)
 	String title = p.score.title.len ? p.score.title : file_title(p.source);
 	u.text_in(&self.fonts.bold, title, { 40, 20, w - 80, 34 }, 26, t.text);
 	String bars = p.seg_a >= 0 ? self.bars_label(p.seg_a, p.seg_b) : i18n::tr("play.whole_piece");
+	// D264: a Wait run's tempo is the one achieved.
+	double tempo = r.tempo * 100;
+	if (!r.timed)
+	{
+		double achieved = play::achieved_tempo(p.tl.bars_seconds(p.seg_a, p.seg_b), r.seconds);
+		if (achieved >= 0) tempo = achieved;
+	}
 	u.text_in(&self.fonts.regular, string::tformat(i18n::tr("results.what"), bars, hand_mode_label(p.hands[0]),
-	          hand_mode_label(p.hands[1]), r.tempo * 100), { 40, 56, w - 80, 22 }, 16, t.text_dim);
+	          hand_mode_label(p.hands[1]), tempo), { 40, 56, w - 80, 22 }, 16, t.text_dim);
 
 	// Left: grade, accuracy, counts.
 	float top = 96;

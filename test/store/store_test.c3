@@ -130,6 +130,12 @@ fn void run_history_roundtrip() @test
 	assert(h.best(&faster).accuracy == 99);
 	RunRecord*[] mine = h.of_piece("abc123");
 	assert(mine.len == 3 && mine[0].tempo_percent == 80, "newest first");
+	RunRecord waited = r;
+	waited.kind = "wait";
+	RunRecord other = waited;
+	other.tempo_percent = 100.3f;
+	assert(waited.same_key(&other), "D266: Wait bests ignore the stored tempo");
+	assert(!waited.same_key(&r), "Play and Wait apart");
 	PracticeSession p = { 1764000000, 300, "abc123", "wait" };
 	stats::append_practice(dir, &p)!!;
 	PracticeSession[] ps = stats::load_practice_temp(dir);

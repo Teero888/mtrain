@@ -105,6 +105,8 @@ struct PlayScreen
 	float preview_drag_x;
 	DString from_text;   // D241: the "from bar" / "to bar" fields
 	DString to_text;
+	Timeline[2] original; // D265: timelines by rubato (off, on) for past runs' original lengths, built when needed
+	bool[2] has_original;
 }
 
 fn void PlayScreen.free(&self)
@@ -113,6 +115,7 @@ fn void PlayScreen.free(&self)
 	if (self.has_head) self.head.free();
 	if (self.target_head.ptr) free(self.target_head);
 	self.result.free();
+	foreach (i, has : self.has_original) if (has) self.original[i].free();
 	if (self.loaded)
 	{
 		self.tl.free();
@@ -231,7 +234,7 @@ fn void App.play_new_session(&self, double at)
 		down = p.ses.down;
 		p.ses.free();
 	}
-	p.ses.init(&p.tl, p.hands[Hand.RIGHT.ordinal], p.hands[Hand.LEFT.ordinal], p.tempo_pct / 100.0, p.metronome);
+	p.ses.init(&p.tl, p.hands[Hand.RIGHT.ordinal], p.hands[Hand.LEFT.ordinal], self.run_tempo() / 100.0, p.metronome);
 	p.ses.down = down;
 	p.has_session = true;
 	int lo = 0;
@@ -488,6 +491,16 @@ fn void App.play_set_hand(&self, Hand h, HandMode m)
 	self.play_segment_follow();
 }
 
+<* A hand waits for the player: a Wait run (D252: never together with Play). *>
+fn bool App.setup_waits(&self)
+{
+	PlayScreen* p = &self.play_screen;
+	return p.hands[0] == WAIT || p.hands[1] == WAIT;
+}
+
+<* The tempo (%) a run with this setup has: 100 for a Wait run (D266), else the one set (kept for Play / Listen). *>
+fn float App.run_tempo(&self) => self.setup_waits() ? 100.0f : self.play_screen.tempo_pct;
+
 fn void App.play_set_tempo(&self, float pct)
 {
 	PlayScreen* p = &self.play_screen;
@@ -678,7 +691,7 @@ fn void App.draw_play_header(&self, float w, float top)
 	int bar = p.tl.bars.len() ? (int)p.tl.bar_at(tick) : 0;
 	String number = p.tl.bars.len() ? p.score.measures[p.tl.bars[bar].measure].number : "";
 	String info = string::tformat(i18n::tr("play.info"), hand_mode_label(p.hands[Hand.RIGHT.ordinal]),
-	                              hand_mode_label(p.hands[Hand.LEFT.ordinal]), p.tempo_pct, number, state);
+	                              hand_mode_label(p.hands[Hand.LEFT.ordinal]), self.run_tempo(), number, state);
 	String bars = p.seg_a >= 0 ? self.bars_label(p.seg_a, p.seg_b) : i18n::tr("play.whole_piece");
 	info = string::tformat("%s · %s", string::tformat(i18n::tr("play.to_play"), bars), info);
 	u.text_in(&self.fonts.regular, info, { w * 0.4f, top + 10, w * 0.6f - 64 - pw, 24 }, 16, u.theme.text_dim, 1);

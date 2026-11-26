@@ -28,7 +28,7 @@ fn void App.info_open(&self, int item)
 	p.info_open = true;
 	p.info_item = item;
 	p.info_place = true;
-	help::describe(&p.info, &p.score, &p.eng, item, p.tempo_pct);
+	help::describe(&p.info, &p.score, &p.eng, item, self.run_tempo());
 	p.eng.symbol_items((sz)item, &p.info_parts);
 	self.ui.scroll_set("play-info", 0);
 }

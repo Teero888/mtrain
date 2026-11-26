@@ -4,7 +4,7 @@
  The history screen (D218, D260, milestone 3 step 3): every finished rated run of the piece loaded on the play screen,
  opened from song select or the results. Buttons pick the bars played (all, or one range); two charts show the
  accuracy and the tempo over those runs, oldest to newest (D13: two charts, never one with two scales); below them
- the runs, newest first. Esc goes back where it came from.
+ the runs, newest first. A Wait run's tempo is the one achieved (D264). Esc goes back where it came from.
 *>
 module mtrain::app;
 import mtrain::gfx, mtrain::ui, mtrain::play, mtrain::i18n, mtrain::stats;
@@ -145,7 +145,7 @@ fn void App.draw_history(&self)
 		gfx::Rect rr = u.next_rect(0, 28);
 		if (u.mouse_over(rr) && u.mouse_over(list)) self.r.rect(rr, t.panel_hover.with_alpha(0.4f));
 		String[9] cells = {
-			ago_text(r.time), self.range_label(r.from_bar, r.to_bar), played_text(r), string::tformat("%.0f %%", r.tempo_percent),
+			ago_text(r.time), self.range_label(r.from_bar, r.to_bar), played_text(r), tempo_text(self.shown_tempo(r)),
 			r.grade, string::tformat("%.2f %%", r.accuracy), r.kind == "play" ? string::tformat("%dx", r.max_combo) : "",
 			string::tformat("%d", r.wrong), time_text(r.duration_s),
 		};
@@ -163,6 +163,9 @@ fn void App.draw_history(&self)
 	u.end_scroll(list);
 }
 
+<* "64 %", or a dash when unknown. *>
+fn String tempo_text(double tempo) => tempo >= 0 ? string::tformat("%.0f %%", tempo) : "-";
+
 <*
  One measure over the runs (newest first in `runs`, drawn oldest left): accuracy (0-100 %, the points in their grade's
  colour, the 90 % line) or tempo (0 to the highest, rounded up to 50 %). Hovering a point shows its run.
@@ -176,7 +179,7 @@ fn void App.draw_history_chart(&self, gfx::Rect g, RunRecord*[] runs, bool tempo
 	float top_val = 100;
 	if (tempo)
 	{
-		foreach (r : runs) top_val = math::max(top_val, r.tempo_percent);
+		foreach (r : runs) top_val = math::max(top_val, (float)self.shown_tempo(r));
 		top_val = (float)math::ceil(top_val / 50) * 50;
 	}
 	// Recessive axes: the baseline, the top value, 90 % for accuracy.
@@ -199,7 +202,7 @@ fn void App.draw_history_chart(&self, gfx::Rect g, RunRecord*[] runs, bool tempo
 	{
 		RunRecord* r = runs[n - 1 - k]; // oldest first
 		float x = n == 1 ? g.x + g.w / 2 : g.x + (float)k / (float)(n - 1) * g.w;
-		float v = tempo ? r.tempo_percent : r.accuracy;
+		float v = tempo ? (float)self.shown_tempo(r) : r.accuracy;
 		float y = g.bottom() - math::clamp(v / top_val, 0.0f, 1.0f) * g.h;
 		if (k > 0) self.r.line(px, py, x, y, 2, t.text_dim);
 		px = x;
@@ -215,7 +218,7 @@ fn void App.draw_history_chart(&self, gfx::Rect g, RunRecord*[] runs, bool tempo
 	{
 		RunRecord* r = runs[n - 1 - k];
 		float x = n == 1 ? g.x + g.w / 2 : g.x + (float)k / (float)(n - 1) * g.w;
-		float v = tempo ? r.tempo_percent : r.accuracy;
+		float v = tempo ? (float)self.shown_tempo(r) : r.accuracy;
 		float y = g.bottom() - math::clamp(v / top_val, 0.0f, 1.0f) * g.h;
 		Color c = tempo ? t.text : self.grade_colour(grade_from(r.grade));
 		float s = (int)k == hover ? dot + 4 : dot;
@@ -225,6 +228,6 @@ fn void App.draw_history_chart(&self, gfx::Rect g, RunRecord*[] runs, bool tempo
 	if (hover >= 0)
 	{
 		RunRecord* r = runs[n - 1 - (sz)hover];
-		self.results_tip(string::tformat(i18n::tr("history.tip"), ago_text(r.time), r.grade, r.accuracy, r.tempo_percent));
+		self.results_tip(string::tformat(i18n::tr("history.tip"), ago_text(r.time), r.grade, r.accuracy, tempo_text(self.shown_tempo(r))));
 	}
 }

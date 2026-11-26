@@ -1000,3 +1000,13 @@ parts of PV177-PV179 no longer apply.)
   keys and MIDI controls) cancels the remove dialog, else stops editing a bar or segment name field (D101), else
   clears the search, else goes to the main menu. A bound key that types a character (a letter, digit, Space, … without
   Ctrl/Alt/Super) still goes to the search field.
+
+## Speed in Wait runs (D264-D266; 2026-11-26)
+
+- **PV217 Setup with a waiting hand:** "Tempo 100 % (waiting)" replaces the slider, the tempo keys do nothing; the
+  tempo set for Play / Listen is kept (also in segments) and comes back when no hand waits. Listening hands play at
+  100 % during a Wait run. New Wait runs are stored with tempo_percent 100.
+- **PV218 The achieved tempo:** "100 %" is the piece with the run's own rubato setting; the time is duration_s as
+  stored (without pauses and lead-in). Shown in the history (list, chart, hover) and on the results screen; "-" if the
+  piece no longer has those bars. The ends aren't corrected: waiting alone finishes about half a second after the last
+  chord (not after its written length), and a whole piece with a listening hand runs 0.3 s past its end.

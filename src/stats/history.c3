@@ -4,7 +4,9 @@
  Run history and practice time (D13, D221, D222), stored as append-only CSV (D22) in ~/.local/share/mtrain:
    runs.csv      one line per finished rated run (D217): a hand on Play, or a Wait run (D232)
    practice.csv  one line per stretch of playing (all modes), for practice time and streaks (D261)
- Personal bests (D56, D65, D258) are per piece, bars played, kind (Play / Wait), hands and tempo.
+ Personal bests (D56, D65, D258) are per piece, bars played, kind (Play / Wait), hands and, for Play runs, tempo
+ (Wait runs are always at 100 %, D266). A Wait run's tempo_percent is not what is shown: its achieved tempo is
+ worked out from duration_s and the piece (D264, D265).
 *>
 module mtrain::stats;
 import mtrain::store, mtrain::store::paths;
@@ -51,11 +53,11 @@ fn String[23] RunRecord.fields(&self)
 	};
 }
 
-<* D258: the same personal-best key (piece, bars, kind, hands, tempo). *>
+<* D258, D266: the same personal-best key (piece, bars, kind, hands; Play runs: tempo too). *>
 fn bool RunRecord.same_key(&self, RunRecord* o)
 {
 	return self.piece == o.piece && self.from_bar == o.from_bar && self.to_bar == o.to_bar && self.kind == o.kind
-	       && self.hands == o.hands && math::abs(self.tempo_percent - o.tempo_percent) < 0.05f;
+	       && self.hands == o.hands && (self.kind == "wait" || math::abs(self.tempo_percent - o.tempo_percent) < 0.05f);
 }
 
 fn void RunRecord.free(&self)

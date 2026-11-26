@@ -57,6 +57,23 @@ fn void steady_tempo_per_section() @test
 	assert(math::abs(steady.beats[17].sec - 16.5) < 1e-9, "beat 2 of bar 5 at 120 bpm");
 }
 
+fn void achieved_tempo_of_bars() @test
+{
+	Score s = bars(4);
+	defer s.free();
+	s.tempos.push({ 0, 60e6 / 120 }); // 2 s per bar
+	note(&s, 0, 1, 60);
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	assert(math::abs(t.bars_seconds(-1, -1) - 8) < 1e-9, "the whole piece");
+	assert(math::abs(t.bars_seconds(1, 2) - 4) < 1e-9 && math::abs(t.bars_seconds(3, 3) - 2) < 1e-9, "ranges, the last bar");
+	assert(t.bars_seconds(2, 4) < 0 && t.bars_seconds(2, 1) < 0, "no such bars");
+	assert(math::abs(play::achieved_tempo(4, 8) - 50) < 1e-9, "D264: twice the time is half the tempo");
+	assert(play::achieved_tempo(-1, 8) < 0 && play::achieved_tempo(4, 0) < 0, "unknown");
+}
+
 fn void repeats_and_chords() @test
 {
 	Score s = bars(2);

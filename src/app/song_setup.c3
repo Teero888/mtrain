@@ -50,8 +50,16 @@ fn void App.draw_song_setup(&self)
 	u.begin_row(row);
 	Layout* l = u.layout();
 	u.push_layout({ l.x, l.y, math::clamp(l.area.right() - l.x - 330, 200.0f, 340.0f), row });
-	float tempo = p.tempo_pct;
-	if (u.slider(i18n::tr("play.tempo"), &tempo, 20, 200, "%.0f %%", 5)) self.play_set_tempo(tempo);
+	if (self.setup_waits())
+	{
+		// D266: a Wait run is always at 100 %: nothing to set.
+		u.text_in(u.font, i18n::tr("play.tempo_wait"), u.next_rect(0, row), u.theme.text_size, u.theme.text_dim, 0);
+	}
+	else
+	{
+		float tempo = p.tempo_pct;
+		if (u.slider(i18n::tr("play.tempo"), &tempo, 20, 200, "%.0f %%", 5)) self.play_set_tempo(tempo);
+	}
 	u.pop_layout();
 	bool metro = p.metronome;
 	if (u.toggle(i18n::tr("play.metronome"), &metro, 170)) self.play_set_metronome(metro);
@@ -242,8 +250,8 @@ fn void App.songs_action(&self, Action a)
 	switch (a)
 	{
 		case PLAY_PAUSE: self.songs_play();
-		case TEMPO_UP: self.play_set_tempo(p.tempo_pct + 5);
-		case TEMPO_DOWN: self.play_set_tempo(p.tempo_pct - 5);
+		case TEMPO_UP: if (!self.setup_waits()) self.play_set_tempo(p.tempo_pct + 5);
+		case TEMPO_DOWN: if (!self.setup_waits()) self.play_set_tempo(p.tempo_pct - 5);
 		case METRONOME_TOGGLE: self.play_set_metronome(!p.metronome);
 		case CYCLE_HANDS:
 			// D86: left alone -> right alone -> both (the other hand played for you, D68).
