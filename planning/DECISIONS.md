@@ -34,8 +34,8 @@ It was written for future AI agents (and humans) starting without any chat histo
    plan in `planning/M3_PLAN.md`; the keyboard control bar is D212–D215; the play screen's redesign into set up, then
    play it through is D224–D239, with the setup in song select D240–D249 (built); judging rules D250–D253
    (step 1 built), the results screen D254–D257 (step 2 built), the run history D258–D261 (step 3 built), the calibration
-   wizard D262–D263 (step 4 built): milestone 3 is built. Speed in Wait runs is
-   D264–D266 (built).
+   wizard D262–D263 (step 4 built): milestone 3 is built. Speed in Wait runs and the one history chart are
+   D264–D267 (built).
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -327,6 +327,7 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D264 | Tempo of a Wait run (owner's request: "the goal is to see improved in speed too, even in wait mode") | **The tempo achieved:** the played bars' length at 100 % divided by the time taken; runs with a waiting hand, old records included |
 | D265 | Storing it | **Worked out when shown** from duration_s and the piece; runs.csv is unchanged |
 | D266 | The set tempo and Wait runs (changes D258 for Wait; owner: "the set tempo in the setup doesnt really matter for wait runs. wait runs should always be at 100% tempo.") | **Always 100 %:** a run with a waiting hand ignores the setup's tempo; Wait bests are per piece, bars and hands |
+| D267 | History charts (changes PV211's two charts; owner: "we probably want to overlay the tempo and accuracy graphs in 1") | **One chart:** accuracy and tempo overlaid |
 
 ---
 
@@ -893,6 +894,7 @@ longer specific segments before starting. also the top minimap is unnesessary no
 - **D266 Wait bests:** offered: One best, any set tempo (rec) · Also show best speed · Leave bests as they are.
   Owner's own answer: **"the set tempo in the setup doesnt really matter for wait runs. wait runs should always be
   at 100% tempo."**
+- **D267 Charts** (owner's request): **accuracy and tempo overlaid in one chart**.
 
 ---
 

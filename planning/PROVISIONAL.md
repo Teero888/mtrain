@@ -1001,7 +1001,7 @@ parts of PV177-PV179 no longer apply.)
   clears the search, else goes to the main menu. A bound key that types a character (a letter, digit, Space, … without
   Ctrl/Alt/Super) still goes to the search field.
 
-## Speed in Wait runs (D264-D266; 2026-11-26)
+## Speed in Wait runs and the one history chart (D264-D267; 2026-11-26)
 
 - **PV217 Setup with a waiting hand:** "Tempo 100 % (waiting)" replaces the slider, the tempo keys do nothing; the
   tempo set for Play / Listen is kept (also in segments) and comes back when no hand waits. Listening hands play at
@@ -1010,3 +1010,6 @@ parts of PV177-PV179 no longer apply.)
   stored (without pauses and lead-in). Shown in the history (list, chart, hover) and on the results screen; "-" if the
   piece no longer has those bars. The ends aren't corrected: waiting alone finishes about half a second after the last
   chord (not after its written length), and a whole piece with a listening hand runs 0.3 s past its end.
+- **PV219 The chart (replaces PV211's two):** "Progress", one % axis from 0 to 100 or the highest tempo rounded up to
+  50, the dashed 90 % line; accuracy blue, tempo amber (fixed colours) with a legend; points no longer take the grade's
+  colour (the list below still does); hovering shows one run's grade, accuracy and tempo.

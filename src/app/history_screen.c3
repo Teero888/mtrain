@@ -2,13 +2,17 @@
 // Copyright (C) 2026 Teero888
 <*
  The history screen (D218, D260, milestone 3 step 3): every finished rated run of the piece loaded on the play screen,
- opened from song select or the results. Buttons pick the bars played (all, or one range); two charts show the
- accuracy and the tempo over those runs, oldest to newest (D13: two charts, never one with two scales); below them
- the runs, newest first. A Wait run's tempo is the one achieved (D264). Esc goes back where it came from.
+ opened from song select or the results. Buttons pick the bars played (all, or one range); one chart shows the
+ accuracy and the tempo over those runs, oldest to newest, on a shared % axis (D267); below it the runs, newest
+ first. A Wait run's tempo is the one achieved (D264). Pause/back goes back where it came from.
 *>
 module mtrain::app;
 import mtrain::gfx, mtrain::ui, mtrain::play, mtrain::i18n, mtrain::stats;
 import std::math, std::collections::list, std::sort;
+
+// The chart's two lines: a blue and an amber that stay apart for colour-blind players on the dark background.
+const Color CHART_ACCURACY = { 51, 140, 237, 255 };
+const Color CHART_TEMPO = { 210, 142, 5, 255 };
 
 struct HistoryScreen
 {
@@ -122,13 +126,22 @@ fn void App.draw_history(&self)
 		return;
 	}
 
-	// Accuracy and tempo over the runs (oldest left).
-	float cw = (w - 80 - 48) / 2;
-	float ch = math::clamp(h * 0.22f, 110.0f, 200.0f);
-	u.text_in(&self.fonts.bold, i18n::tr("history.accuracy"), { 40, top, cw, 24 }, 18, t.text, 0);
-	u.text_in(&self.fonts.bold, i18n::tr("history.tempo"), { 40 + cw + 48, top, cw, 24 }, 18, t.text, 0);
-	self.draw_history_chart({ 64, top + 34, cw - 24, ch }, runs.array_view(), false);
-	self.draw_history_chart({ 64 + cw + 48, top + 34, cw - 24, ch }, runs.array_view(), true);
+	// Accuracy and tempo over the runs (oldest left), with the legend beside the title (D267).
+	float ch = math::clamp(h * 0.26f, 130.0f, 240.0f);
+	String chart_title = i18n::tr("history.chart");
+	u.text_in(&self.fonts.bold, chart_title, { 40, top, w - 80, 24 }, 18, t.text, 0);
+	float lx = 40 + self.fonts.bold.measure(chart_title, 18) + 24;
+	Color[2] inks = { CHART_ACCURACY, CHART_TEMPO };
+	String[2] names = { "history.accuracy", "history.tempo" };
+	foreach (k, key : names)
+	{
+		String name = i18n::tr(key);
+		float nw = self.fonts.regular.measure(name, 14);
+		self.r.rounded_rect({ lx, top + 8, 10, 10 }, 5, inks[k]);
+		u.text_in(&self.fonts.regular, name, { lx + 16, top + 1, nw + 4, 24 }, 14, t.text_dim, 0);
+		lx += 16 + nw + 24;
+	}
+	self.draw_history_chart({ 76, top + 34, w - 116, ch }, runs.array_view());
 
 	// The runs, newest first.
 	float ly = top + 34 + ch + 34;
@@ -167,67 +180,79 @@ fn void App.draw_history(&self)
 fn String tempo_text(double tempo) => tempo >= 0 ? string::tformat("%.0f %%", tempo) : "-";
 
 <*
- One measure over the runs (newest first in `runs`, drawn oldest left): accuracy (0-100 %, the points in their grade's
- colour, the 90 % line) or tempo (0 to the highest, rounded up to 50 %). Hovering a point shows its run.
+ D267: accuracy and tempo over the runs (newest first in `runs`, drawn oldest left) on one % axis, from 0 to 100 or
+ the highest tempo rounded up to 50, with a dashed 90 % line. Hovering a run shows both its values.
 *>
-fn void App.draw_history_chart(&self, gfx::Rect g, RunRecord*[] runs, bool tempo)
+fn void App.draw_history_chart(&self, gfx::Rect g, RunRecord*[] runs)
 {
 	Ui* u = &self.ui;
 	Theme* t = &u.theme;
 	sz n = runs.len;
 	if (n == 0) return;
+	// By series (accuracy, tempo), oldest first; a tempo of -1 is unknown and not drawn.
+	float[] x = mem::temp_array(float, n);
+	float[][2] v = { mem::temp_array(float, n), mem::temp_array(float, n) };
 	float top_val = 100;
-	if (tempo)
-	{
-		foreach (r : runs) top_val = math::max(top_val, (float)self.shown_tempo(r));
-		top_val = (float)math::ceil(top_val / 50) * 50;
-	}
-	// Recessive axes: the baseline, the top value, 90 % for accuracy.
-	self.r.rect({ g.x, g.bottom(), g.w, 1 }, t.border.fade(3));
-	u.text_in(&self.fonts.regular, "0", { g.x - 24, g.bottom() - 8, 20, 16 }, 12, t.text_dim, 1);
-	u.text_in(&self.fonts.regular, string::tformat("%.0f", top_val), { g.x - 36, g.y - 8, 32, 16 }, 12, t.text_dim, 1);
-	for (float x = g.x; x < g.right(); x += 8) self.r.rect({ x, g.y, math::min(4.0f, g.right() - x), 1 }, t.border.fade(1.5f));
-	if (!tempo)
-	{
-		float y90 = g.bottom() - 0.9f * g.h;
-		for (float x = g.x; x < g.right(); x += 8) self.r.rect({ x, y90, math::min(4.0f, g.right() - x), 1 }, t.border.fade(2));
-		u.text_in(&self.fonts.regular, "90", { g.x - 24, y90 - 8, 20, 16 }, 12, t.text_dim, 1);
-	}
-	float px;
-	float py;
-	int hover = -1;
-	float hover_d = 12;
-	float dot = n > 60 ? 4 : 8;
 	for (sz k = 0; k < n; k++)
 	{
-		RunRecord* r = runs[n - 1 - k]; // oldest first
-		float x = n == 1 ? g.x + g.w / 2 : g.x + (float)k / (float)(n - 1) * g.w;
-		float v = tempo ? (float)self.shown_tempo(r) : r.accuracy;
-		float y = g.bottom() - math::clamp(v / top_val, 0.0f, 1.0f) * g.h;
-		if (k > 0) self.r.line(px, py, x, y, 2, t.text_dim);
-		px = x;
-		py = y;
-		float d = math::abs(u.in.mx - x);
-		if (u.mouse_over({ g.x - 8, g.y - 8, g.w + 16, g.h + 16 }) && d < hover_d)
+		RunRecord* r = runs[n - 1 - k];
+		x[k] = n == 1 ? g.x + g.w / 2 : g.x + (float)k / (float)(n - 1) * g.w;
+		v[0][k] = r.accuracy;
+		v[1][k] = (float)self.shown_tempo(r);
+		top_val = math::max(top_val, v[1][k]);
+	}
+	top_val = (float)math::ceil(top_val / 50) * 50;
+	// Recessive axes: the baseline, the top value, 90 % (accuracy's weak line).
+	self.r.rect({ g.x, g.bottom(), g.w, 1 }, t.border.fade(3));
+	u.text_in(&self.fonts.regular, "0 %", { g.x - 52, g.bottom() - 8, 44, 16 }, 12, t.text_dim, 1);
+	u.text_in(&self.fonts.regular, string::tformat("%.0f %%", top_val), { g.x - 52, g.y - 8, 44, 16 }, 12, t.text_dim, 1);
+	for (float gx = g.x; gx < g.right(); gx += 8) self.r.rect({ gx, g.y, math::min(4.0f, g.right() - gx), 1 }, t.border.fade(1.5f));
+	float y90 = g.bottom() - 90 / top_val * g.h;
+	for (float gx = g.x; gx < g.right(); gx += 8) self.r.rect({ gx, y90, math::min(4.0f, g.right() - gx), 1 }, t.border.fade(2));
+	u.text_in(&self.fonts.regular, "90 %", { g.x - 52, y90 - 8, 44, 16 }, 12, t.text_dim, 1);
+	int hover = -1;
+	float hover_d = 12;
+	if (u.mouse_over({ g.x - 8, g.y - 8, g.w + 16, g.h + 16 }))
+	{
+		for (sz k = 0; k < n; k++)
 		{
+			float d = math::abs(u.in.mx - x[k]);
+			if (d >= hover_d) continue;
 			hover_d = d;
 			hover = (int)k;
 		}
 	}
-	for (sz k = 0; k < n; k++)
+	if (hover >= 0) self.r.rect({ x[(sz)hover], g.y, 1, g.h }, t.border.fade(3));
+	Color[2] inks = { CHART_ACCURACY, CHART_TEMPO };
+	float dot = n > 60 ? 4 : 8;
+	// Both lines first, then both series' points on top.
+	for (int s = 0; s < 2; s++)
 	{
-		RunRecord* r = runs[n - 1 - k];
-		float x = n == 1 ? g.x + g.w / 2 : g.x + (float)k / (float)(n - 1) * g.w;
-		float v = tempo ? (float)self.shown_tempo(r) : r.accuracy;
-		float y = g.bottom() - math::clamp(v / top_val, 0.0f, 1.0f) * g.h;
-		Color c = tempo ? t.text : self.grade_colour(grade_from(r.grade));
-		float s = (int)k == hover ? dot + 4 : dot;
-		self.r.rounded_rect({ x - s / 2 - 2, y - s / 2 - 2, s + 4, s + 4 }, s / 2 + 2, t.bg_bottom); // a ring of the surface
-		self.r.rounded_rect({ x - s / 2, y - s / 2, s, s }, s / 2, c);
+		sz prev = sz::max;
+		for (sz k = 0; k < n; k++)
+		{
+			if (v[s][k] < 0) continue;
+			if (prev != sz::max)
+			{
+				self.r.line(x[prev], g.bottom() - v[s][prev] / top_val * g.h, x[k], g.bottom() - v[s][k] / top_val * g.h, 2, inks[s]);
+			}
+			prev = k;
+		}
+	}
+	for (int s = 0; s < 2; s++)
+	{
+		for (sz k = 0; k < n; k++)
+		{
+			if (v[s][k] < 0) continue;
+			float y = g.bottom() - v[s][k] / top_val * g.h;
+			float d = (int)k == hover ? dot + 4 : dot;
+			self.r.rounded_rect({ x[k] - d / 2 - 2, y - d / 2 - 2, d + 4, d + 4 }, d / 2 + 2, t.bg_bottom); // a ring of the surface
+			self.r.rounded_rect({ x[k] - d / 2, y - d / 2, d, d }, d / 2, inks[s]);
+		}
 	}
 	if (hover >= 0)
 	{
 		RunRecord* r = runs[n - 1 - (sz)hover];
-		self.results_tip(string::tformat(i18n::tr("history.tip"), ago_text(r.time), r.grade, r.accuracy, tempo_text(self.shown_tempo(r))));
+		self.results_tip(string::tformat(i18n::tr("history.tip"), ago_text(r.time), r.grade, r.accuracy, tempo_text(v[1][(sz)hover])));
 	}
 }
