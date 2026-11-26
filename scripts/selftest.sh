@@ -138,6 +138,16 @@ else
 	echo "FAIL  history (see $log)"
 	fail=1
 fi
+# The calibration wizard (D72, M3 step 4): its first page.
+log=build/shots/calibrate.log
+if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \
+   xvfb-run -a -s "-screen 0 1280x720x24" "$bin" --selftest settings --calibrate --frames 30 \
+   --screenshot build/shots/calibrate.png >"$log" 2>&1 && ! grep -q '^layout:' "$log"; then
+	echo "ok    calibrate"
+else
+	echo "FAIL  calibrate (see $log)"
+	fail=1
+fi
 # The run's bar opened with Enter (D212, D229): it stays open with the keyboard focus on its first control.
 log=build/shots/play-bar.log
 if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \

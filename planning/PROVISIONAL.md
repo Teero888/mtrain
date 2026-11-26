@@ -976,3 +976,21 @@ parts of PV177-PV179 no longer apply.)
   select or the results.
 - `--history` (with `--play`) opens it for self-tests (shot `history`; the self-test library has made-up runs).
 
+## Milestone 3 step 4: the calibration wizard (D19, D72, D262, D263; 2026-11-26)
+
+`src/play/calibrate.c3` (the analysis), `src/app/calibrate_screen.c3` (the wizard, play_view_pos).
+- **PV212 Taps and beats:** both parts at 100 bpm; four beats to settle in that don't count, then 50 counted beats
+  (30 s). A tap is a piano key press (its MIDI timestamp on the audio clock), not the computer keyboard. Each tap's
+  error to the nearest beat; the result is their median (a stray tap doesn't move it), its spread the median
+  distance from it; at least 12 taps.
+- **PV213 The parts:** the clicks are the metronome's (accented every fourth beat, at the metronome volume),
+  scheduled sample-accurately; the visual part shows a large circle that is lit for 90 ms from each beat (on the
+  audio clock), no sound. A progress bar and the taps so far; Skip and Cancel.
+- **PV214 Results:** "Audio offset: +25 ms (45 taps, ±6 ms)", "not enough taps" or "skipped"; a warning when a spread
+  is above 40 ms. Save puts them (whole ms) into Settings → Timing, kept with the other settings (D120); Try again;
+  Cancel or Esc changes nothing.
+- **PV215 What they do:** judging takes the audio offset off every press (D19, PV194); the play screen draws the
+  sheet ahead by the visual offset less the audio offset while the music runs on its own (no hand waiting), so what
+  you see lines up with what you hear.
+- `--calibrate` (opens the wizard, self-test shot `calibrate`) and `--cal-bot` (taps by itself, 16 counted beats).
+

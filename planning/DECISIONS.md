@@ -33,7 +33,8 @@ It was written for future AI agents (and humans) starting without any chat histo
    judging, results screen and run history (D205), after removing the count-in (D204): D208–D211 and D216–D223,
    plan in `planning/M3_PLAN.md`; the keyboard control bar is D212–D215; the play screen's redesign into set up, then
    play it through is D224–D239, with the setup in song select D240–D249 (built); judging rules D250–D253
-   (step 1 built), the results screen D254–D257 (step 2 built), the run history D258–D261 (step 3 built).
+   (step 1 built), the results screen D254–D257 (step 2 built), the run history D258–D261 (step 3 built), the calibration
+   wizard D262–D263 (step 4 built): milestone 3 is built.
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -320,6 +321,8 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D259 | The history in song select's panel (D218) | **This setup's best:** the personal best for the bars, hands and tempo set up now (grade, accuracy, date), and the piece's last three runs |
 | D260 | Where the history screen opens | **Song select and the results screen:** a History button in both |
 | D261 | Practice time storage (D222) | **practice.csv**, append-only beside runs.csv: one line per stretch of playing (date, piece, seconds), added up when read; runs.csv keeps only finished rated runs |
+| D262 | Where the calibration wizard starts (D72) | **Settings → Timing:** a Calibrate button next to the two offsets |
+| D263 | The wizard's flow | **Both parts in a row:** the click (audio) then the flash (visual), each about 30 s, either can be skipped; both results at the end with Save or Cancel |
 
 ---
 
@@ -875,6 +878,10 @@ longer specific segments before starting. also the top minimap is unnesessary no
 - **D259 Panel shows:** **Best for this setup (rec)** · Best of the piece · Both.
 - **D260 History from (multi-select):** **Song select** · **Results screen** (both picked).
 - **D261 Practice time:** **practice.csv (rec)** · In runs.csv.
+
+### Round 60 (2026-11-26): the calibration wizard (M3 step 4)
+- **D262 Start from:** **Settings → Timing (rec)** · Settings + first-run hint · Settings + main menu.
+- **D263 Flow:** **Both in a row (rec)** · Pick one.
 
 ---
 

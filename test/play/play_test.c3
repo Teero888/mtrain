@@ -1064,3 +1064,22 @@ fn void result_bars_of_a_segment() @test
 	assert(r.bars[0].misses == 4 && r.bars[1].misses == 4 && r.counts[Judgement.MISS.ordinal] == 8);
 }
 
+
+// ---------------------------------------------------------------------------------------------
+// Calibration (milestone 3 step 4)
+
+<* D72: the offset is the median error to the nearest beat; a stray tap doesn't move it; too few taps give nothing. *>
+fn void calibration_median() @test
+{
+	assert(math::abs(play::beat_error(10.62, 10, 0.6) - 0.02) < 1e-9, "20 ms late for the second beat");
+	assert(math::abs(play::beat_error(11.17, 10, 0.6) + 0.03) < 1e-9, "30 ms early for the third");
+	double[20] errs;
+	foreach (i, &e : errs) *e = 0.025 + (double)((int)i % 3 - 1) * 0.004; // 21-29 ms
+	errs[7] = 0.29;                                           // a stray tap
+	double median;
+	double spread;
+	assert(play::calibration_result(&errs, &median, &spread));
+	assert(math::abs(median - 0.025) < 1e-9, "median %f", median);
+	assert(spread <= 0.004 + 1e-9, "spread %f", spread);
+	assert(!play::calibration_result(errs[:11], &median, &spread), "11 taps aren't enough");
+}

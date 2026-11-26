@@ -63,6 +63,7 @@ fn void App.update_midi(&self)
 			// Bound events fire actions and never count as playing (D16); the rest is game input.
 			if (self.bindings.handle_midi(&ev, device)) continue;
 			if (self.screen == PLAY) self.play_midi(&ev);
+			if (self.screen == CALIBRATE) self.cal_midi(&ev); // D72: taps
 		};
 	}
 }

@@ -25,6 +25,8 @@ struct Options
 	String play_start;    // --play-start wait|listen|play: start at once, both hands waiting or played, or the right hand on Play (self-tests, development)
 	bool play_bot;        // --play-bot: presses the Play hand's notes with made-up timing errors (self-tests of the live view)
 	bool history;         // --history (with --play): open the piece's history screen instead of playing (self-tests)
+	bool calibrate;       // --calibrate: open the calibration wizard (self-tests)
+	bool cal_bot;         // --cal-bot (with --calibrate): taps along by itself (self-tests)
 	String play_info;     // --play-info <what>: open the symbol info of the first such symbol (D178; self-tests)
 	bool play_bar;        // --play-bar: open the control bar as Enter does (D212; self-tests)
 	String pick_color;    // --pick-color <key>: open the colour picker on this theme colour (D188; self-tests)
@@ -59,6 +61,8 @@ fn Options parse_args(String[] args)
 			case "--play-bar": o.play_bar = true;
 			case "--play-bot": o.play_bot = true;
 			case "--history": o.history = true;
+			case "--calibrate": o.calibrate = true;
+			case "--cal-bot": o.cal_bot = true;
 			case "--pick-color": if (has_next) o.pick_color = args[++i];
 			case "--sheet-measure": if (has_next) o.sheet_measure = args[++i].to_int() ?? 0;
 			case "--size":
@@ -97,6 +101,7 @@ enum Screen : char (String name, String title)
 	SHEET_TEST { "sheet", "Sheet music" },
 	PLAY { "play", "Play" },        // milestone 2 step 2; reached from song select
 	HISTORY { "history", "History" }, // M3 step 3 (D218): a piece's runs, from song select or the results
+	CALIBRATE { "calibrate", "Calibration" }, // M3 step 4 (D72): from Settings → Timing
 }
 
 fn String Screen.label(self) => i18n::tr(string::tformat("screen.%s", self.name));
@@ -121,6 +126,7 @@ struct App
 	PlayScreen play_screen;    // milestone 2 step 2
 	History history;           // M3 step 3: every finished rated run (runs.csv, D221)
 	HistoryScreen history_screen;
+	Calibration calib;         // M3 step 4: the calibration wizard (D72)
 	Window* win;
 	Renderer r;
 	Fonts fonts;
@@ -179,6 +185,7 @@ fn void? App.init(&self)
 	self.bindings_screen.capturing = -1;
 	self.library.init(self.data_dir)!;
 	self.history.load(self.data_dir);
+	self.calib.errs.init(mem);
 	self.library_screen.init();
 	self.songs.init();
 	self.browser.init();
@@ -279,6 +286,7 @@ fn void? App.init(&self)
 		}
 		if (self.opt.play_bar && self.play_screen.loaded) self.play_bar_open();
 	}
+	if (self.opt.calibrate) self.cal_open();
 	if (self.opt.pick_color.len)
 	{
 		self.screen = SETTINGS;
@@ -328,6 +336,7 @@ fn void App.destroy(&self)
 	self.songs.free();
 	self.library.free();
 	self.history.free();
+	self.calib.errs.free();
 	i18n::unload();
 	self.test_text.free();
 	if (self.settings_screen.color_text_init)
@@ -448,6 +457,10 @@ fn void App.run_actions(&self)
 				{
 					self.screen = self.history_screen.back;
 				}
+				else if (self.screen == CALIBRATE)
+				{
+					self.cal_cancel();
+				}
 				else if (self.screen == SETTINGS && self.settings_screen.picker_open && self.ui.focus == 0)
 				{
 					self.settings_screen.picker_open = false; // D188: Esc closes the colour picker first
@@ -566,6 +579,7 @@ fn void App.draw_screen(&self)
 		case SHEET_TEST: self.draw_sheet_test();
 		case PLAY: self.draw_play();
 		case HISTORY: self.draw_history();
+		case CALIBRATE: self.draw_calibrate();
 	}
 	// D240: in song select the setup's play actions stay available (D214's rule: the menu wins a shared trigger).
 	if (self.screen != PLAY) self.set_binding_context(MENU, self.screen == SONGS);
@@ -593,7 +607,7 @@ fn void App.draw_hub(&self)
 	u.space(16);
 	foreach (s : Screen::values)
 	{
-		if (s == HUB || s == PLAY || s == MENU || s == SONGS || s == HISTORY) continue; // these need a piece: from song select
+		if (s == HUB || s == PLAY || s == MENU || s == SONGS || s == HISTORY || s == CALIBRATE) continue; // reached from their own places
 		if (u.button(s.label())) self.screen = s;
 	}
 	u.space(16);

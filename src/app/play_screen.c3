@@ -717,7 +717,7 @@ fn void App.draw_play_sheet(&self, gfx::Rect area)
 	float sp = h / 3 / nominal_h * self.settings.sheet_zoom;
 	float playhead = area.x + area.w / 3;
 	float oy = area.y + area.h / 2 - staff_h / 2 * sp;
-	long tick = p.ses.tick();
+	long tick = p.tl.tick_at(math::max(self.play_view_pos(), 0.0)); // D72: the visual offset
 	// D183: with the symbol info open the view (playhead included) may be moved left.
 	p.info_shift += (p.info_shift_target - p.info_shift) * (1 - math::exp(-12 * u.dt));
 	if (math::abs(p.info_shift_target - p.info_shift) < 0.3f) p.info_shift = p.info_shift_target;

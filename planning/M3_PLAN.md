@@ -74,4 +74,8 @@ Each step ends usable and tested (unit tests, self-test screenshots).
   players. PV199–PV206. The ± against the personal best comes with step 3.
 - **Step 3 built (2026-11-26, D258–D261):** runs.csv and practice.csv written, personal bests (± on the results),
   song select's best and last runs, the history screen with accuracy and tempo charts. PV207–PV211.
-- **Next:** step 4, the calibration wizard.
+- **Step 4 built (2026-11-26, D262–D263):** the calibration wizard in Settings → Timing (click, then flash; Save),
+  the visual offset applied to the sheet. PV212–PV215.
+- **Milestone 3 is built** (pending the owner's review). Left from step 1: pedal judging (D54), and for ornaments
+  (D71) checking that a trill keeps alternating and an arpeggio's order. The provisional choices PV164–PV215 are
+  open for review.
