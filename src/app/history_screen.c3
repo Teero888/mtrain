@@ -10,9 +10,9 @@ module mtrain::app;
 import mtrain::gfx, mtrain::ui, mtrain::play, mtrain::i18n, mtrain::stats;
 import std::math, std::collections::list, std::sort;
 
-// The chart's two lines: a blue and an amber that stay apart for colour-blind players on the dark background.
+// The chart's accuracy line (the tempo line takes the theme's accent, D269).
 const Color CHART_ACCURACY = { 51, 140, 237, 255 };
-const Color CHART_TEMPO = { 210, 142, 5, 255 };
+const float CHART_GRID_GAP = 22; // the closest the % gridlines get (px)
 
 struct HistoryScreen
 {
@@ -127,11 +127,12 @@ fn void App.draw_history(&self)
 	}
 
 	// Accuracy and tempo over the runs (oldest left), with the legend beside the title (D267).
-	float ch = math::clamp(h * 0.26f, 130.0f, 240.0f);
+	// A small window gives up chart height first: the list keeps about five rows.
+	float ch = math::clamp(math::min(h * 0.36f, h - top - 290), 130.0f, 400.0f);
 	String chart_title = i18n::tr("history.chart");
 	u.text_in(&self.fonts.bold, chart_title, { 40, top, w - 80, 24 }, 18, t.text, 0);
 	float lx = 40 + self.fonts.bold.measure(chart_title, 18) + 24;
-	Color[2] inks = { CHART_ACCURACY, CHART_TEMPO };
+	Color[2] inks = { CHART_ACCURACY, t.accent };
 	String[2] names = { "history.accuracy", "history.tempo" };
 	foreach (k, key : names)
 	{
@@ -141,7 +142,7 @@ fn void App.draw_history(&self)
 		u.text_in(&self.fonts.regular, name, { lx + 16, top + 1, nw + 4, 24 }, 14, t.text_dim, 0);
 		lx += 16 + nw + 24;
 	}
-	self.draw_history_chart({ 76, top + 34, w - 116, ch }, runs.array_view());
+	self.draw_history_chart({ 92, top + 34, w - 184, ch }, runs.array_view());
 
 	// The runs, newest first.
 	float ly = top + 34 + ch + 34;
@@ -180,8 +181,46 @@ fn void App.draw_history(&self)
 fn String tempo_text(double tempo) => tempo >= 0 ? string::tformat("%.0f %%", tempo) : "-";
 
 <*
+ The % axis of a chart in g, 0..top_val: a gridline every 10, 20, 25 or 50 % (the finest that divides the axis and
+ leaves room), labelled on both sides, and the dashed 90 % line (accuracy's weak line).
+*>
+fn void App.draw_chart_axis(&self, gfx::Rect g, float top_val)
+{
+	Ui* u = &self.ui;
+	Theme* t = &u.theme;
+	int top = (int)top_val;
+	int step = top;
+	foreach (s : (int[*]){ 10, 20, 25, 50 })
+	{
+		if (top % s != 0 || (float)s / top_val * g.h < CHART_GRID_GAP) continue;
+		step = s;
+		break;
+	}
+	for (int v = 0; v <= top; v += step)
+	{
+		float y = g.bottom() - (float)v / top_val * g.h;
+		self.r.rect({ g.x, y, g.w, 1 }, t.border.fade(v == 0 ? 3.0f : 1.0f));
+		self.chart_label(g, y, v);
+	}
+	float y90 = g.bottom() - 90 / top_val * g.h;
+	for (float x = g.x; x < g.right(); x += 8) self.r.rect({ x, y90, math::min(4.0f, g.right() - x), 1 }, t.border.fade(3));
+	// Its own label where it isn't a gridline and the neighbouring labels leave room.
+	int off = 90 % step;
+	if (off != 0 && (float)math::min(off, step - off) / top_val * g.h >= 14) self.chart_label(g, y90, 90);
+}
+
+fn void App.chart_label(&self, gfx::Rect g, float y, int v)
+{
+	Ui* u = &self.ui;
+	String text = string::tformat("%d %%", v);
+	u.text_in(&self.fonts.regular, text, { g.x - 58, y - 8, 50, 16 }, 13, u.theme.text_dim, 1);
+	u.text_in(&self.fonts.regular, text, { g.right() + 8, y - 8, 50, 16 }, 13, u.theme.text_dim, 0);
+}
+
+<*
  D267: accuracy and tempo over the runs (newest first in `runs`, drawn oldest left) on one % axis, from 0 to 100 or
- the highest tempo rounded up to 50, with a dashed 90 % line. Hovering a run shows both its values.
+ the highest tempo rounded up to 50, with labelled gridlines and a dashed 90 % line. Hovering a run shows both its
+ values.
 *>
 fn void App.draw_history_chart(&self, gfx::Rect g, RunRecord*[] runs)
 {
@@ -202,14 +241,7 @@ fn void App.draw_history_chart(&self, gfx::Rect g, RunRecord*[] runs)
 		top_val = math::max(top_val, v[1][k]);
 	}
 	top_val = (float)math::ceil(top_val / 50) * 50;
-	// Recessive axes: the baseline, the top value, 90 % (accuracy's weak line).
-	self.r.rect({ g.x, g.bottom(), g.w, 1 }, t.border.fade(3));
-	u.text_in(&self.fonts.regular, "0 %", { g.x - 52, g.bottom() - 8, 44, 16 }, 12, t.text_dim, 1);
-	u.text_in(&self.fonts.regular, string::tformat("%.0f %%", top_val), { g.x - 52, g.y - 8, 44, 16 }, 12, t.text_dim, 1);
-	for (float gx = g.x; gx < g.right(); gx += 8) self.r.rect({ gx, g.y, math::min(4.0f, g.right() - gx), 1 }, t.border.fade(1.5f));
-	float y90 = g.bottom() - 90 / top_val * g.h;
-	for (float gx = g.x; gx < g.right(); gx += 8) self.r.rect({ gx, y90, math::min(4.0f, g.right() - gx), 1 }, t.border.fade(2));
-	u.text_in(&self.fonts.regular, "90 %", { g.x - 52, y90 - 8, 44, 16 }, 12, t.text_dim, 1);
+	self.draw_chart_axis(g, top_val);
 	int hover = -1;
 	float hover_d = 12;
 	if (u.mouse_over({ g.x - 8, g.y - 8, g.w + 16, g.h + 16 }))
@@ -223,7 +255,7 @@ fn void App.draw_history_chart(&self, gfx::Rect g, RunRecord*[] runs)
 		}
 	}
 	if (hover >= 0) self.r.rect({ x[(sz)hover], g.y, 1, g.h }, t.border.fade(3));
-	Color[2] inks = { CHART_ACCURACY, CHART_TEMPO };
+	Color[2] inks = { CHART_ACCURACY, t.accent };
 	float dot = n > 60 ? 4 : 8;
 	// Both lines first, then both series' points on top.
 	for (int s = 0; s < 2; s++)

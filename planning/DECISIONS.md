@@ -35,7 +35,8 @@ It was written for future AI agents (and humans) starting without any chat histo
    play it through is D224–D239, with the setup in song select D240–D249 (built); judging rules D250–D253
    (step 1 built), the results screen D254–D257 (step 2 built), the run history D258–D261 (step 3 built), the calibration
    wizard D262–D263 (step 4 built): milestone 3 is built. Speed in Wait runs and the one history chart are
-   D264–D267 (built); keeping the monitor on is D268 (built).
+   D264–D267 (built); keeping the monitor on is D268 (built); the chart's tempo colour
+   and axis D269 (built).
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -329,6 +330,7 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D266 | The set tempo and Wait runs (changes D258 for Wait; owner: "the set tempo in the setup doesnt really matter for wait runs. wait runs should always be at 100% tempo.") | **Always 100 %:** a run with a waiting hand ignores the setup's tempo; Wait bests are per piece, bars and hands |
 | D267 | History charts (changes PV211's two charts; owner: "we probably want to overlay the tempo and accuracy graphs in 1") | **One chart:** accuracy and tempo overlaid |
 | D268 | The monitor sleeping while playing (owner: "my midi device is not a keyboard that keeps it awake or awakes it") | **Built into mtrain:** MIDI input on any screen keeps the monitor on and wakes it, running playback keeps it on; without either it sleeps as usual |
+| D269 | The history chart's tempo colour and axis (changes PV219; owner: "its currently hard to see what % it is at. also id like the color to not be brown") | **The theme's accent** for the tempo line (accuracy stays blue); a better readable % axis |
 
 ---
 
@@ -900,6 +902,10 @@ longer specific segments before starting. also the top minimap is unnesessary no
 ### Round 62 (2026-11-26): the sleeping monitor
 - **D268 Fix:** **Build it into mtrain (rec)** · Small background service watching the keyboard (`aseqdump` +
   `xdotool`). With it, as proposed: any key on every screen counts, running playback too, and it wakes the monitor.
+
+### Round 63 (2026-11-26): the history chart's look
+- **D269 Tempo colour:** **Your theme accent (rec)** · Pink · Green · Coral red. With it (owner's request): a better
+  readable Y axis.
 
 ---
 

@@ -1024,3 +1024,10 @@ parts of PV177-PV179 no longer apply.)
   controls). Music "runs" while the playhead moves: a run or song select's preview, not paused, and not stopped at a
   chord waiting for you. Playback alone doesn't wake a monitor switched off by hand. The calibration wizard and the
   audio test count only through your key presses.
+
+## The history chart's axis (D269; 2026-11-26)
+
+- **PV222 Gridlines (changes PV219):** solid hairlines every 10, 20, 25 or 50 % (the finest that divides the axis and
+  keeps 22 px apart), labelled left and right; the 90 % line stays dashed, labelled where there is room; the chart is
+  taller (36 % of the window's height, 130-400 px), giving up height in a small window so the list keeps about five
+  rows.
