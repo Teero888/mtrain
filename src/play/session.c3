@@ -27,6 +27,7 @@ import std::collections::list, std::math;
 const double LOOKAHEAD = 0.15;      // seconds of sound scheduled ahead of the audio clock
 const double GHOST_SECONDS = 1.2;   // D131: wrong-note ghosts fade over this long
 const double PRACTICE_IDLE = 30;   // D277: seconds of waiting without a key after which playtime stops counting
+const double GHOST_NEAR = 1.0;     // a wrong note in a scored run goes by your notes this many seconds around it
 const double CHORD_WINDOW = 0.12;   // D160: a chord's keys must be struck within this many seconds of each other
 // Score playback channels on the synth: above MIDI's 16, so nothing played live (it keeps its own channel, 0-15)
 // can ever stop, bend or detune what the score plays.
@@ -76,7 +77,8 @@ struct Ghost
 	char midi;
 	long tick;      // where it is shown (the chord the player was at)
 	double born;    // audio-clock seconds
-	Hand hand;      // staff it is drawn on (the hand of the nearest chord key)
+	Hand hand;      // the hand of the nearest note the player has to play ...
+	int note;       // ... and that note (index into Score.notes; -1 none): drawn on its staff
 }
 
 fn char channel_of(Hand h) => h == RIGHT ? CHANNEL_RIGHT : CHANNEL_LEFT;
@@ -674,28 +676,66 @@ fn void Session.try_complete(&self, double now)
 
 fn void Session.add_ghost(&self, char midi, double now)
 {
-	long tick;
-	Hand hand = midi >= 60 ? Hand.RIGHT : Hand.LEFT;
+	// With nothing to go by: middle C and up on the upper staff.
+	Ghost g = { .midi = midi, .born = now, .hand = midi >= 60 ? Hand.RIGHT : Hand.LEFT, .note = -1 };
 	WaitChord* c = self.current_chord();
 	if (c)
 	{
-		tick = c.tick;
+		g.tick = c.tick;
 		int best = 128;
 		for (int k = c.first; k < c.first + c.count; k++)
 		{
-			int d = math::abs((int)self.tl.keys[k].midi - (int)midi);
-			if (d < best)
+			ChordKey* key = &self.tl.keys[k];
+			int d = math::abs((int)key.midi - (int)midi);
+			if (self.to_play(key) && d < best)
 			{
 				best = d;
-				hand = self.tl.keys[k].hand;
+				g.hand = key.hand;
+				g.note = key.note;
 			}
 		}
 	}
 	else
 	{
-		tick = self.tl.tick_at(self.pos);
+		g.tick = self.tl.tick_at(math::max(self.pos, 0.0));
+		Target* t = self.scored() ? self.nearest_target(midi, self.song_at(now)) : null;
+		if (t)
+		{
+			g.hand = t.hand;
+			g.note = t.note;
+		}
 	}
-	self.ghosts.push({ midi, tick, now, hand });
+	self.ghosts.push(g);
+}
+
+<*
+ The judged note a wrong press at song second `song` was most likely meant for: of those within GHOST_NEAR the closest
+ in pitch (then in time); with none that near, the closest in time. Null when nothing is judged.
+*>
+fn Target* Session.nearest_target(&self, char midi, double song)
+{
+	Target* best = null;
+	bool best_near = false;
+	int best_pitch = 0;
+	double best_time = 0;
+	foreach (&t : self.tl.targets)
+	{
+		if (!self.judges(t)) continue;
+		double time = math::abs(t.sec - song) / self.tempo;
+		bool near = time <= GHOST_NEAR;
+		int pitch = math::abs((int)t.midi - (int)midi);
+		bool better = !best || (near && !best_near);
+		if (!better && near == best_near)
+		{
+			better = near ? (pitch < best_pitch || (pitch == best_pitch && time < best_time)) : time < best_time;
+		}
+		if (!better) continue;
+		best = t;
+		best_near = near;
+		best_pitch = pitch;
+		best_time = time;
+	}
+	return best;
 }
 
 <* The chord the player has to play next, or null. *>

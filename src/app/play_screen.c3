@@ -879,7 +879,9 @@ fn void App.draw_ghosts(&self, float ox, float oy, float sp)
 		Bar* bar = &p.tl.bars[p.tl.bar_at(g.tick)];
 		Measure* m = &p.score.measures[bar.measure];
 		long score_tick = m.tick + (g.tick - bar.tick);
-		int staff = g.hand == RIGHT || e.staves < 2 ? 1 : 2;
+		// The staff the note it was meant for is written on (a hand may read either clef, or cross over).
+		int staff = g.note >= 0 ? (int)p.score.notes[g.note].staff : (g.hand == RIGHT ? 1 : 2);
+		staff = math::clamp(staff, 1, math::max(e.staves, 1));
 		Note n = { .midi = g.midi };
 		score::spell(&n, m.key);
 		ClefChange clef = p.score.clef_at(staff, score_tick);

@@ -1053,3 +1053,9 @@ parts of PV177-PV179 no longer apply.)
 - **PV227 Showing (changes PV210's best line):** in the piece's panel a "This piece" line, then "This setup" with the
   best on the same line (only with a Play or Wait hand; no "No runs like this yet" any more); the overall total beside
   the "Song select" heading; "under a minute", "12 min", "2 h 8 min".
+
+## Where a wrong note is drawn (D131; 2026-11-26)
+
+- **PV228 Staff:** a wrong note's ghost is drawn on the staff (and in the clef there) of the player's own note it was
+  most likely meant for, not by "middle C and up on top": waiting, the closest in pitch among the chord's keys to play;
+  in a Play run, the closest in pitch among the judged notes within 1 s (else the closest in time).

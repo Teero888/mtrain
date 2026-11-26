@@ -1251,6 +1251,45 @@ fn void playtime_stops_when_idle() @test
 	assert(math::abs(listen.practice_seconds - 60) < 0.05);
 }
 
+<*
+ A wrong note is shown on the staff of the player's nearest note: a right hand reading low notes keeps them on its
+ staff, whatever the pitch, and the other hand's notes don't pull it away.
+*>
+fn void wrong_notes_stay_with_the_playing_hand() @test
+{
+	Score s = bars(2);
+	defer s.free();
+	s.tempos.push({ 0, 1e6 });
+	note(&s, 0, 1, 59);        // right hand, below middle C
+	note(&s, 1, 1, 57);
+	note(&s, 0, 2, 40, LEFT);  // the left hand, closer to a low wrong press
+	finish(&s);
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	HandMode[2] modes = { PLAY, WAIT };
+	foreach (m : modes)
+	{
+		Session ses;
+		ses.init(&t, m, LISTEN, 1, false);
+		defer ses.free();
+		ses.start(0, 0);
+		ses.update(0.01);
+		ses.key_down(45, 0.01);
+		assert(ses.ghosts.len() == 1 && ses.ghosts[0].hand == RIGHT, "%s", m.key);
+		int n = ses.ghosts[0].note;
+		assert(n >= 0 && s.notes[n].hand == RIGHT && s.notes[n].staff == 1);
+	}
+	// Both hands playing: the nearest in pitch decides.
+	Session both;
+	both.init(&t, PLAY, PLAY, 1, false);
+	defer both.free();
+	both.start(0, 0);
+	both.key_down(41, 0.01);
+	both.key_down(60, 0.02);
+	assert(both.ghosts[0].hand == LEFT && both.ghosts[1].hand == RIGHT);
+}
+
 <* The results cover exactly the run's bars (a run's end is the next bar's start). *>
 fn void result_bars_of_a_segment() @test
 {
