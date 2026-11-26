@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::app;
-import mtrain::gfx, mtrain::gfx::png, mtrain::store, mtrain::store::paths, mtrain::store::dirs, mtrain::ui, mtrain::app::debug, mtrain::midi, mtrain::audio, mtrain::i18n, mtrain::bind, mtrain::library, mtrain::play;
+import mtrain::gfx, mtrain::gfx::png, mtrain::store, mtrain::store::paths, mtrain::store::dirs, mtrain::ui, mtrain::app::debug, mtrain::midi, mtrain::audio, mtrain::i18n, mtrain::bind, mtrain::library, mtrain::play, mtrain::stats;
 import glfw, std::io, std::math;
 
 <* Command-line options (PV10). *>
@@ -24,6 +24,7 @@ struct Options
 	String play;          // --play <file>: open it on the play screen (a file in the library uses its piece.ini)
 	String play_start;    // --play-start wait|listen|play: start at once, both hands waiting or played, or the right hand on Play (self-tests, development)
 	bool play_bot;        // --play-bot: presses the Play hand's notes with made-up timing errors (self-tests of the live view)
+	bool history;         // --history (with --play): open the piece's history screen instead of playing (self-tests)
 	String play_info;     // --play-info <what>: open the symbol info of the first such symbol (D178; self-tests)
 	bool play_bar;        // --play-bar: open the control bar as Enter does (D212; self-tests)
 	String pick_color;    // --pick-color <key>: open the colour picker on this theme colour (D188; self-tests)
@@ -57,6 +58,7 @@ fn Options parse_args(String[] args)
 			case "--play-info": if (has_next) o.play_info = args[++i];
 			case "--play-bar": o.play_bar = true;
 			case "--play-bot": o.play_bot = true;
+			case "--history": o.history = true;
 			case "--pick-color": if (has_next) o.pick_color = args[++i];
 			case "--sheet-measure": if (has_next) o.sheet_measure = args[++i].to_int() ?? 0;
 			case "--size":
@@ -94,6 +96,7 @@ enum Screen : char (String name, String title)
 	LIBRARY { "library", "Library & import" },
 	SHEET_TEST { "sheet", "Sheet music" },
 	PLAY { "play", "Play" },        // milestone 2 step 2; reached from song select
+	HISTORY { "history", "History" }, // M3 step 3 (D218): a piece's runs, from song select or the results
 }
 
 fn String Screen.label(self) => i18n::tr(string::tformat("screen.%s", self.name));
@@ -116,6 +119,8 @@ struct App
 	FileBrowser browser;    // D87 in-app file browser (modal)
 	SheetTestState sheet_test; // milestone 2 step 1
 	PlayScreen play_screen;    // milestone 2 step 2
+	History history;           // M3 step 3: every finished rated run (runs.csv, D221)
+	HistoryScreen history_screen;
 	Window* win;
 	Renderer r;
 	Fonts fonts;
@@ -173,6 +178,7 @@ fn void? App.init(&self)
 	self.bindings.load(self.config_dir);
 	self.bindings_screen.capturing = -1;
 	self.library.init(self.data_dir)!;
+	self.history.load(self.data_dir);
 	self.library_screen.init();
 	self.songs.init();
 	self.browser.init();
@@ -243,7 +249,15 @@ fn void? App.init(&self)
 		@pool()
 		{
 			String dir = dirs::parent(dirs::normalize(tmem, self.opt.play));
-			self.play_open(self.opt.play, file::is_file(paths::join(tmem, dir, "piece.ini")) ? dir : "");
+			dir = file::is_file(paths::join(tmem, dir, "piece.ini")) ? dir : "";
+			if (self.opt.history)
+			{
+				if (self.play_load(self.opt.play, dir)) self.history_open(SONGS);
+			}
+			else
+			{
+				self.play_open(self.opt.play, dir);
+			}
 		};
 		if (self.opt.play_start.len && self.play_screen.loaded)
 		{
@@ -304,6 +318,7 @@ fn void App.destroy(&self)
 	if (self.browser.is_open) self.sync_browser_settings();
 	self.browser.free();
 	self.sheet_test.free();
+	self.play_log_practice(); // D222: a run going on when mtrain closes
 	self.play_screen.free();
 	// Settings changed through hot keys or screens (F11, MIDI sources, ...) persist across runs.
 	if (catch err = self.settings.save(self.config_dir)) io::eprintfn("saving settings failed: %s", err);
@@ -312,6 +327,7 @@ fn void App.destroy(&self)
 	self.library_screen.free();
 	self.songs.free();
 	self.library.free();
+	self.history.free();
 	i18n::unload();
 	self.test_text.free();
 	if (self.settings_screen.color_text_init)
@@ -427,6 +443,10 @@ fn void App.run_actions(&self)
 				else if (self.screen == PLAY)
 				{
 					self.play_back();
+				}
+				else if (self.screen == HISTORY)
+				{
+					self.screen = self.history_screen.back;
 				}
 				else if (self.screen == SETTINGS && self.settings_screen.picker_open && self.ui.focus == 0)
 				{
@@ -545,6 +565,7 @@ fn void App.draw_screen(&self)
 		case LIBRARY: self.draw_library();
 		case SHEET_TEST: self.draw_sheet_test();
 		case PLAY: self.draw_play();
+		case HISTORY: self.draw_history();
 	}
 	// D240: in song select the setup's play actions stay available (D214's rule: the menu wins a shared trigger).
 	if (self.screen != PLAY) self.set_binding_context(MENU, self.screen == SONGS);
@@ -572,7 +593,7 @@ fn void App.draw_hub(&self)
 	u.space(16);
 	foreach (s : Screen::values)
 	{
-		if (s == HUB || s == PLAY || s == MENU || s == SONGS) continue; // the play screen needs a piece: from song select
+		if (s == HUB || s == PLAY || s == MENU || s == SONGS || s == HISTORY) continue; // these need a piece: from song select
 		if (u.button(s.label())) self.screen = s;
 	}
 	u.space(16);

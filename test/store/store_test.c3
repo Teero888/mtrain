@@ -99,9 +99,9 @@ fn void run_history_roundtrip() @test
 {
 	String dir = temp_dir("history");
 	RunRecord r = {
-		.time = 1764000000, .piece = "abc123", .segment = "Lassan, bars 9-24", .mode = "realtime",
-		.tempo_percent = 72.5f, .difficulty = 5, .accuracy = 96.125f, .grade = "S", .max_combo = 311,
-		.perfect = 280, .great = 25, .good = 6, .miss = 3, .wrong = 2, .pedal_accuracy = -1, .duration_s = 61.5f,
+		.time = 1764000000, .piece = "abc123", .from_bar = 8, .to_bar = 23, .kind = "play", .hands = "right",
+		.tempo_percent = 72.5f, .accuracy = 96.125f, .grade = "S", .max_combo = 311,
+		.perfect = 280, .great = 25, .good = 6, .meh = 4, .miss = 3, .wrong = 2, .mean_err_ms = -12.5f, .duration_s = 61.5f,
 	};
 	stats::append_run(dir, &r)!!;
 	r.grade = "A";
@@ -109,11 +109,27 @@ fn void run_history_roundtrip() @test
 	stats::append_run(dir, &r)!!;
 	RunRecord[] runs = stats::load_runs_temp(dir);
 	assert(runs.len == 2);
-	assert(runs[0].segment == "Lassan, bars 9-24" && runs[0].grade == "S" && runs[1].grade == "A");
-	assert(runs[0].accuracy == 96.125f && runs[0].perfect == 280 && runs[0].wrong == 2 && runs[0].pedal_accuracy == -1);
+	assert(runs[0].from_bar == 8 && runs[0].to_bar == 23 && runs[0].kind == "play" && runs[0].hands == "right");
+	assert(runs[0].grade == "S" && runs[1].grade == "A" && runs[0].meh == 4 && runs[0].mean_err_ms == -12.5f);
+	assert(runs[0].accuracy == 96.125f && runs[0].perfect == 280 && runs[0].wrong == 2);
 	// Exactly one header line.
 	String text = (String)file::load_temp(paths::join(tmem, dir, "runs.csv"))!!;
 	assert(text.starts_with("time,piece,") && text.count("time,piece,") == 1);
+	// In memory: personal bests per key (D258), a piece's runs newest first.
+	History h;
+	h.load(dir);
+	defer h.free();
+	RunRecord faster = r;
+	faster.tempo_percent = 80;
+	faster.accuracy = 99;
+	faster.time += 10;
+	h.add(dir, &faster)!!;
+	assert(h.runs.len() == 3);
+	RunRecord* best = h.best(&r);
+	assert(best && best.accuracy == 96.125f, "the 80 % run is another best");
+	assert(h.best(&faster).accuracy == 99);
+	RunRecord*[] mine = h.of_piece("abc123");
+	assert(mine.len == 3 && mine[0].tempo_percent == 80, "newest first");
 	PracticeSession p = { 1764000000, 300, "abc123", "wait" };
 	stats::append_practice(dir, &p)!!;
 	PracticeSession[] ps = stats::load_practice_temp(dir);

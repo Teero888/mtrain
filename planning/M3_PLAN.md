@@ -72,4 +72,6 @@ Each step ends usable and tested (unit tests, self-test screenshots).
 - **Step 2 built (2026-11-26, D254–D257):** the results screen for timed and Wait runs: grade, accuracy, counts,
   timing histogram, accuracy per bar, weak spots with Practise; judgement colours re-picked for colour-blind
   players. PV199–PV206. The ± against the personal best comes with step 3.
-- **Next:** step 3, the run history.
+- **Step 3 built (2026-11-26, D258–D261):** runs.csv and practice.csv written, personal bests (± on the results),
+  song select's best and last runs, the history screen with accuracy and tempo charts. PV207–PV211.
+- **Next:** step 4, the calibration wizard.

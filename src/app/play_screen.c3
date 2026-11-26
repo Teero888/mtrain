@@ -37,6 +37,7 @@ struct PlayScreen
 	bool loaded;
 	String source;   // file being played (or set up in song select), owned
 	String dir;      // its library folder ("" when not from the library), owned
+	String hash;     // its library hash ("" when not from the library), owned: the key of its history (D221)
 	String error;    // owned
 	Score score;
 	Engraving eng;
@@ -50,6 +51,9 @@ struct PlayScreen
 	bool has_head;
 	int[] target_head; // D219: each judged note's notehead in eng.heads (-1 none), owned (play_judge.c3)
 	RunResult result;  // D79: the last rated run, summed up (play_results.c3)
+	bool had_best;     // D79: there was a personal best with its key (D258) ...
+	float prev_best;   // ... with this accuracy (%)
+	double practice_logged; // D222: running seconds of this run already in practice.csv
 	// Setup, remembered per piece (D137/D158)
 	HandMode[2] hands;
 	float tempo_pct;
@@ -115,7 +119,7 @@ fn void PlayScreen.free(&self)
 		self.eng.free();
 		self.score.free();
 	}
-	foreach (s : (String[*]){ self.source, self.dir, self.error }) if (s.ptr) free(s);
+	foreach (s : (String[*]){ self.source, self.dir, self.error, self.hash }) if (s.ptr) free(s);
 	self.info.free();
 	self.info_parts.free();
 	self.practice_free();
@@ -138,6 +142,13 @@ fn void App.play_load_score(&self, Score score, String path, String dir)
 	p.info_parts.init(mem);
 	p.source = path.copy(mem);
 	p.dir = dir.copy(mem);
+	p.hash = "".copy(mem);
+	foreach (&e : self.library.entries)
+	{
+		if (!dir.len || e.dir != dir) continue;
+		free(p.hash);
+		p.hash = e.hash.copy(mem);
+	}
 	p.hands = { WAIT, WAIT };
 	p.tempo_pct = 100;
 	p.score = score;
@@ -360,6 +371,7 @@ fn void App.play_lead_in(&self)
 {
 	PlayScreen* p = &self.play_screen;
 	p.ses.ready(self.play_now(), self.run_from());
+	p.practice_logged = 0;
 	p.panel = NONE;
 	p.leading = p.ses.in_tempo();
 	p.lead_until = gfx::time() + LEAD_IN;
@@ -374,6 +386,7 @@ fn void App.play_retry(&self)
 	if (!p.has_session) return;
 	self.info_close();
 	p.retry_held = false;
+	self.play_log_practice();
 	self.play_lead_in();
 }
 
@@ -423,6 +436,7 @@ fn void App.play_leave(&self)
 {
 	PlayScreen* p = &self.play_screen;
 	self.info_close();
+	self.play_log_practice();
 	self.play_stop_sound();
 	if (p.has_session) p.ses.ready(self.play_now(), self.run_from());
 	p.panel = NONE;
@@ -594,6 +608,7 @@ fn void App.draw_play(&self)
 		}
 		else
 		{
+			self.play_log_practice();
 			p.panel = FINISHED;
 			self.ui.nav_focus = self.ui.id(i18n::tr("play.retry"));
 		}

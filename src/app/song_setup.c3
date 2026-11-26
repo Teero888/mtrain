@@ -10,7 +10,7 @@
  or past the preview's left or right edge scrolls it that way (D249). A thin line shows where the preview plays.
 *>
 module mtrain::app;
-import mtrain::gfx, mtrain::ui, mtrain::engrave, mtrain::score, mtrain::i18n, mtrain::play, mtrain::bind;
+import mtrain::gfx, mtrain::ui, mtrain::engrave, mtrain::score, mtrain::i18n, mtrain::play, mtrain::bind, mtrain::stats;
 import std::math;
 
 const String SETUP_FROM = "##setup-from";
@@ -267,3 +267,28 @@ fn void App.songs_action(&self, Action a)
 			self.play_practice_action(a);
 	}
 }
+
+<* D259: the personal best for the setup as it is now, and the piece's last three runs. *>
+fn void App.draw_song_history(&self)
+{
+	Ui* u = &self.ui;
+	PlayScreen* p = &self.play_screen;
+	RunRecord key = self.setup_key();
+	if (key.kind.len)
+	{
+		RunRecord* b = self.history.best(&key);
+		String best = b ? string::tformat(i18n::tr("songs.best"), b.grade, b.accuracy, ago_text(b.time)) : i18n::tr("songs.best_none");
+		u.label(best, b ? u.theme.text : u.theme.text_dim, 15);
+	}
+	RunRecord*[] mine = self.history.of_piece(p.hash);
+	if (mine.len == 0) return;
+	DString last;
+	last.tinit();
+	foreach (i, r : mine[:math::min(mine.len, (sz)3)])
+	{
+		if (i) last.append("  ·  ");
+		last.appendf("%s %.1f %% (%s)", r.grade, r.accuracy, ago_text(r.time));
+	}
+	u.label(string::tformat(i18n::tr("songs.last"), last.str_view()), u.theme.text_dim, 15);
+}
+

@@ -555,6 +555,7 @@ fn void App.draw_song_details(&self, gfx::Rect area)
 	if (e.composer.len) u.label(e.composer, u.theme.text_dim, 17);
 	u.begin_row(u.theme.widget_h);
 	if (u.button(i18n::tr("songs.play"), 160, true)) self.songs_play();
+	if (self.songs_loaded() && u.button(i18n::tr("history.open"), 0)) self.history_open(SONGS); // D260
 	if (u.button(i18n::tr("songs.remove"), 0)) ss.confirm_remove = true;
 	u.end_row();
 	int secs = (int)e.duration_s;
@@ -569,6 +570,7 @@ fn void App.draw_song_details(&self, gfx::Rect area)
 		else { played = string::tformat(i18n::tr("songs.played_days"), ago / 86400); }
 	}
 	u.label(string::tformat("%s  ·  %s", facts, played), u.theme.text_dim, 15);
+	if (self.songs_loaded()) self.draw_song_history();
 	u.space(4);
 	// D240: the setup for the run.
 	if (self.songs_loaded())

@@ -951,3 +951,28 @@ parts of PV177-PV179 no longer apply.)
 - `--play-bot` now plays Wait runs too (the chord when the playhead reaches it, now and then a wrong key first);
   self-test shot `play-results`.
 
+## Milestone 3 step 3: the run history (D217-D222, D258-D261; 2026-11-26)
+
+`src/stats/history.c3` (records, History), `src/app/history_screen.c3`, `play_results.c3` (recording, practice time).
+- **PV207 runs.csv columns:** time, piece, from_bar, to_bar, kind (play / wait), hands (right / left / both), tempo_percent,
+  rubato, accuracy, grade, max_combo, perfect, great, good, meh, miss, wrong, ornaments_hit, ornaments_missed,
+  chords, first_try, mean_err_ms, duration_s. The bars are positions in playing order (-1 = the whole piece); their
+  names are worked out from the piece when shown. This replaces milestone 1's draft layout (nothing had been written
+  with it).
+- **PV208 Personal bests (D258):** the highest accuracy with the same piece, bars, kind, hands and tempo (to 0.1 %);
+  rubato is stored but not part of the key. The results say "a new best: +1.23 %" (in the good colour), "0.50 %
+  below your best (93.10 %)" or "the first run like this". A piece played from outside the library has no history.
+- **PV209 Practice time (D222, D261):** a line goes into practice.csv when a run finishes, on Retry, when leaving
+  the play screen and when mtrain closes, with the running time since the last line (pauses and lead-ins don't
+  count, under a second is skipped); mode play / wait / listen.
+- **PV210 Song select (D259):** "Best like this: A 91.23 % (3 days ago)" or "No runs like this yet." (nothing for a
+  setup without a Play or Wait hand), then "Last runs:" the piece's three newest; a History button between Play and
+  Remove.
+- **PV211 History screen (D218, D260):** buttons "All bars" and each range of bars played (in bar order); it opens on
+  the bars set up now if they were played, else on All. The accuracy chart (0-100 %, the points in their grade's
+  colour, a dashed 90 % line) and the tempo chart (0 to the highest, rounded up to 50 %), the runs evenly spaced
+  oldest to newest, hovering a point shows its run; below, the runs newest first: when, bars, what was played,
+  tempo, grade (with its colour chip), accuracy, max combo (Play runs), wrong notes, time. Esc goes back to song
+  select or the results.
+- `--history` (with `--play`) opens it for self-tests (shot `history`; the self-test library has made-up runs).
+

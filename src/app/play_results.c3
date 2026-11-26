@@ -7,8 +7,8 @@
  Back (D231). Hovering a column shows its numbers.
 *>
 module mtrain::app;
-import mtrain::gfx, mtrain::ui, mtrain::play, mtrain::i18n;
-import std::math;
+import mtrain::gfx, mtrain::ui, mtrain::play, mtrain::i18n, mtrain::stats, mtrain::score;
+import std::io, std::math, std::time;
 
 const String RESULTS_RETRY = "###results-retry";
 
@@ -44,8 +44,83 @@ fn void App.play_show_results(&self)
 {
 	PlayScreen* p = &self.play_screen;
 	p.result.from_session(&p.ses);
+	self.play_log_practice();
+	self.play_record_run();
 	p.panel = RESULTS;
 	self.ui.nav_focus = self.ui.id(RESULTS_RETRY);
+}
+
+<* The hands a rated run plays (on Play, or waiting): right, left or both; "" for neither (D258). *>
+fn String App.played_hands(&self, HandMode m)
+{
+	PlayScreen* p = &self.play_screen;
+	bool r = p.hands[Hand.RIGHT.ordinal] == m;
+	bool l = p.hands[Hand.LEFT.ordinal] == m;
+	return r && l ? "both" : (r ? "right" : (l ? "left" : ""));
+}
+
+<* The personal-best key (D258) of the setup as it is (temp strings): kind "" when no hand plays or waits. *>
+fn RunRecord App.setup_key(&self)
+{
+	PlayScreen* p = &self.play_screen;
+	String play = self.played_hands(PLAY);
+	String wait = self.played_hands(WAIT);
+	return { .piece = p.hash, .from_bar = p.seg_a, .to_bar = p.seg_b, .kind = play.len ? "play" : (wait.len ? "wait" : ""),
+	         .hands = play.len ? play : wait, .tempo_percent = (float)math::round(p.tempo_pct * 10) / 10, .rubato = p.rubato };
+}
+
+<* D221: the finished run goes into runs.csv; its personal best so far is kept for the results (D79). *>
+fn void App.play_record_run(&self)
+{
+	PlayScreen* p = &self.play_screen;
+	RunResult* r = &p.result;
+	p.had_best = false;
+	if (!p.hash.len) return; // not from the library: no history
+	RunRecord rec = self.setup_key();
+	rec.time = (long)time::now().to_seconds();
+	rec.accuracy = (float)(r.accuracy * 100);
+	rec.grade = grade_text(r.grade);
+	rec.max_combo = r.max_combo;
+	rec.perfect = r.counts[Judgement.PERFECT.ordinal];
+	rec.great = r.counts[Judgement.GREAT.ordinal];
+	rec.good = r.counts[Judgement.GOOD.ordinal];
+	rec.meh = r.counts[Judgement.MEH.ordinal];
+	rec.miss = r.counts[Judgement.MISS.ordinal];
+	rec.wrong = r.wrong;
+	rec.ornaments_hit = r.ornaments_hit;
+	rec.ornaments_missed = r.ornaments_missed;
+	rec.chords = r.chords;
+	rec.first_try = r.first_try;
+	rec.mean_err_ms = (float)(r.mean_err * 1000);
+	rec.duration_s = (float)r.seconds;
+	RunRecord* best = self.history.best(&rec);
+	p.had_best = best != null;
+	if (best) p.prev_best = best.accuracy;
+	if (catch err = self.history.add(self.data_dir, &rec)) io::eprintfn("saving the run failed: %s", err);
+}
+
+<* D222: the time played since the last entry goes into practice.csv (any mode). *>
+fn void App.play_log_practice(&self)
+{
+	PlayScreen* p = &self.play_screen;
+	if (!p.has_session || !p.hash.len) return;
+	double secs = p.ses.run_seconds - p.practice_logged;
+	if (secs < 1) return;
+	p.practice_logged = p.ses.run_seconds;
+	String mode = p.ses.scored() ? "play" : (p.ses.waiting() ? "wait" : "listen");
+	PracticeSession s = { (long)time::now().to_seconds() - (long)secs, (float)secs, p.hash, mode };
+	if (catch err = stats::append_practice(self.data_dir, &s)) io::eprintfn("saving practice time failed: %s", err);
+}
+
+<* "3 days ago" and the like. *>
+fn String ago_text(long unix)
+{
+	long ago = (long)time::now().to_seconds() - unix;
+	if (ago < 60) return i18n::tr("history.just_now");
+	if (ago < 3600) return string::tformat(i18n::tr("history.minutes_ago"), ago / 60);
+	if (ago < 86400) return string::tformat(i18n::tr("history.hours_ago"), ago / 3600);
+	if (ago < 2 * 86400) return i18n::tr("history.day_ago");
+	return string::tformat(i18n::tr("history.days_ago"), ago / 86400);
 }
 
 <* D255: back to song select with the weak spot's bars marked (hands and tempo stay as in the run). *>
@@ -79,7 +154,21 @@ fn void App.draw_results(&self, float w, float h)
 	float y = top + 128;
 	String acc = string::tformat(i18n::tr(r.timed ? "results.accuracy" : "results.first_try"), r.accuracy * 100);
 	u.text_in(&self.fonts.bold, acc, { 40, y, lw, 40 }, 32, t.text, 0);
-	y += 50;
+	y += 42;
+	// D79: against the personal best with the same key (D258).
+	if (p.hash.len)
+	{
+		double delta = r.accuracy * 100 - p.prev_best;
+		String vs = !p.had_best ? i18n::tr("results.first_like_this") :
+		            (delta > 0.005 ? string::tformat(i18n::tr("results.new_best"), delta) :
+		             string::tformat(i18n::tr("results.below_best"), -delta, p.prev_best));
+		u.text_in(&self.fonts.regular, vs, { 40, y, lw, 22 }, 15, p.had_best && delta > 0.005 ? t.good : t.text_dim, 0);
+		y += 30;
+	}
+	else
+	{
+		y += 8;
+	}
 	if (r.timed)
 	{
 		Judgement[5] js = { PERFECT, GREAT, GOOD, MEH, MISS };
@@ -150,6 +239,7 @@ fn void App.draw_results(&self, float w, float h)
 	u.begin_row(u.theme.widget_h);
 	if (u.button(string::tformat("%s%s", i18n::tr("play.retry"), RESULTS_RETRY), 0, true)) self.play_retry();
 	if (u.button(i18n::tr("play.back"), 0)) self.play_leave();
+	if (p.hash.len && u.button(i18n::tr("history.open"), 0)) self.history_open(PLAY); // D260
 	u.end_row();
 	u.pop_layout();
 }

@@ -33,7 +33,7 @@ It was written for future AI agents (and humans) starting without any chat histo
    judging, results screen and run history (D205), after removing the count-in (D204): D208–D211 and D216–D223,
    plan in `planning/M3_PLAN.md`; the keyboard control bar is D212–D215; the play screen's redesign into set up, then
    play it through is D224–D239, with the setup in song select D240–D249 (built); judging rules D250–D253
-   (step 1 built), the results screen D254–D257 (step 2 built).
+   (step 1 built), the results screen D254–D257 (step 2 built), the run history D258–D261 (step 3 built).
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -316,6 +316,10 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D255 | "Practise" on a weak spot | **Marks it in the setup:** back to song select with those bars marked (hands and tempo as in the run) |
 | D256 | The results screen's graph (D79 timeline graph) | **Accuracy per bar:** a column per bar of the run, its height the bar's accuracy, coloured by its grade; misses and wrong notes marked below |
 | D257 | Rating a Wait run (D232) | **A grade from first tries:** the share of chords played right on the first try (no wrong key before completing it) gives the grade with the D51 thresholds; wrong notes and time taken shown with it |
+| D258 | Personal bests: "mode" (D56, D65) | **Which hands, Play and Wait apart:** a best per piece, bars played, tempo % and the hands played (right / left / both); Wait runs have their own bests |
+| D259 | The history in song select's panel (D218) | **This setup's best:** the personal best for the bars, hands and tempo set up now (grade, accuracy, date), and the piece's last three runs |
+| D260 | Where the history screen opens | **Song select and the results screen:** a History button in both |
+| D261 | Practice time storage (D222) | **practice.csv**, append-only beside runs.csv: one line per stretch of playing (date, piece, seconds), added up when read; runs.csv keeps only finished rated runs |
 
 ---
 
@@ -865,6 +869,12 @@ longer specific segments before starting. also the top minimap is unnesessary no
 - **D255 Practise:** **Mark it in the setup (rec)** · Run it at once.
 - **D256 Graph:** **Accuracy per bar (rec)** · Each note's timing · Both.
 - **D257 Wait rating:** **Grade from first tries (rec)** · Numbers only.
+
+### Round 59 (2026-11-26): the run history (M3 step 3)
+- **D258 Best per:** **Which hands, Play/Wait apart (rec)** · Play or Wait only.
+- **D259 Panel shows:** **Best for this setup (rec)** · Best of the piece · Both.
+- **D260 History from (multi-select):** **Song select** · **Results screen** (both picked).
+- **D261 Practice time:** **practice.csv (rec)** · In runs.csv.
 
 ---
 

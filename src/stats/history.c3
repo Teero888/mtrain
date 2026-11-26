@@ -1,47 +1,76 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 <*
- Run history and practice time (D13), stored as append-only CSV (D22) in ~/.local/share/mtrain:
-   runs.csv      one line per scored run (realtime / rhythm-only; wait mode is not scored, D62)
-   practice.csv  one line per practice session (all modes, incl. wait mode), for practice time and streaks
+ Run history and practice time (D13, D221, D222), stored as append-only CSV (D22) in ~/.local/share/mtrain:
+   runs.csv      one line per finished rated run (D217): a hand on Play, or a Wait run (D232)
+   practice.csv  one line per stretch of playing (all modes), for practice time and streaks (D261)
+ Personal bests (D56, D65, D258) are per piece, bars played, kind (Play / Wait), hands and tempo.
 *>
 module mtrain::stats;
 import mtrain::store, mtrain::store::paths;
-import std::io, std::collections::list;
+import std::io, std::math, std::collections::list;
 
-const String[17] RUN_HEADER = {
-	"time", "piece", "segment", "mode", "tempo_percent", "difficulty", "accuracy", "grade", "max_combo",
-	"perfect", "great", "good", "miss", "wrong", "pedal_accuracy", "duration_s", "replay",
+const String[23] RUN_HEADER = {
+	"time", "piece", "from_bar", "to_bar", "kind", "hands", "tempo_percent", "rubato", "accuracy", "grade",
+	"max_combo", "perfect", "great", "good", "meh", "miss", "wrong", "ornaments_hit", "ornaments_missed",
+	"chords", "first_try", "mean_err_ms", "duration_s",
 };
 
-<* One finished scored run. time is a Unix timestamp (seconds). *>
+<* One finished rated run. *>
 struct RunRecord
 {
-	long time;
-	String piece;   // content hash of the imported file (D15)
-	String segment; // segment name, "" = whole piece
-	String mode;    // realtime | rhythm
+	long time;           // Unix time it finished
+	String piece;        // the library hash (D15)
+	int from_bar;        // the bars played, in playing order (-1: the whole piece)
+	int to_bar;
+	String kind;         // play | wait (D258)
+	String hands;        // right | left | both: the hands played (on Play, or waiting)
 	float tempo_percent;
-	float difficulty;
-	float accuracy;  // 0..100 (D51)
-	String grade;    // SS S A B C D
+	bool rubato;
+	float accuracy;      // 0..100 (D51; a Wait run: chords right first time, D257)
+	String grade;        // SS S A B C D
 	int max_combo;
-	int perfect, great, good, miss, wrong;
-	float pedal_accuracy; // -1 = no pedal marks in the piece
+	int perfect, great, good, meh, miss, wrong;
+	int ornaments_hit, ornaments_missed;
+	int chords, first_try; // a Wait run
+	float mean_err_ms;   // a Play run's average timing error (+ = late)
 	float duration_s;
-	String replay;   // replay file name, "" if none was saved (D38)
 }
 
-fn String[17] RunRecord.fields(&self)
+fn String[23] RunRecord.fields(&self)
 {
 	return {
-		string::tformat("%d", self.time), self.piece, self.segment, self.mode,
-		string::tformat("%.1f", self.tempo_percent), string::tformat("%.2f", self.difficulty),
+		string::tformat("%d", self.time), self.piece, string::tformat("%d", self.from_bar), string::tformat("%d", self.to_bar),
+		self.kind, self.hands, string::tformat("%.1f", self.tempo_percent), self.rubato ? "1" : "0",
 		string::tformat("%.3f", self.accuracy), self.grade, string::tformat("%d", self.max_combo),
 		string::tformat("%d", self.perfect), string::tformat("%d", self.great), string::tformat("%d", self.good),
-		string::tformat("%d", self.miss), string::tformat("%d", self.wrong),
-		string::tformat("%.3f", self.pedal_accuracy), string::tformat("%.2f", self.duration_s), self.replay,
+		string::tformat("%d", self.meh), string::tformat("%d", self.miss), string::tformat("%d", self.wrong),
+		string::tformat("%d", self.ornaments_hit), string::tformat("%d", self.ornaments_missed),
+		string::tformat("%d", self.chords), string::tformat("%d", self.first_try),
+		string::tformat("%.1f", self.mean_err_ms), string::tformat("%.2f", self.duration_s),
 	};
+}
+
+<* D258: the same personal-best key (piece, bars, kind, hands, tempo). *>
+fn bool RunRecord.same_key(&self, RunRecord* o)
+{
+	return self.piece == o.piece && self.from_bar == o.from_bar && self.to_bar == o.to_bar && self.kind == o.kind
+	       && self.hands == o.hands && math::abs(self.tempo_percent - o.tempo_percent) < 0.05f;
+}
+
+fn void RunRecord.free(&self)
+{
+	foreach (s : (String[*]){ self.piece, self.kind, self.hands, self.grade }) if (s.ptr) free(s);
+}
+
+fn RunRecord RunRecord.copy(&self)
+{
+	RunRecord r = *self;
+	r.piece = self.piece.copy(mem);
+	r.kind = self.kind.copy(mem);
+	r.hands = self.hands.copy(mem);
+	r.grade = self.grade.copy(mem);
+	return r;
 }
 
 faultdef BAD_RECORD;
@@ -53,21 +82,27 @@ fn RunRecord? parse_run(String[] row)
 	RunRecord r;
 	r.time = row[0].to_long()!;
 	r.piece = row[1];
-	r.segment = row[2];
-	r.mode = row[3];
-	r.tempo_percent = (float)row[4].to_double()!;
-	r.difficulty = (float)row[5].to_double()!;
-	r.accuracy = (float)row[6].to_double()!;
-	r.grade = row[7];
-	r.max_combo = row[8].to_int()!;
-	r.perfect = row[9].to_int()!;
-	r.great = row[10].to_int()!;
-	r.good = row[11].to_int()!;
-	r.miss = row[12].to_int()!;
-	r.wrong = row[13].to_int()!;
-	r.pedal_accuracy = (float)row[14].to_double()!;
-	r.duration_s = (float)row[15].to_double()!;
-	r.replay = row[16];
+	r.from_bar = row[2].to_int()!;
+	r.to_bar = row[3].to_int()!;
+	r.kind = row[4];
+	r.hands = row[5];
+	r.tempo_percent = (float)row[6].to_double()!;
+	r.rubato = row[7] == "1";
+	r.accuracy = (float)row[8].to_double()!;
+	r.grade = row[9];
+	r.max_combo = row[10].to_int()!;
+	r.perfect = row[11].to_int()!;
+	r.great = row[12].to_int()!;
+	r.good = row[13].to_int()!;
+	r.meh = row[14].to_int()!;
+	r.miss = row[15].to_int()!;
+	r.wrong = row[16].to_int()!;
+	r.ornaments_hit = row[17].to_int()!;
+	r.ornaments_missed = row[18].to_int()!;
+	r.chords = row[19].to_int()!;
+	r.first_try = row[20].to_int()!;
+	r.mean_err_ms = (float)row[21].to_double()!;
+	r.duration_s = (float)row[22].to_double()!;
 	return r;
 }
 
@@ -79,7 +114,7 @@ fn void? append_run(String data_dir, RunRecord* r)
 	};
 }
 
-<* All valid runs (temp memory); malformed lines are skipped. *>
+<* All valid runs (temp memory); malformed lines (and an older layout) are skipped. *>
 fn RunRecord[] load_runs_temp(String data_dir)
 {
 	List{RunRecord} out;
@@ -89,8 +124,60 @@ fn RunRecord[] load_runs_temp(String data_dir)
 	String[][] rows = store::csv_parse_temp((String)data);
 	foreach (i, row : rows)
 	{
-		if (i == 0 && row.len > 0 && row[0] == "time") continue; // header
+		if (row.len > 0 && row[0] == "time") continue; // header
 		if (try r = parse_run(row)) out.push(r);
+	}
+	return out.to_array(tmem);
+}
+
+<* Every run in memory (owned), oldest first, for song select, the results and the history screen (D218). *>
+struct History
+{
+	List{RunRecord} runs;
+}
+
+fn void History.load(&self, String data_dir)
+{
+	self.runs.init(mem);
+	@pool()
+	{
+		foreach (&r : load_runs_temp(data_dir)) self.runs.push(r.copy());
+	};
+}
+
+fn void History.free(&self)
+{
+	foreach (&r : self.runs) r.free();
+	self.runs.free();
+}
+
+<* Saves a finished run (appended to runs.csv) and keeps it. *>
+fn void? History.add(&self, String data_dir, RunRecord* r)
+{
+	append_run(data_dir, r)!;
+	self.runs.push(r.copy());
+}
+
+<* The best run with r's key (D258), or null. *>
+fn RunRecord* History.best(&self, RunRecord* key)
+{
+	RunRecord* best = null;
+	foreach (&r : self.runs)
+	{
+		if (!r.same_key(key)) continue;
+		if (!best || r.accuracy > best.accuracy) best = r;
+	}
+	return best;
+}
+
+<* The piece's runs, newest first (temp memory). *>
+fn RunRecord*[] History.of_piece(&self, String piece)
+{
+	List{RunRecord*} out;
+	out.tinit();
+	for (sz i = self.runs.len(); i > 0; i--)
+	{
+		if (self.runs[i - 1].piece == piece) out.push(&self.runs[i - 1]);
 	}
 	return out.to_array(tmem);
 }
