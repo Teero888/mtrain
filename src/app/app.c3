@@ -420,6 +420,14 @@ fn void App.handle_global_keys(&self)
 			self.capture_key(ev);
 			continue;
 		}
+		// Pause/back works in song select although a text field has the keys; keys that type stay with the field.
+		if (self.screen == SONGS && !self.browser.is_open && !debug::wants_keyboard() && ev.action != (int)glfw::RELEASE &&
+		    !ui::types_text(ev.key, ev.mods) && self.bindings.key_matches(PAUSE_BACK, ev.key, ev.mods))
+		{
+			ev.consumed = true;
+			self.bindings.handle_key(ev.key, ev.action, ev.mods);
+			continue;
+		}
 		// Keys type into a focused text field instead; the file browser handles its own keys (D91). Releases always
 		// reach the bindings (an action held down, D234, must not stay held).
 		if (ev.action != (int)glfw::RELEASE && (self.ui.focus != 0 || self.browser.is_open || debug::wants_keyboard())) continue;
@@ -452,6 +460,10 @@ fn void App.run_actions(&self)
 				else if (self.screen == PLAY)
 				{
 					self.play_back();
+				}
+				else if (self.screen == SONGS)
+				{
+					self.songs_back();
 				}
 				else if (self.screen == HISTORY)
 				{

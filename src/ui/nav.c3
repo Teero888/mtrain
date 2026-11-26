@@ -298,12 +298,17 @@ fn bool Ui.search_feed(&self, InputEvent* ev)
 		default:
 			break;
 	}
-	// Printable keys arrive as characters too; without Ctrl/Alt/Super they belong to the search text.
-	bool printable = (ev.key >= glfw::KEY_SPACE && ev.key <= glfw::KEY_GRAVE_ACCENT) || ev.key == glfw::KEY_WORLD_1 ||
-	                 ev.key == glfw::KEY_WORLD_2 || (ev.key >= glfw::KEY_KP_0 && ev.key <= glfw::KEY_KP_EQUAL && ev.key != glfw::KEY_KP_ENTER);
-	if (printable && (mods & ~glfw::MOD_SHIFT) == 0) return true;
+	if (types_text(ev.key, mods)) return true;
 	self.search_end();
 	return false;
+}
+
+<* Whether the key also arrives as a typed character: a printable key without Ctrl/Alt/Super. *>
+fn bool types_text(int key, int mods)
+{
+	bool printable = (key >= glfw::KEY_SPACE && key <= glfw::KEY_GRAVE_ACCENT) || key == glfw::KEY_WORLD_1 ||
+	                 key == glfw::KEY_WORLD_2 || (key >= glfw::KEY_KP_0 && key <= glfw::KEY_KP_EQUAL && key != glfw::KEY_KP_ENTER);
+	return printable && (mods & MOD_MASK & ~glfw::MOD_SHIFT) == 0;
 }
 
 fn bool contains_nocase(String hay, String needle)

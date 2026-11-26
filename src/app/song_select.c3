@@ -378,7 +378,7 @@ fn void App.draw_song_select(&self)
 {
 	Ui* u = &self.ui;
 	SongSelect* ss = &self.songs;
-	// The key that brought us here (Esc from the play screen) must not act here too.
+	// The key that brought us here must not act here too.
 	bool fresh = !ss.entered;
 	if (fresh) self.songs_enter();
 	ss.entered = true;
@@ -433,15 +433,42 @@ fn void App.draw_song_select(&self)
 	}
 }
 
-<* Keys of the screen (bindings are off while the search field has the letters, as in the file browser). *>
+<* Pause/back: cancels the remove dialog, else stops editing a setup field (D101), else clears the search, else goes
+   to the main menu. *>
+fn void App.songs_back(&self)
+{
+	Ui* u = &self.ui;
+	SongSelect* ss = &self.songs;
+	if (ss.confirm_remove)
+	{
+		ss.confirm_remove = false;
+	}
+	else if (u.focus != 0 && u.focus != u.id(SONGS_SEARCH))
+	{
+		u.focus = 0;
+	}
+	else if (ss.search.len())
+	{
+		ss.search.clear();
+		self.songs_refresh();
+	}
+	else
+	{
+		self.songs_leave();
+		self.screen = MENU;
+		u.nav_focus = u.id(i18n::tr("menu.play"));
+	}
+}
+
+<* Keys of the screen (bindings are off while the search field has the letters, as in the file browser; only
+   Pause/back gets through, handle_global_keys). *>
 fn void App.songs_keys(&self, ulong list_id)
 {
 	Ui* u = &self.ui;
 	SongSelect* ss = &self.songs;
 	if (ss.confirm_remove)
 	{
-		// The dialog: Esc cancels, Enter removes.
-		if (u.key_pressed(glfw::KEY_ESCAPE)) ss.confirm_remove = false;
+		// The dialog: Enter removes (Pause/back cancels, songs_back).
 		if (u.key_pressed(glfw::KEY_ENTER) || u.key_pressed(glfw::KEY_KP_ENTER)) self.songs_remove();
 		return;
 	}
@@ -450,20 +477,6 @@ fn void App.songs_keys(&self, ulong list_id)
 		bool ctrl = k.mods == glfw::MOD_CONTROL;
 		switch (k.key)
 		{
-			case glfw::KEY_ESCAPE:
-				if (k.mods != 0) break;
-				if (ss.search.len())
-				{
-					ss.search.clear();
-					self.songs_refresh();
-				}
-				else
-				{
-					self.songs_leave();
-					self.screen = MENU;
-					self.ui.nav_focus = self.ui.id(i18n::tr("menu.play"));
-					return;
-				}
 			case glfw::KEY_UP: if (k.mods == 0) self.songs_move(-1);
 			case glfw::KEY_DOWN: if (k.mods == 0) self.songs_move(1);
 			case glfw::KEY_P: if (ctrl) self.songs_move(-1);

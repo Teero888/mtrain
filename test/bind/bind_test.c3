@@ -92,6 +92,18 @@ fn void menu_and_play_contexts() @test
 	assert(b.conflicts(NAV_DOWN, &b.triggers[Action.NAV_DOWN.ordinal][1]) == 1, "global vs menu is a conflict");
 }
 
+fn void key_matches_follows_rebinding() @test
+{
+	Bindings b;
+	b.init();
+	defer b.free();
+	assert(b.key_matches(PAUSE_BACK, glfw::KEY_ESCAPE, 0));
+	b.set_from_string(PAUSE_BACK, "key:Ctrl+G, midi:*:*:note:52");
+	assert(!b.key_matches(PAUSE_BACK, glfw::KEY_ESCAPE, 0));
+	assert(b.key_matches(PAUSE_BACK, glfw::KEY_G, glfw::MOD_CONTROL | 0x10), "caps lock bit ignored");
+	assert(!b.key_matches(PAUSE_BACK, glfw::KEY_G, 0));
+}
+
 <* D212/D214: the control bar opened with Enter takes the menu keys; play keys the menu doesn't use still work. *>
 fn void control_bar_keys() @test
 {

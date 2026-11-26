@@ -994,3 +994,9 @@ parts of PV177-PV179 no longer apply.)
   you see lines up with what you hear.
 - `--calibrate` (opens the wizard, self-test shot `calibrate`) and `--cal-bot` (taps by itself, 16 counted beats).
 
+## Back in song select (2026-11-26)
+
+- **PV216 Back follows the binding (replaces "Esc" in PV134 and PV137):** in song select the Pause/back action (its
+  keys and MIDI controls) cancels the remove dialog, else stops editing a bar or segment name field (D101), else
+  clears the search, else goes to the main menu. A bound key that types a character (a letter, digit, Space, … without
+  Ctrl/Alt/Super) still goes to the search field.

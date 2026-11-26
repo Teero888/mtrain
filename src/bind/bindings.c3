@@ -436,6 +436,16 @@ fn bool Bindings.live(&self, Action a, Trigger* t)
 	return true;
 }
 
+<* Whether this key with these modifiers is one of the action's triggers. *>
+fn bool Bindings.key_matches(&self, Action a, int key, int mods)
+{
+	foreach (&t : self.triggers[a.ordinal])
+	{
+		if (t.kind == KEY && t.key == key && t.mods == (mods & MOD_MASK)) return true;
+	}
+	return false;
+}
+
 <* Feeds a GLFW key event; fired actions are appended to `fired`. Returns true if it matched a binding. *>
 fn bool Bindings.handle_key(&self, int key, int action, int mods)
 {
