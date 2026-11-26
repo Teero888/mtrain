@@ -136,7 +136,7 @@ fn void run_history_roundtrip() @test
 	other.tempo_percent = 100.3f;
 	assert(waited.same_key(&other), "D266: Wait bests ignore the stored tempo");
 	assert(!waited.same_key(&r), "Play and Wait apart");
-	PracticeSession p = { 1764000000, 300, "abc123", "wait" };
+	PracticeSession p = { .start = 1764000000, .duration_s = 300, .piece = "abc123", .mode = "wait" };
 	stats::append_practice(dir, &p)!!;
 	PracticeSession[] ps = stats::load_practice_temp(dir);
 	assert(ps.len == 1 && ps[0].duration_s == 300 && ps[0].mode == "wait");
@@ -191,4 +191,55 @@ fn void key_ranges_per_keyboard() @test
 	defer t.free_strings();
 	assert(t.key_range("Launchkey:Keys", &lo, &hi) && lo == 36 && hi == 84);
 	assert(!t.key_range("Piano:Keys", &lo, &hi));
+}
+
+<*
+ D275-D280: older practice lines count as one attempt each for the piece, new ones when a key was pressed or the run
+ finished; a setup counts every finished run and the unfinished attempts recorded since.
+*>
+fn void playtime_and_attempts() @test
+{
+	String dir = temp_dir("totals");
+	String path = paths::join(tmem, dir, "practice.csv");
+	String old = "1764000000,100.0,abc,wait\n1764000200,50.0,abc,listen\n1764000300,10.0,other,play\n";
+	file::save(path, string::tformat("start,duration_s,piece,mode\n%s", old))!!;
+	History h;
+	h.load(dir);
+	defer h.free();
+	RunRecord run = {
+		.time = 1764000400, .piece = "abc", .from_bar = 0, .to_bar = 3, .kind = "wait", .hands = "both",
+		.tempo_percent = 100, .grade = "A", .duration_s = 20,
+	};
+	h.add(dir, &run)!!; // an older finished run of the setup
+	PracticeSession s = {
+		.start = 1764000500, .duration_s = 30, .piece = "abc", .mode = "wait", .detailed = true, .from_bar = 0,
+		.to_bar = 3, .hands = "both", .attempt = true,
+	};
+	h.add_practice(dir, &s)!!;      // left unfinished
+	s.attempt = false;
+	h.add_practice(dir, &s)!!;      // left before a key: time only
+	s.attempt = true;
+	s.finished = true;
+	h.add_practice(dir, &s)!!;      // finished ...
+	h.add(dir, &run)!!;             // ... and in the history
+	s.finished = false;
+	s.hands = "right";
+	h.add_practice(dir, &s)!!;      // another setup
+
+	Totals piece = h.totals("abc");
+	assert(piece.seconds == 270 && piece.finished == 2, "%f %d", piece.seconds, piece.finished);
+	assert(piece.attempts == 4, "one old Wait line (not the Listen one) and three new: %d", piece.attempts);
+	assert(h.totals().seconds == 280 && h.totals().attempts == 5);
+	Totals setup = h.setup_totals(&run);
+	assert(setup.finished == 2 && setup.attempts == 3, "two finished, one unfinished: %d %d", setup.attempts, setup.finished);
+
+	// The file: one new header, the old lines untouched, everything read back.
+	String text = (String)file::load_temp(path)!!;
+	assert(text.starts_with("start,duration_s,piece,mode,from_bar,to_bar,hands,attempt,finished\n") && text.contains(old));
+	assert(text.tsplit("start,duration_s").len == 2, "one header");
+	History again;
+	again.load(dir);
+	defer again.free();
+	assert(again.practice.len() == 7 && !again.practice[0].detailed && again.practice[3].attempt && again.practice[5].finished);
+	assert(again.setup_totals(&run).attempts == 3);
 }

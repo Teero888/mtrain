@@ -1216,6 +1216,41 @@ fn void wait_run_time_with_a_listening_hand() @test
 	assert(ses.state == FINISHED && math::abs(ses.wait_seconds() - 8) < 1e-6, "%f", ses.wait_seconds());
 }
 
+<* D275, D277: a pressed key makes an attempt; waiting without one stops counting as playtime after 30 s. *>
+fn void playtime_stops_when_idle() @test
+{
+	Score s = timed_wait_piece(); // the first chord at second 1
+	defer s.free();
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	Session ses;
+	ses.init(&t, WAIT, WAIT, 1, false);
+	defer ses.free();
+	ses.start(0, 0);
+	double now = 0;
+	run_until(&ses, &now, 100);
+	assert(!ses.pressed && math::abs(ses.practice_seconds - 31) < 0.05, "1 s of music and 30 s of waiting: %f", ses.practice_seconds);
+	ses.key_down(80, now); // wrong, but somebody is there again
+	ses.key_up(80, now);
+	assert(ses.pressed);
+	run_until(&ses, &now, 110);
+	assert(math::abs(ses.practice_seconds - 41) < 0.05, "%f", ses.practice_seconds);
+	run_until(&ses, &now, 200);
+	assert(math::abs(ses.practice_seconds - 61) < 0.05, "idle again: %f", ses.practice_seconds);
+	ses.start(now, 0);
+	assert(!ses.pressed && ses.practice_seconds == 0);
+
+	// Music that moves always counts.
+	Session listen;
+	listen.init(&t, LISTEN, LISTEN, 0.1, false); // 80 seconds
+	defer listen.free();
+	listen.start(0, 0);
+	double l = 0;
+	run_until(&listen, &l, 60);
+	assert(math::abs(listen.practice_seconds - 60) < 0.05);
+}
+
 <* The results cover exactly the run's bars (a run's end is the next bar's start). *>
 fn void result_bars_of_a_segment() @test
 {

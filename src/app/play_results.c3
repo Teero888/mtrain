@@ -99,17 +99,27 @@ fn void App.play_record_run(&self)
 	if (catch err = self.history.add(self.data_dir, &rec)) io::eprintfn("saving the run failed: %s", err);
 }
 
-<* D222: the time played since the last entry goes into practice.csv (any mode). *>
+<*
+ D222, D279: the run's line in practice.csv, written once when it finishes or is left: its playtime (any mode), and
+ for a Wait or Play run its bars and hands, whether it counts as an attempt (D275) and whether it finished.
+*>
 fn void App.play_log_practice(&self)
 {
 	PlayScreen* p = &self.play_screen;
-	if (!p.has_session || !p.hash.len) return;
-	double secs = p.ses.run_seconds - p.practice_logged;
-	if (secs < 1) return;
-	p.practice_logged = p.ses.run_seconds;
-	String mode = p.ses.scored() ? "play" : (p.ses.waiting() ? "wait" : "listen");
-	PracticeSession s = { (long)time::now().to_seconds() - (long)secs, (float)secs, p.hash, mode };
-	if (catch err = stats::append_practice(self.data_dir, &s)) io::eprintfn("saving practice time failed: %s", err);
+	if (!p.has_session || !p.hash.len || p.practice_logged) return;
+	RunRecord key = self.setup_key();
+	bool rated = key.kind.len > 0;
+	bool attempt = rated && p.ses.pressed;
+	bool finished = rated && p.ses.state == FINISHED;
+	double secs = p.ses.practice_seconds;
+	if (secs < 1 && !attempt && !finished) return;
+	p.practice_logged = true;
+	PracticeSession s = {
+		.start = (long)time::now().to_seconds() - (long)p.ses.run_seconds, .duration_s = (float)secs, .piece = p.hash,
+		.mode = rated ? key.kind : "listen", .detailed = true, .from_bar = key.from_bar, .to_bar = key.to_bar,
+		.hands = key.hands, .attempt = attempt, .finished = finished,
+	};
+	if (catch err = self.history.add_practice(self.data_dir, &s)) io::eprintfn("saving practice time failed: %s", err);
 }
 
 <*

@@ -26,6 +26,7 @@ import std::collections::list, std::math;
 
 const double LOOKAHEAD = 0.15;      // seconds of sound scheduled ahead of the audio clock
 const double GHOST_SECONDS = 1.2;   // D131: wrong-note ghosts fade over this long
+const double PRACTICE_IDLE = 30;   // D277: seconds of waiting without a key after which playtime stops counting
 const double CHORD_WINDOW = 0.12;   // D160: a chord's keys must be struck within this many seconds of each other
 // Score playback channels on the synth: above MIDI's 16, so nothing played live (it keeps its own channel, 0-15)
 // can ever stop, bend or detune what the score plays.
@@ -122,6 +123,9 @@ struct Session
 	List{ChordTry} tries;  // Wait (D257): each completed chord, right on the first try or not
 	bool chord_slip;       // a wrong key was pressed while the current chord was the one to play
 	double run_seconds;    // time spent running (not paused)
+	double practice_seconds; // ... of it counted as playtime (D277)
+	double active_run;     // when the music last moved or a key was pressed (run_seconds' clock)
+	bool pressed;          // a key was pressed during the run (D275: it is an attempt)
 	// A Wait run's time (D272), on run_seconds' clock
 	int first_wait;        // the first chord to wait for (index into tl.chords)
 	double resume_run;     // the first key pressed at or after reaching it (-1: none) ...
@@ -247,6 +251,9 @@ fn void Session.ready(&self, double now, double at = 0)
 	self.tries.clear();
 	self.chord_slip = false;
 	self.run_seconds = 0;
+	self.practice_seconds = 0;
+	self.active_run = 0;
+	self.pressed = false;
 	self.first_wait = self.chord;
 	self.resume_run = -1;
 	self.end_run = -1;
@@ -448,6 +455,7 @@ fn void Session.update(&self, double now)
 			{
 				self.pos = p;
 			}
+			self.count_practice(dt);
 			self.schedule(now);
 			if (self.scored()) self.judge_misses(now);
 			// A segment ends at its end; the piece a moment after its last bar.
@@ -458,6 +466,22 @@ fn void Session.update(&self, double now)
 				self.finish(now);
 			}
 	}
+}
+
+<*
+ D277: the last dt seconds of running count as playtime, except waiting at a chord for longer than PRACTICE_IDLE
+ since the music got there or since the last key.
+*>
+fn void Session.count_practice(&self, double dt)
+{
+	bool standing = self.waiting() && self.has_chord() && self.pos >= self.stop_sec() - 1e-9;
+	if (!standing)
+	{
+		self.practice_seconds += dt;
+		self.active_run = self.run_seconds;
+		return;
+	}
+	self.practice_seconds += math::clamp(self.active_run + PRACTICE_IDLE - (self.run_seconds - dt), 0.0, dt);
 }
 
 <*
@@ -564,6 +588,11 @@ fn void Session.key_down(&self, char midi, double now)
 	if (midi >= 128) return;
 	self.down[midi] = true;
 	self.pressed_at[midi] = now;
+	if (self.running())
+	{
+		self.pressed = true;
+		self.active_run = self.run_time(now);
+	}
 	if (self.scored() && self.running())
 	{
 		self.judge_press(midi, now);

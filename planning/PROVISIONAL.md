@@ -1041,3 +1041,15 @@ parts of PV177-PV179 no longer apply.)
   0.3 s after it). Pauses don't count; practice time (D222) still counts all running time.
 - **PV224 With D274:** only waiting now clicks the metronome when it is on and sounds the notes outside the keyboard
   (D196) in tempo; there is still no lead-in (D242, PV185); chords can still be played ahead of the music (D140).
+
+## Playtime and attempts (D275-D280; 2026-11-26)
+
+`src/stats/history.c3` (practice.csv, totals), `src/play/session.c3` (count_practice).
+- **PV225 Counting:** a setup is the piece, bars, Play or Wait and the hands, at any tempo. A finished run counts as an
+  attempt even without a key (a Play run missed altogether). Listen runs add time only. The 30 s run from the music
+  reaching the note or from the last key, whichever is later; music that moves always counts.
+- **PV226 Lines:** one per run, written when it finishes, on Retry, on leaving, when mtrain closes or another piece
+  replaces it; runs under a second without a key are left out. start is now less the running time.
+- **PV227 Showing (changes PV210's best line):** in the piece's panel a "This piece" line, then "This setup" with the
+  best on the same line (only with a Play or Wait hand; no "No runs like this yet" any more); the overall total beside
+  the "Song select" heading; "under a minute", "12 min", "2 h 8 min".

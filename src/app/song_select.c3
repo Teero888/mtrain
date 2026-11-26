@@ -13,7 +13,7 @@
  removes, Esc clears the search or goes back to the main menu.
 *>
 module mtrain::app;
-import mtrain::gfx, mtrain::ui, mtrain::library, mtrain::score, mtrain::i18n, mtrain::play, mtrain::audio, mtrain::store, mtrain::store::paths;
+import mtrain::gfx, mtrain::ui, mtrain::library, mtrain::score, mtrain::i18n, mtrain::play, mtrain::audio, mtrain::store, mtrain::store::paths, mtrain::stats;
 import glfw, std::io, std::math, std::sort, std::time, std::collections::list;
 
 const String SONGS_SEARCH = "##songs-search";
@@ -397,7 +397,13 @@ fn void App.draw_song_select(&self)
 	UiInput saved;
 	if (modal) saved = u.suspend_input();
 
-	u.text_in(&self.fonts.bold, i18n::tr("screen.songs"), { 40, 16, 400, 34 }, 26, u.theme.text);
+	String heading = i18n::tr("screen.songs");
+	u.text_in(&self.fonts.bold, heading, { 40, 16, 400, 34 }, 26, u.theme.text);
+	// D276: everything played, beside the heading.
+	Totals all = self.history.totals();
+	float after = 40 + self.fonts.bold.measure(heading, 26) + 24;
+	u.text_in(&self.fonts.regular, string::tformat(i18n::tr("songs.all_totals"), played_time(all.seconds), all.attempts),
+	          { after, 20, math::max(w * 0.55f - after - 16, 0.0f), 28 }, 15, u.theme.text_dim);
 	// Search and sort (top right); D244: the panel takes about half the screen.
 	float right_x = w * 0.55f;
 	u.push_layout({ right_x, 18, w - right_x - 40, u.theme.widget_h });

@@ -53,7 +53,7 @@ struct PlayScreen
 	RunResult result;  // D79: the last rated run, summed up (play_results.c3)
 	bool had_best;     // D79: there was a personal best with its key (D258) ...
 	float prev_best;   // ... with this accuracy (%)
-	double practice_logged; // D222: running seconds of this run already in practice.csv
+	bool practice_logged; // D222: this run's line is in practice.csv
 	// Setup, remembered per piece (D137/D158)
 	HandMode[2] hands;
 	float tempo_pct;
@@ -140,6 +140,7 @@ fn void App.play_load_score(&self, Score score, String path, String dir)
 {
 	self.play_stop_sound();
 	PlayScreen* p = &self.play_screen;
+	self.play_log_practice(); // a run dropped for another piece (files dropped on the window)
 	p.free();
 	p.practice_init();
 	p.info_parts.init(mem);
@@ -374,7 +375,7 @@ fn void App.play_lead_in(&self)
 {
 	PlayScreen* p = &self.play_screen;
 	p.ses.ready(self.play_now(), self.run_from());
-	p.practice_logged = 0;
+	p.practice_logged = false;
 	p.panel = NONE;
 	p.leading = p.ses.listening() || !p.ses.waiting();
 	p.lead_until = gfx::time() + LEAD_IN;

@@ -36,7 +36,8 @@ It was written for future AI agents (and humans) starting without any chat histo
    (step 1 built), the results screen D254–D257 (step 2 built), the run history D258–D261 (step 3 built), the calibration
    wizard D262–D263 (step 4 built): milestone 3 is built. Speed in Wait runs and the one history chart are
    D264–D267 (built); keeping the monitor on is D268 (built); the chart's tempo colour
-   and axis D269 (built); what a Wait run times and how it plays is D272–D274 (built).
+   and axis D269 (built); what a Wait run times and how it plays is D272–D274 (built);
+   playtime and attempts are D275–D280 (built).
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -336,6 +337,12 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D272 | What a Wait run times (replaces D270, D271; changes D129 at a run's ends; owner: "start the timer exactly when the run starts, then once we get to the first note in wait mode, we stop the timer. and as soon as we press anything the timer continues. so we retain the complete run length correctly") | **The whole run, without the stand at the first note:** the time starts with the run, stands from reaching the first note until a key is pressed, then runs to the end; the playhead moves in real time (all through the run since D274). The tempo achieved is again D264's (the bars' length at 100 % over that time, D265: runs.csv unchanged) |
 | D273 | Runs recorded before D272 (owner: "don't rewrite the runs where you dont know the start time") | **Only runs whose start time is known are converted** (those recorded by the D270/D271 build); older ones stay as they are |
 | D274 | How the music moves while only waiting (replaces D129's glide to the next chord; owner: "the piece should just play normally and if we get to a waiting note then it continues when you press the note correctly, how could you ever be faster then") | **Normally, in tempo,** stopping at each chord until it is played correctly, as with a listening hand (D140); a Wait run can't be faster than 100 % |
+| D275 | What counts as an attempt | **A Wait or Play run once a key is pressed**, finished, retried or quit (the history still keeps only finished runs, D217) |
+| D276 | Where totals show | **Song select:** this piece (time played, attempts, finished), this setup (attempts, finished), all pieces (time played, attempts) |
+| D277 | Idle time in playtime (changes D222) | **Stops after 30 s:** a run waiting for a note without a key stops counting after 30 s until you play again |
+| D278 | Practice lines from before attempts were counted | **Time and rough attempts:** their time counts; each counts as one attempt in piece and overall totals, not per setup |
+| D279 | Storing attempts (extends D261) | **More columns at the end of practice.csv** (bars, hands, attempt, finished), one line per try; existing lines unchanged |
+| D280 | A setup's past | **Past finished runs count** as attempts and finishes; earlier unfinished tries are missing |
 
 ---
 
@@ -924,6 +931,14 @@ longer specific segments before starting. also the top minimap is unnesessary no
   the runs where the start time isn't known**.
 - **D274 Only waiting** (owner, after B had only changed the run's ends): **the piece plays normally and goes on
   when the waiting note is played correctly**.
+
+### Round 66 (2026-11-26): playtime and attempts
+- **D275 Attempt:** **Once you press a key (rec)** · Every start · After 5 seconds.
+- **D276 Shown (multi-select):** **This piece** · **This setup** · **All pieces** · Today.
+- **D277 Idle time:** **Stop after 30 s (rec)** · Stop after 2 minutes · Count everything.
+- **D278 Past data:** **Time and rough attempts (rec)** · Time only · Start fresh.
+- **D279 Storage:** **Extend practice.csv (rec)** · New attempts.csv.
+- **D280 Setup past:** **Include past finishes (rec)** · Count from now.
 
 ---
 

@@ -276,17 +276,32 @@ fn void App.songs_action(&self, Action a)
 	}
 }
 
-<* D259: the personal best for the setup as it is now, and the piece's last three runs. *>
+<* "under a minute", "12 min", "2 h 8 min". *>
+fn String played_time(double secs)
+{
+	int min = (int)(secs / 60);
+	if (min < 1) return i18n::tr("songs.time_short");
+	if (min < 60) return string::tformat(i18n::tr("songs.time_minutes"), min);
+	return string::tformat(i18n::tr("songs.time_hours"), min / 60, min % 60);
+}
+
+<* D259, D276: the piece's totals, the setup's totals and personal best, and the piece's last three runs. *>
 fn void App.draw_song_history(&self)
 {
 	Ui* u = &self.ui;
 	PlayScreen* p = &self.play_screen;
 	RunRecord key = self.setup_key();
+	// D276: how much this piece, and the setup as it is now, have been played.
+	Totals piece = self.history.totals(p.hash);
+	u.label(string::tformat(i18n::tr("songs.piece_totals"), played_time(piece.seconds), piece.attempts, piece.finished),
+	        u.theme.text_dim, 15);
 	if (key.kind.len)
 	{
+		Totals setup = self.history.setup_totals(&key);
+		String line = string::tformat(i18n::tr("songs.setup_totals"), setup.attempts, setup.finished);
 		RunRecord* b = self.history.best(&key);
-		String best = b ? string::tformat(i18n::tr("songs.best"), b.grade, b.accuracy, ago_text(b.time)) : i18n::tr("songs.best_none");
-		u.label(best, b ? u.theme.text : u.theme.text_dim, 15);
+		if (b) line = string::tformat("%s  ·  %s", line, string::tformat(i18n::tr("songs.best"), b.grade, b.accuracy, ago_text(b.time)));
+		u.label(line, b ? u.theme.text : u.theme.text_dim, 15);
 	}
 	RunRecord*[] mine = self.history.of_piece(p.hash);
 	if (mine.len == 0) return;
