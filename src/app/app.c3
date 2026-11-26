@@ -132,6 +132,8 @@ struct App
 	Fonts fonts;
 	Ui ui;
 	FrameLimiter limiter;
+	ScreenAwake awake;       // D268: the monitor stays on while the piano is in use
+	double[2] awake_pos;     // the playheads (run, song select's preview) at the last frame
 	Screen screen;
 	int frame;
 	double last_time;
@@ -191,6 +193,7 @@ fn void? App.init(&self)
 	self.browser.init();
 	i18n::load(self.resource_dir, self.settings.language);
 	self.win = gfx::create("mtrain", self.opt.width, self.opt.height)!;
+	self.awake.init();
 	self.r.init()!;
 	self.fonts.load()!;
 	self.ui.init(&self.r, &self.fonts.regular, &self.fonts.semibold, &self.fonts.bold);
@@ -350,6 +353,7 @@ fn void App.destroy(&self)
 	self.ui.destroy();
 	self.fonts.destroy();
 	self.r.destroy();
+	self.awake.destroy();
 	self.win.destroy();
 	self.settings.free_strings();
 	free(self.config_dir);
@@ -397,10 +401,27 @@ fn void App.main_loop(&self)
 			// Self-tests: content sticking out of a panel is a layout bug (scripts/selftest.sh fails on this line).
 			if (last && self.ui.overflows > 0) io::eprintfn("layout: content overflows %d panel(s)", self.ui.overflows);
 		};
+		self.keep_screen_awake(now);
 		self.win.swap();
 		if (last) break;
 		self.limiter.wait();
 	}
+}
+
+<*
+ D268: while the music moves (a run or song select's preview) the monitor stays on. A run that is paused or waiting
+ for the player's next chord doesn't move, so it sleeps if they walk away; their MIDI input counts by itself
+ (update_midi).
+*>
+fn void App.keep_screen_awake(&self, double now)
+{
+	PlayScreen* p = &self.play_screen;
+	SongSelect* ss = &self.songs;
+	bool run = self.screen == PLAY && p.has_session && p.ses.running();
+	bool preview = self.screen == SONGS && ss.has_session && ss.ses.running();
+	double[2] pos = { run ? p.ses.pos : 0, preview ? ss.ses.pos : 0 };
+	if ((run && pos[0] != self.awake_pos[0]) || (preview && pos[1] != self.awake_pos[1])) self.awake.music_running(now);
+	self.awake_pos = pos;
 }
 
 <* Keyboard -> bindings (D16). While a text field has focus, keys type instead of triggering actions. *>

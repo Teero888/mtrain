@@ -1013,3 +1013,14 @@ parts of PV177-PV179 no longer apply.)
 - **PV219 The chart (replaces PV211's two):** "Progress", one % axis from 0 to 100 or the highest tempo rounded up to
   50, the dashed 90 % line; accuracy blue, tempo amber (fixed colours) with a legend; points no longer take the grade's
   colour (the list below still does); hovering shows one run's grade, accuracy and tempo.
+
+## The monitor stays on (D268; 2026-11-26)
+
+`src/gfx/screen_awake.c3`.
+- **PV220 How:** mtrain's own X connection (libX11, libXext): XResetScreenSaver restarts the server's idle time, at
+  most once a second; MIDI input also forces DPMS back on if the monitor is off. The user's xset settings aren't
+  touched. X11 only (under Wayland it does nothing for the compositor).
+- **PV221 What counts:** every MIDI message from a connected source except SysEx (keys, pedals, knobs, pads, bound
+  controls). Music "runs" while the playhead moves: a run or song select's preview, not paused, and not stopped at a
+  chord waiting for you. Playback alone doesn't wake a monitor switched off by hand. The calibration wizard and the
+  audio test count only through your key presses.

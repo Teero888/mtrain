@@ -230,3 +230,9 @@ fn void atlas_packs_mixed_heights() @test
 	}
 	assert(a.next_y < gfx::ATLAS_SIZE * 3 / 4, "rows used: %d of %d", a.next_y, gfx::ATLAS_SIZE);
 }
+
+fn void midi_that_keeps_the_monitor_on() @test
+{
+	assert(gfx::is_player_activity(NOTE_ON) && gfx::is_player_activity(CONTROL) && gfx::is_player_activity(PITCH_BEND));
+	assert(!gfx::is_player_activity(SYSEX), "devices may send SysEx on their own");
+}

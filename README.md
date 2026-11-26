@@ -11,7 +11,8 @@ No scoring yet. Design decisions live in [`planning/DECISIONS.md`](planning/DECI
 
 ## Requirements (Arch Linux)
 
-- `c3c` (0.8.6), `glfw`, `fluidsynth`, `alsa-lib`, `fontconfig` (fallback fonts for characters the bundled fonts lack)
+- `c3c` (0.8.6), `glfw`, `fluidsynth`, `alsa-lib`, `fontconfig` (fallback fonts for characters the bundled fonts lack),
+  `libx11` and `libxext` (keeping the monitor on while you play)
 - `clang` (for the Dear ImGui debug overlay of the debug build)
 - a SoundFont: Salamander Grand Piano, FluidR3 or freepats in `/usr/share/soundfonts/` (or set one in settings)
 - for the headless self-tests: `xorg-server-xvfb`; optional `xdotool`

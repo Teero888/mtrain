@@ -9,7 +9,7 @@
   "test-sources": [ "test/**" ],
   "c-sources": [ "lib/miniaudio/miniaudio.c", "lib/stb/stb_truetype.c", "csrc/**" ],
   "c-include-dirs": [ "lib/miniaudio", "lib/stb" ],
-  "linked-libraries": [ "fluidsynth", "asound", "fontconfig", "m", "pthread", "dl" ],
+  "linked-libraries": [ "fluidsynth", "asound", "fontconfig", "X11", "Xext", "m", "pthread", "dl" ],
   "build-dir": "build",
   "output": "build",
   "targets": {

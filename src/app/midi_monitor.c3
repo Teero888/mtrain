@@ -49,6 +49,7 @@ fn void App.update_midi(&self)
 	while (self.midi.poll_event(&ev))
 	{
 		self.midi_log.add(ev, now);
+		if (gfx::is_player_activity(ev.kind)) self.awake.player_active(gfx::time()); // D268
 		@pool()
 		{
 			MidiPort* src = self.midi.port_of(&ev);
