@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::app;
-import mtrain::gfx, mtrain::ui, mtrain::audio, mtrain::midi, mtrain::store;
+import mtrain::gfx, mtrain::ui, mtrain::audio, mtrain::midi, mtrain::store, mtrain::i18n;
 import std::io, std::math;
 
 <* Settings on the audio test screen (step e). *>
@@ -63,52 +63,52 @@ fn void App.draw_audio_test(&self)
 	Audio* a = self.audio;
 	if (!a)
 	{
-		u.begin_panel({ x, 40, w, 120 }, "Audio");
-		u.label("No audio output device could be opened.", u.theme.bad);
+		u.begin_panel({ x, 40, w, 120 }, i18n::tr("settings.audio"));
+		u.label(i18n::tr("diag.no_audio"), u.theme.bad);
 		u.end_panel();
 		return;
 	}
 	AudioTestState* st = &self.audio_test;
 
-	u.begin_panel({ x, 40, col_w, h }, "Output");
-	u.label(string::tformat("backend %s   device %s", a.backend_name(), a.device_name()), u.theme.text_dim, 15);
-	u.label(string::tformat("%d Hz   period %d frames x %d   buffer %.1f ms", a.sample_rate, a.period, a.periods,
+	u.begin_panel({ x, 40, col_w, h }, i18n::tr("diag.output"));
+	u.label(string::tformat(i18n::tr("diag.device"), a.backend_name(), a.device_name()), u.theme.text_dim, 15);
+	u.label(string::tformat(i18n::tr("diag.buffer"), a.sample_rate, a.period, a.periods,
 	        a.buffer_latency_ms()), u.theme.text_dim, 15);
 	double period_ms = a.sample_rate ? a.period * 1000.0 / a.sample_rate : 0;
-	u.label(string::tformat("callback %.3f ms (max %.3f ms) of %.2f ms   callbacks %d",
+	u.label(string::tformat(i18n::tr("diag.callbacks"),
 	        a.callback_ns_last.load() / 1e6, a.callback_ns_max.load() / 1e6, period_ms, a.callbacks.load()),
 	        u.theme.text_dim, 15);
-	u.label(string::tformat("audio clock %.3f s", a.clock.seconds_now()), u.theme.text, 15);
+	u.label(string::tformat(i18n::tr("diag.clock"), a.clock.seconds_now()), u.theme.text, 15);
 	u.space(8);
 	String state;
 	switch (a.synth.current_state())
 	{
-		case NOT_LOADED: state = "no SoundFont found";
-		case LOADING: state = "loading...";
-		case READY: state = "ready";
-		case FAILED: state = "failed to load";
+		case NOT_LOADED: state = i18n::tr("diag.synth_none");
+		case LOADING: state = i18n::tr("diag.synth_loading");
+		case READY: state = i18n::tr("diag.synth_ready");
+		case FAILED: state = i18n::tr("diag.synth_failed");
 	}
 	u.label(string::tformat("SoundFont: %s", a.synth.soundfont.len ? a.synth.soundfont : "-"), u.theme.text_dim, 15);
-	u.label(string::tformat("synth: %s", state), a.synth.ready() ? u.theme.good : u.theme.text_dim, 15);
+	u.label(string::tformat(i18n::tr("diag.synth"), state), a.synth.ready() ? u.theme.good : u.theme.text_dim, 15);
 	u.begin_row(u.theme.widget_h);
-	if (u.button("Play test chord"))
+	if (u.button(i18n::tr("diag.test_chord")))
 	{
 		a.note_on(0, 60, 90);
 		a.note_on(0, 64, 90);
 		a.note_on(0, 67, 90);
 	}
-	if (u.button("Release")) a.all_notes_off();
+	if (u.button(i18n::tr("diag.release"))) a.all_notes_off();
 	u.end_row();
 	if (self.midi)
 	{
-		if (u.toggle("Play MIDI keyboard through the synth", &st.live_midi)) self.midi.audio_enabled.store(st.live_midi);
+		if (u.toggle(i18n::tr("diag.live_midi"), &st.live_midi)) self.midi.audio_enabled.store(st.live_midi);
 	}
 	u.end_panel();
 
-	u.begin_panel({ x + col_w + 24, 40, col_w, h }, "Metronome & sounds");
-	bool changed = u.toggle("Metronome", &st.metronome);
+	u.begin_panel({ x + col_w + 24, 40, col_w, h }, i18n::tr("diag.metronome_sounds"));
+	bool changed = u.toggle(i18n::tr("play.metronome"), &st.metronome);
 	if (u.slider("BPM", &st.bpm, 30, 240, "%.0f", 1)) changed = true;
-	if (u.slider("Beats per bar", &st.beats_per_bar, 1, 12, "%.0f", 1)) changed = true;
+	if (u.slider(i18n::tr("diag.beats"), &st.beats_per_bar, 1, 12, "%.0f", 1)) changed = true;
 	if (changed)
 	{
 		if (st.metronome)
@@ -120,16 +120,16 @@ fn void App.draw_audio_test(&self)
 			a.metronome_stop();
 		}
 	}
-	if (u.slider("Master volume", &st.volume, 0, 1.5f, "%.2f"))
+	if (u.slider(i18n::tr("settings.master_volume"), &st.volume, 0, 1.5f, "%.2f"))
 	{
 		a.set_master_volume(st.volume);
 		self.settings.master_volume = st.volume;
 	}
 	u.space(8);
-	u.label("UI sounds", u.theme.text_dim, 15);
+	u.label(i18n::tr("settings.ui_sounds"), u.theme.text_dim, 15);
 	u.begin_row(u.theme.widget_h);
-	if (u.button("Confirm")) a.ui_sound(CONFIRM);
-	if (u.button("Combo break")) a.ui_sound(COMBO_BREAK);
+	if (u.button(i18n::tr("diag.confirm"))) a.ui_sound(CONFIRM);
+	if (u.button(i18n::tr("diag.combo_break"))) a.ui_sound(COMBO_BREAK);
 	u.end_row();
 	u.end_panel();
 }

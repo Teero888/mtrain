@@ -74,25 +74,12 @@ fn String tf(String key, args...) => string::tformat(i18n::tr(key), ...args);
 // ---------------------------------------------------------------------------------------------
 // Pitches, lengths, places
 
-const String[7] STEP_NAME = { "C", "D", "E", "F", "G", "A", "B" };
 const int[7] STEP_SEMI = { 0, 2, 4, 5, 7, 9, 11 };
 
-fn String alter_text(int alter)
-{
-	switch (alter)
-	{
-		case 2: return "♯♯";
-		case 1: return "♯";
-		case -1: return "♭";
-		case -2: return "♭♭";
-		default: return "";
-	}
-}
-
-<* "C♯4"; middle C says so. *>
+<* "C♯4" / "Cis4" (D282); middle C says so. *>
 fn String pitch_text(int step, int alter, int octave)
 {
-	String p = string::tformat("%s%s%d", STEP_NAME[math::clamp(step, 0, 6)], alter_text(alter), octave);
+	String p = string::tformat("%s%d", i18n::note_name(math::clamp(step, 0, 6), alter), octave);
 	if (step == 0 && alter == 0 && octave == 4) return tf("sym.fact.middle_c", p);
 	return p;
 }
@@ -332,8 +319,11 @@ fn String clef_topic(Sym g)
 	}
 }
 
-const String[15] MAJOR_KEYS = { "C♭", "G♭", "D♭", "A♭", "E♭", "B♭", "F", "C", "G", "D", "A", "E", "B", "F♯", "C♯" };
-const String[15] MINOR_KEYS = { "A♭", "E♭", "B♭", "F", "C", "G", "D", "A", "E", "B", "F♯", "C♯", "G♯", "D♯", "A♯" };
+// The keys by their signature, -7..7 fifths: the tonic's step (0..6 = C..B) and alteration.
+const int[15] MAJOR_STEP = { 0, 4, 1, 5, 2, 6, 3, 0, 4, 1, 5, 2, 6, 3, 0 };
+const int[15] MAJOR_ALTER = { -1, -1, -1, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 1, 1 };
+const int[15] MINOR_STEP = { 5, 2, 6, 3, 0, 4, 1, 5, 2, 6, 3, 0, 4, 1, 5 };
+const int[15] MINOR_ALTER = { -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1 };
 const int[7] SHARP_ORDER = { 3, 0, 4, 1, 5, 2, 6 }; // F C G D A E B
 const int[7] FLAT_ORDER = { 6, 2, 5, 1, 4, 0, 3 };  // B E A D G C F
 
@@ -360,13 +350,13 @@ fn void describe_measure_mark(SymbolInfo* info, Score* s, Item* it, int mi)
 				for (int i = 0; i < n; i++)
 				{
 					if (i) notes.append(", ");
-					notes.append(string::tformat("%s%s", STEP_NAME[fifths > 0 ? SHARP_ORDER[i] : FLAT_ORDER[i]], fifths > 0 ? "♯" : "♭"));
+					notes.append(i18n::note_name(fifths > 0 ? SHARP_ORDER[i] : FLAT_ORDER[i], fifths > 0 ? 1 : -1));
 				}
 				info.fact(tf(fifths > 0 ? (n == 1 ? "sym.fact.key_sharp" : "sym.fact.key_sharps") : (n == 1 ? "sym.fact.key_flat" : "sym.fact.key_flats"), n,
 				             notes.str_view()));
 			}
-			String major = MAJOR_KEYS[fifths + 7];
-			String minor = MINOR_KEYS[fifths + 7];
+			String major = i18n::key_name(MAJOR_STEP[fifths + 7], MAJOR_ALTER[fifths + 7], false);
+			String minor = i18n::key_name(MINOR_STEP[fifths + 7], MINOR_ALTER[fifths + 7], true);
 			info.fact(m.key.minor ? tf("sym.fact.key_minor", minor, major) : tf("sym.fact.key_major", major, minor));
 		case TIME_SIG:
 			info.set_topic(m.time_symbol == 'c' ? "time_common" : (m.time_symbol == '|' ? "time_cut" : "time_sig"));

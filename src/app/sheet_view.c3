@@ -185,7 +185,7 @@ fn void App.sheet_load(&self, String path)
 	if (catch err = importer::import_file(&s, path))
 	{
 		s.free();
-		st.error = string::format(mem, "Could not read %s: %s", path, err);
+		st.error = string::format(mem, i18n::tr("common.read_failed"), path, err);
 		return;
 	}
 	defer s.free();

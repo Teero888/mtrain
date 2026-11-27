@@ -37,7 +37,8 @@ It was written for future AI agents (and humans) starting without any chat histo
    wizard D262–D263 (step 4 built): milestone 3 is built. Speed in Wait runs and the one history chart are
    D264–D267 (built); keeping the monitor on is D268 (built); the chart's tempo colour
    and axis D269 (built); what a Wait run times and how it plays is D272–D274 (built);
-   playtime and attempts are D275–D280 (built).
+   playtime and attempts are D275–D280 (built); the German translation is
+   D281–D285 (built).
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -343,6 +344,11 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D278 | Practice lines from before attempts were counted | **Time and rough attempts:** their time counts; each counts as one attempt in piece and overall totals, not per setup |
 | D279 | Storing attempts (extends D261) | **More columns at the end of practice.csv** (bars, hands, attempt, finished), one line per try; existing lines unchanged |
 | D280 | A setup's past | **Past finished runs count** as attempts and finishes; earlier unfinished tries are missing |
+| D281 | German translation (D43; owner: "now add a german translation") | **German with "du"** in `resources/i18n/de.ini` |
+| D282 | Note names in German | **German names:** H for the English B, accidentals as words (Fis, Es, B = B♭); symbol info, keyboard range, bindings |
+| D283 | Judgement labels in German | **Kept English** (Perfect, Great, Good, Meh, Miss) |
+| D284 | Choosing the language | **A small list in Settings that switches at once**; English is the default |
+| D285 | MIDI monitor and audio test | **Translated too;** the developer test screens and the debug overlay stay English |
 
 ---
 
@@ -939,6 +945,13 @@ longer specific segments before starting. also the top minimap is unnesessary no
 - **D278 Past data:** **Time and rough attempts (rec)** · Time only · Start fresh.
 - **D279 Storage:** **Extend practice.csv (rec)** · New attempts.csv.
 - **D280 Setup past:** **Include past finishes (rec)** · Count from now.
+
+### Round 67 (2026-11-26): German
+- **D281 Address:** **du (rec)** · Sie.
+- **D282 Note names:** **German names (rec)** · H and B with signs · Keep international.
+- **D283 Judgements:** **Keep English (rec)** · Translate.
+- **D284 Language list:** **Switch at once (rec)** · At once, follow system · After a restart.
+- **D285 Diagnostics:** **Translate them (rec)** · Leave them English.
 
 ---
 

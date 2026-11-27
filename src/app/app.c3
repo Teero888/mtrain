@@ -114,6 +114,7 @@ struct App
 	String data_dir;
 	String resource_dir;
 	SettingsScreenState settings_screen;
+	Language[] languages;    // D284: those in resources/i18n, for the list in Settings
 	KeyboardsState keyboards; // D195: MIDI keyboards seen, their ranges being detected
 	Bindings bindings;      // step g, ~/.config/mtrain/bindings.ini
 	BindingsScreenState bindings_screen;
@@ -191,15 +192,14 @@ fn void? App.init(&self)
 	self.library_screen.init();
 	self.songs.init();
 	self.browser.init();
-	i18n::load(self.resource_dir, self.settings.language);
+	self.languages = i18n::languages(self.resource_dir);
 	self.win = gfx::create("mtrain", self.opt.width, self.opt.height)!;
 	self.awake.init();
 	self.r.init()!;
 	self.fonts.load()!;
 	self.ui.init(&self.r, &self.fonts.regular, &self.fonts.semibold, &self.fonts.bold);
 	self.ui.clipboard_window = self.win.handle;
-	self.ui.search_label = i18n::tr("ui.search");
-	self.ui.search_failed_label = i18n::tr("ui.search_failed");
+	self.apply_language();
 	self.bindings.context = MENU; // D100: no play modes yet, so menus are always active
 	debug::init(self.win.handle);
 	self.midi = mem::new(Midi);
@@ -340,6 +340,7 @@ fn void App.destroy(&self)
 	self.library.free();
 	self.history.free();
 	self.calib.errs.free();
+	i18n::free_languages(self.languages);
 	i18n::unload();
 	self.test_text.free();
 	if (self.settings_screen.color_text_init)

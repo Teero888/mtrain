@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::app;
-import mtrain::gfx, mtrain::ui, mtrain::midi;
+import mtrain::gfx, mtrain::ui, mtrain::midi, mtrain::i18n, mtrain::bind;
 import std::io, std::math, std::time::clock, std::collections::list;
 
 const int MIDI_LOG_SIZE = 200;
@@ -69,6 +69,28 @@ fn void App.update_midi(&self)
 	}
 }
 
+<* A MIDI event as the monitor shows it, in the interface's language (temp memory). *>
+fn String midi_event_text(MidiEvent* ev)
+{
+	int ch = ev.channel + 1;
+	String note = i18n::midi_note(ev.data1, midi::note_name(ev.data1));
+	switch (ev.kind)
+	{
+		case NOTE_ON: return string::tformat(i18n::tr("diag.note_on"), ch, note, ev.data2);
+		case NOTE_OFF: return string::tformat(i18n::tr("diag.note_off"), ch, note, ev.data2);
+		case POLY_PRESSURE: return string::tformat(i18n::tr("diag.poly_pressure"), ch, note, ev.data2);
+		case CONTROL: return string::tformat(i18n::tr("diag.control"), ch, ev.data1, ev.data2);
+		case PROGRAM: return string::tformat(i18n::tr("diag.program"), ch, ev.data1);
+		case CHANNEL_PRESSURE: return string::tformat(i18n::tr("diag.channel_pressure"), ch, ev.data1);
+		case PITCH_BEND: return string::tformat(i18n::tr("diag.pitch_bend"), ch, ev.bend);
+		case SYSEX:
+			sz shown = math::min(ev.sysex_bytes().len, (sz)16);
+			String more = ev.sysex_bytes().len > 16 ? " ..." : "";
+			String bytes = string::tformat("%s%s", bind::hex_bytes(ev.sysex_bytes()[:shown], " "), more);
+			return string::tformat(i18n::tr("diag.sysex"), bytes, ev.sysex_len);
+	}
+}
+
 fn void App.draw_midi_monitor(&self)
 {
 	Ui* u = &self.ui;
@@ -79,17 +101,17 @@ fn void App.draw_midi_monitor(&self)
 	float h = self.r.view_h - 100;
 	if (!self.midi)
 	{
-		u.begin_panel({ x, 40, w, 120 }, "MIDI monitor");
-		u.label("The ALSA sequencer could not be opened.", u.theme.bad);
+		u.begin_panel({ x, 40, w, 120 }, i18n::tr("screen.midi"));
+		u.label(i18n::tr("diag.no_sequencer"), u.theme.bad);
 		u.end_panel();
 		return;
 	}
 	Midi* m = self.midi;
 
-	u.begin_panel({ x, 40, left_w, h }, "MIDI sources");
-	u.label(string::tformat("mtrain is ALSA client %d (in port %d, out port %d)", m.client_id, m.in_port, m.out_port),
+	u.begin_panel({ x, 40, left_w, h }, i18n::tr("diag.sources"));
+	u.label(string::tformat(i18n::tr("diag.client"), m.client_id, m.in_port, m.out_port),
 	        u.theme.text_dim, 15);
-	if (m.sources.len() == 0) u.label("No MIDI sources found.", u.theme.text_dim);
+	if (m.sources.len() == 0) u.label(i18n::tr("diag.no_sources"), u.theme.text_dim);
 	foreach (i, &p : m.sources)
 	{
 		bool on = p.connected;
@@ -102,8 +124,8 @@ fn void App.draw_midi_monitor(&self)
 	}
 	u.space(8);
 	u.begin_row(u.theme.widget_h);
-	if (u.button("Rescan")) m.rescan();
-	if (u.button("Test note to mtrain out"))
+	if (u.button(i18n::tr("diag.rescan"))) m.rescan();
+	if (u.button(i18n::tr("diag.test_note")))
 	{
 		m.send_note_on(0, 60, 100);
 		m.send_note_off(0, 60);
@@ -112,13 +134,13 @@ fn void App.draw_midi_monitor(&self)
 	u.end_panel();
 
 	gfx::Rect right = { x + left_w + 24, 40, w - left_w - 24, h };
-	u.begin_panel(right, "Events");
-	u.label(string::tformat("received %d   dropped %d   latency last %.2f ms  max %.2f ms", self.midi_log.total,
+	u.begin_panel(right, i18n::tr("diag.events"));
+	u.label(string::tformat(i18n::tr("diag.counts"), self.midi_log.total,
 	        m.to_main.dropped.load(), self.midi_log.last_latency_ns / 1e6, self.midi_log.max_latency_ns / 1e6),
 	        u.theme.text_dim, 15);
 	gfx::Rect list = u.next_rect(0, u.fill_h());
 	u.begin_scroll("midi-events", list);
-	if (self.midi_log.count == 0) u.label("Play something on a connected keyboard...", u.theme.text_dim);
+	if (self.midi_log.count == 0) u.label(i18n::tr("diag.play_something"), u.theme.text_dim);
 	for (int i = 0; i < self.midi_log.count; i++)
 	{
 		MidiLogEntry* e = self.midi_log.get(i);
@@ -127,7 +149,7 @@ fn void App.draw_midi_monitor(&self)
 		double t = e.ev.time_ns / 1e9;
 		gfx::Rect row = u.next_rect(0, 22);
 		Color c = e.ev.is_note_on() ? u.theme.accent : (e.ev.kind == CONTROL ? u.theme.accent2 : u.theme.text);
-		self.r.text(&self.fonts.regular, string::tformat("%10.3f  %s", t, e.ev.describe(tmem)), row.x, row.y, 15, c);
+		self.r.text(&self.fonts.regular, string::tformat("%10.3f  %s", t, midi_event_text(&e.ev)), row.x, row.y, 15, c);
 		self.r.text(&self.fonts.regular, from, row.x + row.w * 0.68f, row.y, 15, u.theme.text_dim);
 	}
 	u.end_scroll(list);

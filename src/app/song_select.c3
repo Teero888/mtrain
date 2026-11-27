@@ -306,7 +306,7 @@ fn void App.songs_preview(&self)
 			}
 			else
 			{
-				ss.set_status(string::tformat("Could not read %s: %s", e.file, err), true);
+				ss.set_status(string::tformat(i18n::tr("common.read_failed"), e.file, err), true);
 			}
 		}
 	}

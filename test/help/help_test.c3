@@ -5,9 +5,9 @@ module mtrain::help_test;
 import mtrain::help, mtrain::engrave, mtrain::score, mtrain::importer, mtrain::i18n;
 import std::io, std::math, std::collections::list;
 
-fn void load_strings()
+fn void load_strings(String language = "en")
 {
-	i18n::load("resources", "en");
+	i18n::load("resources", language);
 }
 
 fn bool has_key(String key) => i18n::tr(key) != key;
@@ -49,6 +49,15 @@ fn void check_fixture(String path)
 			assert(!f.contains("sym.") && !f.contains("term."), "%s: fact \"%s\" untranslated (%s)", path, f, info.topic);
 		}
 	}
+}
+
+<* D281, D282: in German too, with German note names and keys. *>
+fn void symbols_in_german() @test
+{
+	load_strings("de");
+	defer i18n::unload();
+	check_fixture("test/data/engrave/notation.musicxml");
+	check_fixture("test/data/features.musicxml");
 }
 
 fn void every_symbol_is_explained() @test

@@ -88,6 +88,16 @@ fn bool App.keyboard_note(&self, MidiEvent* ev, String device)
 	return true;
 }
 
+<* A note as the interface's language names it (D282); settings.ini keeps the international names. *>
+fn String shown_note(int midi) => i18n::midi_note(midi, score::note_name(midi, tmem));
+
+<* A typed note: the language's name, else an international one ("C#2", "Bb0"). *>
+fn int? typed_note(String s)
+{
+	if (try n = i18n::parse_midi_note(s)) return n;
+	return score::parse_note_name(s);
+}
+
 <* Puts the range into a keyboard's fields (unless one is being edited, or `force`). *>
 fn void App.keyboard_fields(&self, String device, bool force = false)
 {
@@ -99,7 +109,7 @@ fn void App.keyboard_fields(&self, String device, bool force = false)
 	{
 		if (!force && self.ui.focus == self.ui.id(string::tformat("##key-%s-%s", i == 0 ? "lo" : "hi", device))) continue;
 		d.clear();
-		if (has) d.append(score::note_name(i == 0 ? lo : hi, tmem));
+		if (has) d.append(shown_note(i == 0 ? lo : hi));
 	}
 }
 
@@ -138,7 +148,7 @@ fn void App.draw_keyboards_section(&self)
 			if (u.text_input(id, d, i == 0 ? "A0" : "C8"))
 			{
 				// A valid name applies at once; the other end stays (all keys up to C8 / down to A0 when unset).
-				if (try n = score::parse_note_name(d.str_view()))
+				if (try n = typed_note(d.str_view()))
 				{
 					int a = has ? lo : 21;
 					int b = has ? hi : 108;
@@ -170,7 +180,7 @@ fn void App.draw_keyboards_section(&self)
 		}
 		else if (has)
 		{
-			info = string::tformat(i18n::tr("settings.key_range_info"), score::note_name(lo, tmem), score::note_name(hi, tmem), hi - lo + 1);
+			info = string::tformat(i18n::tr("settings.key_range_info"), shown_note(lo), shown_note(hi), hi - lo + 1);
 		}
 		else
 		{

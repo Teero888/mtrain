@@ -11,7 +11,7 @@
    jump_segment_1 = midi:*:ch10:note:36
 *>
 module mtrain::bind;
-import mtrain::midi, mtrain::store, mtrain::store::paths, glfw;
+import mtrain::midi, mtrain::store, mtrain::store::paths, mtrain::i18n, glfw;
 import std::io, std::math, std::collections::list, std::collections::map, std::hash::fnv64a;
 
 enum TriggerKind : char
@@ -135,23 +135,41 @@ fn String Trigger.to_string(&self)
 	return string::tformat("midi:%s:%s:%s:%d", dev, ch, what, self.number);
 }
 
-<* Short form for the binding editor, e.g. "Shift+Left" or "Launchkey MIDI In ch1 note C4". *>
+<* Short form for the binding editor, in the interface's language, e.g. "Shift+Left" or "... MIDI In ch1 note C4". *>
 fn String Trigger.describe(&self)
 {
-	if (self.kind == KEY) return self.to_string()[4..];
-	String ch = self.channel >= 0 ? string::tformat("ch%d", self.channel + 1) : "any ch";
-	String dev = self.device.len ? self.device : "any device";
+	if (self.kind == KEY) return describe_key(self.key, self.mods);
+	String ch = self.channel >= 0 ? string::tformat("ch%d", self.channel + 1) : i18n::tr_or("bind.any_channel", "any ch");
+	String dev = self.device.len ? self.device : i18n::tr_or("bind.any_device", "any device");
 	if (try colon = dev.rindex_of_char(':')) dev = dev[colon + 1..];
 	switch (self.kind)
 	{
-		case MIDI_NOTE: return string::tformat("%s %s note %s", dev, ch, midi::note_name(self.number));
+		case MIDI_NOTE:
+			String note = i18n::midi_note(self.number, midi::note_name(self.number));
+			return string::tformat(i18n::tr_or("bind.note", "%s %s note %s"), dev, ch, note);
 		case MIDI_CC: return string::tformat("%s %s cc%d", dev, ch, self.number);
-		case MIDI_PROGRAM: return string::tformat("%s %s program %d", dev, ch, self.number);
+		case MIDI_PROGRAM: return string::tformat(i18n::tr_or("bind.program", "%s %s program %d"), dev, ch, self.number);
 		case MIDI_SYSEX:
-			String b = hex_bytes(self.sysex[:math::min(self.sysex.len, (sz)8)], " ");
-			return string::tformat("%s sysex %s%s", dev, b, self.sysex.len > 8 ? " ..." : "");
+			String bytes = hex_bytes(self.sysex[:math::min(self.sysex.len, (sz)8)], " ");
+			return string::tformat("%s sysex %s%s", dev, bytes, self.sysex.len > 8 ? " ..." : "");
 		default: return "?";
 	}
+}
+
+<* "Ctrl+Left" with the keys' names in the interface's language (key.<name> in the table). *>
+fn String describe_key(int key, int mods) @private
+{
+	DString s;
+	s.tinit();
+	const int[4] BITS = { glfw::MOD_SHIFT, glfw::MOD_CONTROL, glfw::MOD_ALT, glfw::MOD_SUPER };
+	const String[4] NAMES = { "Shift", "Ctrl", "Alt", "Super" };
+	foreach (i, bit : BITS)
+	{
+		if (mods & bit) s.appendf("%s+", i18n::tr_or(string::tformat("key.%s", NAMES[i]), NAMES[i]));
+	}
+	String name = key_to_name(key);
+	s.append(name.len ? i18n::tr_or(string::tformat("key.%s", name), name) : string::tformat("#%d", key));
+	return s.str_view();
 }
 
 faultdef BAD_TRIGGER;

@@ -183,7 +183,7 @@ fn bool App.play_load(&self, String path, String dir)
 	{
 		score.free();
 		p.free();
-		p.error = string::format(mem, "Could not read %s: %s", path, err);
+		p.error = string::format(mem, i18n::tr("common.read_failed"), path, err);
 		return false;
 	}
 	self.play_load_score(score, path, dir);

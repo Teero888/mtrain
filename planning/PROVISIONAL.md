@@ -1059,3 +1059,15 @@ parts of PV177-PV179 no longer apply.)
 - **PV228 Staff:** a wrong note's ghost is drawn on the staff (and in the clef there) of the player's own note it was
   most likely meant for, not by "middle C and up on top": waiting, the closest in pitch among the chord's keys to play;
   in a Play run, the closest in pitch among the judged notes within 1 s (else the closest in time).
+
+## German (D281-D285; 2026-11-26)
+
+`src/i18n/i18n.c3` (languages, note names), `resources/i18n/de.ini`, `test/i18n/i18n_test.c3`.
+- **PV229 The list:** at the top of Settings, one row per file in `resources/i18n/` under its own name (`language.name`),
+  English first; saved with the other settings (D120); Defaults goes back to English. A test checks every translation
+  has English's keys and the same % placeholders in order.
+- **PV230 Wording and limits:** MIDI notes are C Cis D Dis E F Fis G Gis A B H (minor keys small: "fis-Moll"); the
+  keyboard range accepts German and international names; settings.ini and bindings.ini stay international. Key names in
+  the binding editor are translated (still by US layout position, as before). Numbers keep the decimal point. Names
+  already saved (segments such as "bars 1-8") stay as written. Some German labels are shortened to fit: "Suchen",
+  "Zuletzt", "Persönlich", "Versteckte (Strg+H)", "Nochmal".

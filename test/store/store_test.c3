@@ -158,7 +158,7 @@ fn void xdg_dirs_follow_environment() @test
 
 fn void string_table_lookup_and_fallback() @test
 {
-	i18n::load("resources", "de"); // no de.ini yet: English fallback
+	i18n::load("resources", "xx"); // no such file: English fallback
 	defer i18n::unload();
 	assert(i18n::tr("screen.midi") == "MIDI monitor");
 	assert(i18n::tr("no.such.key") == "no.such.key");

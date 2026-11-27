@@ -59,8 +59,19 @@ fn void App.apply_theme(&self)
 	for (sz i = 0; i < ui::THEME_COLORS; i++) *self.ui.theme.color(i) = *self.settings.colors.at(i);
 }
 
+<* D284: loads the settings' language if another is loaded; takes effect at once. *>
+fn void App.apply_language(&self)
+{
+	if (i18n::language() == self.settings.language) return;
+	i18n::load(self.resource_dir, self.settings.language);
+	// The strings the UI keeps (the old table's are gone).
+	self.ui.search_label = i18n::tr("ui.search");
+	self.ui.search_failed_label = i18n::tr("ui.search_failed");
+}
+
 fn void App.settings_changed(&self)
 {
+	self.apply_language();
 	self.apply_display_settings();
 	self.apply_theme();
 	self.apply_audio_settings();
@@ -109,6 +120,18 @@ fn void App.draw_settings(&self)
 	// Below the list: the button row (with the status message beside the buttons), ending at the panel padding.
 	gfx::Rect scroll = u.next_rect(0, u.fill_h(u.theme.spacing + u.theme.widget_h));
 	u.begin_scroll("settings-left", scroll);
+	// D284: the interface's language, each named in itself; a click switches at once.
+	u.label(i18n::tr("settings.language"), u.theme.text_dim, 15);
+	foreach (lang : self.languages)
+	{
+		if (u.selectable(string::tformat("%s##lang-%s", lang.name, lang.code), s.language == lang.code) && s.language != lang.code)
+		{
+			free(s.language);
+			s.language = lang.code.copy(mem);
+			changed = true;
+		}
+	}
+	u.space(8);
 	u.label(i18n::tr("settings.paths"), u.theme.text_dim, 15);
 	// D189: a click opens the folder in the file manager.
 	self.folder_row("config", self.config_dir);
@@ -157,7 +180,7 @@ fn void App.draw_settings(&self)
 	if (u.slider(i18n::tr("settings.ui_volume"), &s.ui_volume, 0, 1.5f, "%.2f", 0.05f)) changed = true;
 	if (u.slider(i18n::tr("settings.piano_volume"), &s.piano_volume, 0, 1.5f, "%.2f", 0.05f)) changed = true;
 	if (u.slider(i18n::tr("settings.metronome_volume"), &s.metronome_volume, 0, 1.5f, "%.2f", 0.05f)) changed = true;
-	u.label(string::tformat("backend: %s   soundfont: %s", s.audio_backend, s.soundfont), u.theme.text_dim, 14);
+	u.label(string::tformat(i18n::tr("settings.audio_info"), s.audio_backend, s.soundfont), u.theme.text_dim, 14);
 	u.label(i18n::tr("settings.restart_note"), u.theme.text_dim, 14);
 	u.space(8);
 	u.label(i18n::tr("settings.timing"), u.theme.text_dim, 15);

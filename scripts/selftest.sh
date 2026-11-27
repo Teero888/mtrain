@@ -168,4 +168,30 @@ else
 	echo "FAIL  browser (see $log)"
 	fail=1
 fi
+
+# The same screens in German (D281): longer words must still fit their panels (the file browser isn't checked for
+# that in either language yet).
+mkdir -p "$xdg/config-de/mtrain"
+printf '[interface]\nlanguage = de\n' > "$xdg/config-de/mtrain/settings.ini"
+for shot in menu songs settings bindings library midi audio history play-results play-info calibrate browser; do
+	log="build/shots/de-$shot.log"
+	case $shot in
+		history) args=(--play "$xdg/data/mtrain/songs/selftest/notation.musicxml" --history) ;;
+		play-results) args=(--selftest play --play "$xdg/data/mtrain/songs/selftest2/features.musicxml" --play-start play --play-bot) ;;
+		play-info) args=(--selftest play --play test/data/engrave/notation.musicxml --play-info pedal_release) ;;
+		calibrate) args=(--calibrate) ;;
+		browser) args=(--browse test/data) ;;
+		*) args=(--selftest "$shot") ;;
+	esac
+	frames=60
+	[[ $shot == play-results ]] && frames=1400
+	if XDG_CONFIG_HOME="$PWD/$xdg/config-de" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \
+	   xvfb-run -a -s "-screen 0 1280x720x24" "$bin" "${args[@]}" --null-audio --frames "$frames" \
+	   --screenshot "build/shots/de-$shot.png" >"$log" 2>&1 && { [[ $shot == browser ]] || ! grep -q '^layout:' "$log"; }; then
+		echo "ok    de-$shot"
+	else
+		echo "FAIL  de-$shot (see $log)"
+		fail=1
+	fi
+done
 exit $fail
