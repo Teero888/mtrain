@@ -79,7 +79,7 @@ fn void Settings.set_defaults(&self)
 		.vsync = false,
 		.ui_scale = 1,
 		.sheet_zoom = 1,
-		.play_keyboard = true,
+		.play_keyboard = false,
 		.show_fingering = true,
 		.audio_backend = "default".copy(mem),
 		.soundfont = "auto".copy(mem),
