@@ -246,8 +246,8 @@ fn gfx::Rect App.profile_menu_rect(&self, float x, float y)
 	return { x, y, PROFILE_MENU_W, row + full_h };
 }
 
-<* A row of the dropdown: no background; a rounded highlight when hovered or selected. True when clicked. *>
-fn bool App.profile_row(&self, String label, bool selected)
+<* A row of a dropdown or popup menu: no background; a rounded highlight when hovered or selected. True when clicked. *>
+fn bool App.menu_row(&self, String label, bool selected)
 {
 	Ui* u = &self.ui;
 	ulong id = u.id(label);
@@ -353,7 +353,7 @@ fn void App.draw_profile_menu(&self, float x, float y)
 		Layout* l = u.layout();
 		gfx::Rect r = { l.area.x, l.y, l.area.w, row };
 		ulong id = u.id(plabel);
-		if (self.profile_row(plabel, current))
+		if (self.menu_row(plabel, current))
 		{
 			String to = p.id.tcopy();
 			self.profiles_close();
@@ -380,7 +380,7 @@ fn void App.draw_profile_menu(&self, float x, float y)
 			u.text_input(PROFILE_FIELD, &pm.text, i18n::tr("profiles.name"), &submitted);
 			if (submitted) self.profiles_submit();
 		}
-		else if (self.profile_row(string::tformat("+  %s##prof-new", i18n::tr("profiles.new")), false))
+		else if (self.menu_row(string::tformat("+  %s##prof-new", i18n::tr("profiles.new")), false))
 		{
 			self.profiles_start_edit(NEW);
 		}

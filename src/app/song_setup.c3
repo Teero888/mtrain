@@ -22,68 +22,315 @@ fn void App.draw_song_setup(&self)
 {
 	Ui* u = &self.ui;
 	PlayScreen* p = &self.play_screen;
+	SongSelect* ss = &self.songs;
 	Theme saved = self.bar_theme();
 	defer u.theme = saved;
 	float row = u.theme.widget_h;
-	// Each hand (D157); one row per hand where both don't fit.
-	bool split = u.layout().area.w < 700;
-	u.begin_row(row);
+	float label_w = 90;
+	// D316: each hand: its name with its colour dot, one connected switch of the modes (D157).
 	foreach (hand : (Hand[2]){ RIGHT, LEFT })
 	{
-		if (hand == LEFT && split)
-		{
-			u.end_row();
-			u.begin_row(row);
-		}
+		u.begin_row(row);
 		String name = i18n::tr(hand == RIGHT ? "play.right_hand" : "play.left_hand");
-		gfx::Rect lr = u.next_rect(self.fonts.regular.measure(name, u.theme.text_size) + 4, row);
-		u.text_in(u.font, name, lr, u.theme.text_size, hand_colour(u, hand), 0);
-		foreach (m : HandMode::values)
-		{
-			String label = string::tformat("%s##%s-%s", hand_mode_label(m), hand == RIGHT ? "rh" : "lh", m.key);
-			if (u.button(label, 0, p.hands[hand.ordinal] == m)) self.play_set_hand(hand, m);
-		}
-		u.space(12);
+		gfx::Rect lr = u.next_rect(label_w, row);
+		self.r.circle(lr.x + 6, lr.y + row / 2, 5, hand_colour(u, hand));
+		u.text_in(u.font, name, { lr.x + 18, lr.y, lr.w - 18, lr.h }, u.theme.text_size, u.theme.text, 0);
+		HandMode m = p.hands[hand.ordinal];
+		if (self.segmented(hand == RIGHT ? "##rh" : "##lh", &m, math::min(u.layout().area.right() - u.layout().x, 440.0f))) self.play_set_hand(hand, m);
+		u.end_row();
 	}
-	u.end_row();
-	// Tempo, metronome, rubato.
+	// Tempo: the slider with its value, and quick picks; a Wait run is always at 100 % (D266).
 	u.begin_row(row);
-	Layout* l = u.layout();
-	u.push_layout({ l.x, l.y, math::clamp(l.area.right() - l.x - 330, 200.0f, 340.0f), row });
 	if (self.setup_waits())
 	{
-		// D266: a Wait run is always at 100 %: nothing to set.
-		u.text_in(u.font, i18n::tr("play.tempo_wait"), u.next_rect(0, row), u.theme.text_size, u.theme.text_dim, 0);
+		gfx::Rect lr = u.next_rect(0, row);
+		u.text_in(u.font, i18n::tr("play.tempo_wait"), { lr.x + 18, lr.y, lr.w - 18, lr.h }, u.theme.text_size, u.theme.text_dim, 0);
 	}
 	else
 	{
+		gfx::Rect lr = u.next_rect(label_w, row);
+		u.text_in(u.font, i18n::tr("play.tempo"), { lr.x + 18, lr.y, lr.w - 18, lr.h }, u.theme.text_size, u.theme.text, 0);
+		float picks_w = 3 * 64 + 3 * u.theme.spacing;
+		Layout* l = u.layout();
+		u.push_layout({ l.x, l.y, math::max(140.0f, l.area.right() - l.x - picks_w), row });
 		float tempo = p.tempo_pct;
-		if (u.slider(i18n::tr("play.tempo"), &tempo, 20, 200, "%.0f %%", 5)) self.play_set_tempo(tempo);
+		if (u.slider("##tempo", &tempo, 20, 200, "%.0f %%", 5)) self.play_set_tempo(tempo);
+		u.pop_layout();
+		foreach (pct : (float[3]){ 50, 75, 100 })
+		{
+			if (u.button(string::tformat("%.0f %%##tempo-%.0f", pct, pct), 64, false)) self.play_set_tempo(pct);
+		}
 	}
-	u.pop_layout();
-	bool metro = p.metronome;
-	if (u.toggle(i18n::tr("play.metronome"), &metro, 170)) self.play_set_metronome(metro);
-	bool rubato = p.rubato;
-	if (u.toggle(i18n::tr("play.rubato"), &rubato, 140)) self.play_set_rubato(rubato);
 	u.end_row();
-	// The bars to play (D241).
 	u.begin_row(row);
-	if (u.button(i18n::tr("play.whole_piece"), 0, p.seg_a < 0))
+	u.space(10); // the labels line up with the hands' and the tempo's
+	bool metro = p.metronome;
+	if (u.toggle(i18n::tr("play.metronome"), &metro, 200)) self.play_set_metronome(metro);
+	u.space(16);
+	bool rubato = p.rubato;
+	if (u.toggle(i18n::tr("play.rubato"), &rubato, 170)) self.play_set_rubato(rubato);
+	u.end_row();
+	u.space(4);
+	// D316: what to play: the whole piece, a saved segment or + (the bars selected) as tabs above the sheet.
+	self.draw_segment_tabs(row);
+	float play_h = math::round(saved.widget_h * 1.15f);
+	float rest = u.layout().area.bottom() - u.layout().y - play_h - u.theme.spacing;
+	gfx::Rect sheet = u.next_rect(0, math::max(70.0f, rest));
+	self.draw_sheet_preview(sheet);
+	self.draw_range_label(sheet, row);
+	self.draw_preview_button(sheet, row);
+	// Play, always at the bottom right, saying what it plays.
+	String what = p.segment >= 0 ? p.segments[p.segment].name : p.seg_a >= 0 ? self.bars_label(p.seg_a, p.seg_b) : "";
+	String label = what.len ? string::tformat(i18n::tr("songs.play_what"), what) : i18n::tr("songs.play");
+	u.theme = saved;
+	float bw = math::max(220.0f, self.fonts.semibold.measure(label, u.theme.text_size) + 80);
+	u.begin_row(play_h);
+	u.space(math::max(0.0f, u.layout().area.w - bw));
+	Theme t = u.theme;
+	u.theme.widget_h = play_h;
+	if (u.button(string::tformat("▶  %s##play", label), bw, true)) self.songs_play();
+	u.theme = t;
+	u.end_row();
+	if (ss.seg_menu >= 0) self.draw_segment_menu();
+}
+
+<* D316: one connected switch of the hand modes; true when another was picked. *>
+fn bool App.segmented(&self, String id_base, HandMode* m, float w)
+{
+	Ui* u = &self.ui;
+	float row = u.theme.widget_h;
+	gfx::Rect r = u.next_rect(w, row);
+	self.r.rounded_rect(r, row / 2, u.theme.panel_hover);
+	int n = (int)HandMode::values.len;
+	float sw = r.w / n;
+	bool changed = false;
+	foreach (i, mode : HandMode::values)
+	{
+		gfx::Rect cell = { r.x + sw * i, r.y, sw, row };
+		String label = string::tformat("%s%s-%s", hand_mode_label(mode), id_base, mode.key);
+		ulong id = u.id(label);
+		bool clicked = u.clickable(id, cell, hand_mode_label(mode));
+		float hover = u.animate(id, u.mouse_over(cell) ? 1 : 0);
+		bool on = *m == mode;
+		if (on)
+		{
+			self.r.rounded_rect(cell.shrink(3), (row - 6) / 2, u.theme.accent);
+		}
+		else if (hover > 0.01f)
+		{
+			self.r.rounded_rect(cell.shrink(3), (row - 6) / 2, u.theme.accent.with_alpha(0.2f * hover));
+		}
+		u.text_in(u.font_semibold, hand_mode_label(mode), cell, u.theme.text_size, on ? u.theme.text : u.theme.text_dim, 0.5f);
+		u.nav_ring(id, cell.shrink(2), (row - 4) / 2);
+		if (clicked && !on)
+		{
+			*m = mode;
+			changed = true;
+		}
+	}
+	return changed;
+}
+
+<* D316: Whole piece, the saved segments (numbered like their keys, 1-9; right-click: Rename, Delete) and + (save the bars selected). *>
+fn void App.draw_segment_tabs(&self, float row)
+{
+	Ui* u = &self.ui;
+	PlayScreen* p = &self.play_screen;
+	SongSelect* ss = &self.songs;
+	u.begin_row(row);
+	if (u.button(string::tformat("%s##seg-whole", i18n::tr("play.whole_piece")), 0, p.seg_a < 0))
 	{
 		self.play_clear_bars();
 		self.setup_reveal_bars();
 	}
-	u.space(8);
-	self.setup_bar_field(SETUP_FROM, &p.from_text, i18n::tr("play.from_bar"), row);
-	self.setup_bar_field(SETUP_TO, &p.to_text, i18n::tr("play.to_bar"), row);
-	u.space(8);
-	if (p.seg_a >= 0 && p.segment < 0 && u.button(i18n::tr("play.save_segment"), 0)) self.play_save_segment();
+	if (ss.seg_renaming && p.segment < 0) ss.seg_renaming = false;
+	foreach (i, &sg : p.segments)
+	{
+		if (ss.seg_renaming && p.segment == (int)i)
+		{
+			Layout* l = u.layout();
+			u.push_layout({ l.x, l.y, 200, row }); // the row moves on past it when popped
+			bool submitted;
+			u.text_input(SEG_NAME_FIELD, &p.seg_name, i18n::tr("play.segment_name"), &submitted);
+			u.pop_layout();
+			if (submitted)
+			{
+				self.segment_rename_done();
+			}
+			else if (u.focus != u.id(SEG_NAME_FIELD) && u.pending_focus != u.id(SEG_NAME_FIELD))
+			{
+				ss.seg_renaming = false;
+			}
+			continue;
+		}
+		String label = string::tformat("%d · %s##segment-%d", i + 1, sg.name, i);
+		Layout* l = u.layout();
+		float bw = u.button_width(label);
+		gfx::Rect r = { l.x, l.y, bw, row };
+		if (u.button(label, bw, p.segment == (int)i)) self.play_activate_segment((int)i);
+		if (u.in.right_pressed && u.mouse_over(r))
+		{
+			ss.seg_menu = (int)i;
+			ss.seg_menu_x = u.in.mx;
+			ss.seg_menu_y = u.in.my;
+		}
+	}
+	if (p.seg_a >= 0 && p.segment < 0 && u.button("+##seg-save", row * 1.4f)) self.play_save_segment();
 	u.end_row();
-	// The sheet preview takes what is left, apart from the segments' row below it.
-	float rest = u.layout().area.bottom() - u.layout().y - row - u.theme.spacing;
-	gfx::Rect sheet = u.next_rect(0, math::max(120.0f, rest));
-	self.draw_sheet_preview(sheet);
-	self.draw_segment_row(row);
+}
+
+const String SEG_NAME_FIELD = "##segment-name";
+
+fn void App.segment_rename_done(&self)
+{
+	PlayScreen* p = &self.play_screen;
+	SongSelect* ss = &self.songs;
+	ss.seg_renaming = false;
+	self.ui.focus = 0;
+	if (p.segment < 0) return;
+	Segment* sg = &p.segments[p.segment];
+	String name = p.seg_name.str_view().trim();
+	if (!name.len) return;
+	free(sg.name);
+	sg.name = name.copy(mem);
+	self.play_save_options();
+}
+
+<* A segment's right-click menu: Rename (its chip becomes a field), Delete. *>
+fn void App.draw_segment_menu(&self)
+{
+	Ui* u = &self.ui;
+	PlayScreen* p = &self.play_screen;
+	SongSelect* ss = &self.songs;
+	if (ss.seg_menu >= (int)p.segments.len())
+	{
+		ss.seg_menu = -1;
+		return;
+	}
+	float w = 200;
+	float pad = 8;
+	float row = u.theme.widget_h;
+	gfx::Rect box = { math::min(ss.seg_menu_x, self.r.view_w - w - 8), ss.seg_menu_y, w, pad * 2 + row * 2 + u.theme.spacing };
+	if ((u.in.pressed || u.in.right_pressed) && !u.mouse_over(box))
+	{
+		ss.seg_menu = -1;
+		return;
+	}
+	self.r.rounded_rect({ box.x - 1, box.y - 1, box.w + 2, box.h + 2 }, u.theme.radius + 1, u.theme.border);
+	self.r.rounded_rect(box, u.theme.radius, u.theme.panel_hover.with_alpha(1));
+	u.push_layout(box.shrink(pad));
+	int i = ss.seg_menu;
+	if (self.menu_row(string::tformat("%s##seg-rename", i18n::tr("profiles.rename")), false))
+	{
+		ss.seg_menu = -1;
+		self.play_activate_segment(i);
+		ss.seg_renaming = true;
+		u.focus_text(SEG_NAME_FIELD, true);
+	}
+	if (self.menu_row(string::tformat("%s##seg-delete", i18n::tr("play.delete_segment")), false))
+	{
+		ss.seg_menu = -1;
+		self.play_activate_segment(i);
+		self.play_delete_segment();
+		self.play_clear_bars();
+	}
+	u.pop_layout();
+}
+
+<* D318: on the sheet's top left, a small round button: pause the preview / play it. *>
+fn void App.draw_preview_button(&self, gfx::Rect sheet, float row)
+{
+	Ui* u = &self.ui;
+	SongSelect* ss = &self.songs;
+	float d = row * 0.9f;
+	gfx::Rect r = { sheet.x + 8, sheet.y + 8, d, d };
+	ss.on_sheet[0] = r;
+	String label = ss.preview_paused ? "##preview-play" : "##preview-pause";
+	ulong id = u.id(label);
+	bool clicked = u.clickable(id, r, i18n::tr(ss.preview_paused ? "songs.preview_play" : "songs.preview_pause"));
+	float hover = u.animate(id, u.mouse_over(r) ? 1 : 0);
+	float cx = r.x + d / 2;
+	float cy = r.y + d / 2;
+	self.r.circle(cx, cy, d / 2, u.theme.panel_hover.mix(u.theme.accent, 0.3f * hover).with_alpha(0.95f));
+	if (ss.preview_paused)
+	{
+		u.text_in(u.font, "▶", { r.x + 1, r.y, d, d }, d * 0.45f, u.theme.text, 0.5f);
+	}
+	else
+	{
+		float bw = d * 0.12f;
+		float bh = d * 0.38f;
+		self.r.rounded_rect({ cx - bw * 1.6f, cy - bh / 2, bw, bh }, bw / 2, u.theme.text);
+		self.r.rounded_rect({ cx + bw * 0.6f, cy - bh / 2, bw, bh }, bw / 2, u.theme.text);
+	}
+	u.nav_ring(id, r, d / 2);
+	if (clicked) self.songs_toggle_preview();
+}
+
+<*
+ D316: on the sheet's top right, what is selected: "Whole piece" or the bars (✕ clears them); a click on it types
+ the bars instead (from / to fields, D241).
+*>
+fn void App.draw_range_label(&self, gfx::Rect sheet, float row)
+{
+	Ui* u = &self.ui;
+	PlayScreen* p = &self.play_screen;
+	SongSelect* ss = &self.songs;
+	float h = row * 0.9f;
+	float y = sheet.y + 8;
+	ulong from_id = u.id(SETUP_FROM);
+	ulong to_id = u.id(SETUP_TO);
+	if (ss.range_edit)
+	{
+		// The fields, until neither has the focus.
+		String fl = i18n::tr("play.from_bar");
+		String tl = i18n::tr("play.to_bar");
+		float pad = 12;
+		// What setup_bar_field lays out: each label (+2) and its 76 px field, with the row's spacing between them.
+		float inner = self.fonts.regular.measure(fl, u.theme.text_size) + 2 + self.fonts.regular.measure(tl, u.theme.text_size) + 2
+		              + 76 * 2 + u.theme.spacing * 3;
+		float w = inner + pad * 2;
+		gfx::Rect box = { sheet.right() - w - 8, y - 4, w, h + 8 };
+		ss.on_sheet[1] = box;
+		self.r.rounded_rect(box, (h + 8) / 2, u.theme.panel_hover.with_alpha(1));
+		u.push_layout({ box.x + pad, box.y + 4, inner, h }, true);
+		u.layout().row_h = h;
+		Theme t = u.theme;
+		u.theme.widget_h = h;
+		self.setup_bar_field(SETUP_FROM, &p.from_text, fl, h);
+		self.setup_bar_field(SETUP_TO, &p.to_text, tl, h);
+		u.theme = t;
+		u.pop_layout();
+		if (u.focus != from_id && u.focus != to_id && u.pending_focus != from_id) ss.range_edit = false;
+		return;
+	}
+	String text = p.seg_a >= 0 ? self.bars_label(p.seg_a, p.seg_b) : i18n::tr("play.type_bars");
+	float tw = self.fonts.regular.measure(text, u.theme.text_size);
+	float clear_w = p.seg_a >= 0 ? h - 6 : 0;
+	gfx::Rect pill = { sheet.right() - 8 - (tw + 28 + clear_w), y, tw + 28 + clear_w, h };
+	gfx::Rect label_r = { pill.x, pill.y, tw + 28, h };
+	ss.on_sheet[1] = pill;
+	ulong id = u.id("##range-label");
+	bool clicked = u.clickable(id, label_r, text);
+	float hover = u.animate(id, u.mouse_over(label_r) ? 1 : 0);
+	self.r.rounded_rect(pill, h / 2, u.theme.panel_hover.mix(u.theme.accent, 0.25f * hover).with_alpha(0.95f));
+	u.text_in(u.font, text, label_r, u.theme.text_size, u.theme.text, 0.5f);
+	u.nav_ring(id, label_r, h / 2);
+	if (clicked)
+	{
+		ss.range_edit = true;
+		u.focus_text(SETUP_FROM, true);
+	}
+	if (p.seg_a >= 0)
+	{
+		// The ✕ in a circle as high as the pill less 6 px, 3 px in from its right end.
+		gfx::Rect x = { pill.right() - h + 3, pill.y + 3, h - 6, h - 6 };
+		if (self.icon_button("✕##range-clear", x, false, h * 0.5f))
+		{
+			self.play_clear_bars();
+			self.setup_reveal_bars();
+		}
+	}
 }
 
 <* A small "from bar" / "to bar" field (written bar numbers); the bars change as soon as both fit. *>
@@ -172,6 +419,33 @@ fn int App.bar_at_x(&self, float x)
 	return math::clamp(b, 0, math::max((int)p.tl.bars.len() - 1, 0));
 }
 
+<* The song second at engraving x: the playback tick between the engraving's columns around it. *>
+fn double App.sec_at_x(&self, float x)
+{
+	PlayScreen* p = &self.play_screen;
+	Engraving* e = &p.eng;
+	sz n = e.columns.len();
+	if (n == 0) return 0;
+	long tick = e.columns[n - 1].play_tick;
+	if (x <= e.columns[0].x)
+	{
+		tick = e.columns[0].play_tick;
+	}
+	else
+	{
+		for (sz i = 1; i < n; i++)
+		{
+			if (e.columns[i].x < x) continue;
+			Column c0 = e.columns[i - 1];
+			Column c1 = e.columns[i];
+			float f = c1.x > c0.x ? (x - c0.x) / (c1.x - c0.x) : 0;
+			tick = c0.play_tick + (long)((float)(c1.play_tick - c0.play_tick) * f);
+			break;
+		}
+	}
+	return p.tl.sec_at(tick);
+}
+
 <* The bar in the middle of the sheet preview (for the D86 keys in song select). *>
 fn int App.setup_view_bar(&self) => self.bar_at_x(self.play_screen.preview_x + self.play_screen.preview_w / 2);
 
@@ -187,7 +461,11 @@ fn void App.draw_sheet_preview(&self, gfx::Rect r)
 	p.preview_w = r.w / sp;
 	float max_x = math::max(e.width - p.preview_w + 1, 0.0f);
 	bool over = u.mouse_over(r);
-	if (over && u.in.scroll != 0) p.preview_x -= u.in.scroll * 6;
+	if (over && u.in.scroll != 0)
+	{
+		p.preview_x -= u.in.scroll * 6;
+		p.preview_manual = true;
+	}
 	// D249: marking bars or moving the range's edges near (or past) an edge scrolls that way, faster further out.
 	if (p.marking || p.edge_drag != 0)
 	{
@@ -197,20 +475,48 @@ fn void App.draw_sheet_preview(&self, gfx::Rect r)
 		if (u.in.mx > r.right() - zone) k = math::min((u.in.mx - (r.right() - zone)) / zone, 2.0f);
 		p.preview_x += k * EDGE_SPEED * u.dt;
 	}
+	// D317: while the preview plays (and it wasn't moved by hand), the sheet glides along so its line stays in view:
+	// once the line leaves the middle 10-90 %, it goes back to a quarter from the left.
+	SongSelect* ss = &self.songs;
+	if (!p.preview_manual && !p.marking && p.edge_drag == 0 && ss.has_session && ss.ses.state == RUNNING)
+	{
+		float line = e.x_at(math::max(ss.ses.tick(), 0L));
+		if (line < p.preview_x + p.preview_w * 0.1f || line > p.preview_x + p.preview_w * 0.9f || p.preview_follow)
+		{
+			p.preview_follow = true;
+			float target = line - p.preview_w * 0.25f;
+			p.preview_x += (target - p.preview_x) * (1 - math::exp(-6 * u.dt));
+			if (math::abs(target - p.preview_x) < 0.5f) p.preview_follow = false;
+		}
+	}
 	p.preview_x = math::clamp(p.preview_x, -1.0f, max_x);
 	float ox = r.x - p.preview_x * sp;
 	// Marking (right-drag, D170) and the range's edges (D141) first; otherwise a drag scrolls.
-	bool took = !p.preview_drag && self.play_mark_mouse(r, r.y, ox, sp);
+	bool on_button = u.mouse_over(self.songs.on_sheet[0]) || u.mouse_over(self.songs.on_sheet[1]);
+	bool took = on_button || (!p.preview_drag && self.play_mark_mouse(r, r.y, ox, sp));
 	if (!took && over && u.in.pressed)
 	{
 		p.preview_drag = true;
+		p.preview_moved = false;
+		p.preview_manual = true;
 		p.preview_drag_mx = u.in.mx;
 		p.preview_drag_x = p.preview_x;
 	}
 	if (p.preview_drag)
 	{
-		p.preview_x = math::clamp(p.preview_drag_x - (u.in.mx - p.preview_drag_mx) / sp, -1.0f, max_x);
-		if (!u.in.down) p.preview_drag = false;
+		float moved = u.in.mx - p.preview_drag_mx;
+		if (math::abs(moved) > 4) p.preview_moved = true;
+		p.preview_x = math::clamp(p.preview_drag_x - (p.preview_moved ? moved : 0) / sp, -1.0f, max_x);
+		if (!u.in.down)
+		{
+			p.preview_drag = false;
+			// D319: a click without moving: the preview plays from there (and the sheet follows it again).
+			if (!p.preview_moved)
+			{
+				p.preview_manual = false;
+				self.songs_seek_preview(self.sec_at_x(p.preview_x + (u.in.mx - r.x) / sp));
+			}
+		}
 		ox = r.x - p.preview_x * sp;
 	}
 	Color ink = u.theme.text;
@@ -228,7 +534,6 @@ fn void App.draw_sheet_preview(&self, gfx::Rect r)
 	Color[5] inks = { ink, ink, ink, ink, ink };
 	draw_engraving_inks(&self.r, &self.fonts, e, ox, oy, sp, (r.x - ox) / sp, (r.right() - ox) / sp, inks);
 	// Where the preview plays.
-	SongSelect* ss = &self.songs;
 	if (ss.has_session && ss.ses.state == RUNNING)
 	{
 		float px = ox + e.x_at(math::max(ss.ses.tick(), 0L)) * sp;
@@ -285,33 +590,57 @@ fn String played_time(double secs)
 	return string::tformat(i18n::tr("songs.time_hours"), min / 60, min % 60);
 }
 
-<* D259, D276: the piece's totals, the setup's totals and personal best, and the piece's last three runs. *>
-fn void App.draw_song_history(&self)
+<*
+ D316 (D259, D276): three tiles: time played on the piece, its tries and finished runs, the last grades (and the best
+ of the setup as it is now). A click on them opens the piece's history (D260).
+*>
+fn void App.draw_song_stats(&self)
 {
 	Ui* u = &self.ui;
 	PlayScreen* p = &self.play_screen;
-	RunRecord key = self.setup_key();
-	// D276: how much this piece, and the setup as it is now, have been played.
 	Totals piece = self.history.totals(p.hash);
-	u.label(string::tformat(i18n::tr("songs.piece_totals"), played_time(piece.seconds), piece.attempts, piece.finished),
-	        u.theme.text_dim, 15);
-	if (key.kind.len)
-	{
-		Totals setup = self.history.setup_totals(&key);
-		String line = string::tformat(i18n::tr("songs.setup_totals"), setup.attempts, setup.finished);
-		RunRecord* b = self.history.best(&key);
-		if (b) line = string::tformat("%s  ·  %s", line, string::tformat(i18n::tr("songs.best"), b.grade, b.accuracy, ago_text(b.time)));
-		u.label(line, b ? u.theme.text : u.theme.text_dim, 15);
-	}
+	RunRecord key = self.setup_key();
+	RunRecord* best = key.kind.len ? self.history.best(&key) : null;
 	RunRecord*[] mine = self.history.of_piece(p.hash);
-	if (mine.len == 0) return;
-	DString last;
-	last.tinit();
-	foreach (i, r : mine[:math::min(mine.len, (sz)3)])
+	float h = 50;
+	gfx::Rect row = u.next_rect(0, h);
+	float gap = u.theme.spacing;
+	float w = (row.w - gap * 2) / 3;
+	ulong id = u.id("##stats");
+	bool clicked = u.clickable(id, row, i18n::tr("history.open"));
+	float hover = u.animate(id, u.mouse_over(row) ? 1 : 0);
+	for (int i = 0; i < 3; i++)
 	{
-		if (i) last.append("  ·  ");
-		last.appendf("%s %.1f %% (%s)", r.grade, r.accuracy, ago_text(r.time));
+		gfx::Rect t = { row.x + (w + gap) * i, row.y, w, h };
+		self.r.rounded_rect(t, 14, u.theme.panel_hover.mix(u.theme.accent, 0.12f * hover).with_alpha(0.7f));
+		gfx::Rect big = { t.x + 14, t.y + 3, t.w - 28, 26 };
+		gfx::Rect small = { t.x + 14, t.y + 28, t.w - 28, 18 };
+		switch (i)
+		{
+			case 0:
+				u.text_in(&self.fonts.bold, piece.seconds > 0 ? played_time(piece.seconds) : "–", big, 20, piece.seconds > 0 ? u.theme.text : u.theme.text_dim);
+				u.text_in(u.font, i18n::tr("songs.stat_played"), small, 13, u.theme.text_dim);
+			case 1:
+				u.text_in(&self.fonts.bold, string::tformat(i18n::tr(piece.attempts == 1 ? "songs.stat_tries_one" : "songs.stat_tries"), piece.attempts), big, 18, u.theme.text);
+				u.text_in(u.font, string::tformat(i18n::tr("songs.stat_finished"), piece.finished), small, 13, u.theme.text_dim);
+			default:
+				if (mine.len == 0)
+				{
+					u.text_in(&self.fonts.bold, "–", big, 18, u.theme.text_dim);
+				}
+				else
+				{
+					float x = big.x;
+					foreach (r : mine[:math::min(mine.len, (sz)3)])
+					{
+						u.text_in(&self.fonts.bold, r.grade, { x, big.y, 40, big.h }, 20, self.grade_colour(grade_from(r.grade)));
+						x += self.fonts.bold.measure(r.grade, 20) + 12;
+					}
+				}
+				String sub = best ? string::tformat(i18n::tr("songs.stat_best"), best.grade, best.accuracy) : i18n::tr("songs.stat_last");
+				u.text_in(u.font, sub, small, 13, u.theme.text_dim);
+		}
 	}
-	u.label(string::tformat(i18n::tr("songs.last"), last.str_view()), u.theme.text_dim, 15);
+	u.nav_ring(id, row, 14);
+	if (clicked) self.history_open(SONGS);
 }
-

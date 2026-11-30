@@ -260,7 +260,7 @@ fn IniDoc App.play_with_segments(&self, IniDoc* doc)
 	foreach (i, &sg : p.segments)
 	{
 		String sec = string::tformat("segment.%d", i + 1);
-		out.set(sec, "name", sg.name);
+		if (sg.name != self.bars_label(sg.from, sg.to)) out.set(sec, "name", sg.name); // D316: an unnamed one follows the language
 		out.set_int(sec, "from", sg.from);
 		out.set_int(sec, "to", sg.to);
 		out.set(sec, "right", sg.hands[Hand.RIGHT.ordinal].key);
@@ -408,45 +408,3 @@ fn void App.draw_marked_bars(&self, float ox, float oy, float sp)
 	self.r.rect({ x1 - 1.5f, y0, 3, y1 - y0 }, edge);
 }
 
-// ---------------------------------------------------------------------------------------------
-// The setup's segment row (D171)
-
-<* The saved segments (D171), numbered like their keys (1-9); the selected one can be renamed or deleted. *>
-fn void App.draw_segment_row(&self, float row)
-{
-	Ui* u = &self.ui;
-	PlayScreen* p = &self.play_screen;
-	u.begin_row(row);
-	if (p.segments.len() == 0)
-	{
-		gfx::Rect lr = u.next_rect(0, row);
-		u.text_in(u.font, i18n::tr("play.no_segments"), lr, u.theme.text_size, u.theme.text_dim, 0);
-	}
-	// Saved segments, numbered like their keys (1-9).
-	foreach (i, &sg : p.segments)
-	{
-		String label = string::tformat("%d  %s##segment-%d", i + 1, sg.name, i);
-		if (u.button(label, 0, p.segment == (int)i)) self.play_activate_segment((int)i);
-	}
-	if (p.segment >= 0)
-	{
-		u.space(12);
-		Layout* l = u.layout();
-		u.push_layout({ l.x, l.y, 200, row }); // the row moves on past it when popped
-		bool submitted;
-		if (u.text_input(i18n::tr("play.segment_name"), &p.seg_name, i18n::tr("play.segment_name"), &submitted))
-		{
-			Segment* sg = &p.segments[p.segment];
-			String name = p.seg_name.str_view().trim();
-			if (name.len)
-			{
-				free(sg.name);
-				sg.name = name.copy(mem);
-			}
-		}
-		u.pop_layout();
-		if (submitted) self.play_save_options();
-		if (u.button(i18n::tr("play.delete_segment"), 0)) self.play_delete_segment();
-	}
-	u.end_row();
-}

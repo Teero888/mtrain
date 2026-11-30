@@ -157,7 +157,7 @@ fn bool Ui.slider(&self, String label, float* value, float min, float max, Strin
 {
 	ulong id = self.id(label);
 	gfx::Rect r = self.next_rect(0, self.theme.widget_h);
-	float label_w = math::min(r.w * 0.35f, 220.0f);
+	float label_w = display_text(label).len ? math::min(r.w * 0.35f, 220.0f) : 0; // no label: all track
 	// One value column width for all sliders so their tracks line up ("160 (auto)", "Unlimited" fit).
 	float value_w = math::max(100.0f, value_text.len ? self.font.measure(value_text, self.theme.text_size) + 8 : 0);
 	gfx::Rect track = { r.x + label_w, r.y + r.h / 2 - 3, r.w - label_w - value_w - 16, 6 };

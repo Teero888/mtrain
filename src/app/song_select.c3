@@ -72,6 +72,14 @@ struct SongSelect
 	bool entered;          // shown last frame
 	bool confirm_remove;
 	bool editing;          // D287: the title and composer being edited
+	bool more_open;        // D316: the ⋯ menu (Edit, Remove)
+	bool range_edit;       // D316: the bars typed (from / to fields) instead of the selection's label
+	int seg_menu;          // D316: the segment whose right-click menu is open (-1 = none)
+	float seg_menu_x, seg_menu_y;
+	bool seg_renaming;     // the selected segment's chip is a name field
+	bool preview_paused;   // D318: the preview doesn't play (until unpaused; kept from piece to piece)
+	double paused_pos;     // where it was paused (song seconds; -1 = from the start)
+	gfx::Rect[2] on_sheet; // the pause button and the bars' label, as last drawn (a press there isn't the sheet's)
 	DString edit_title;
 	DString edit_composer;
 	String status;         // owned
@@ -96,6 +104,8 @@ fn void SongSelect.init(&self)
 	self.rows.init(mem);
 	self.open.init(mem);
 	self.cursor_name = "".copy(mem);
+	self.seg_menu = -1;
+	self.paused_pos = -1;
 	self.selected = "".copy(mem);
 	self.loading = "".copy(mem);
 	self.status = "".copy(mem);
@@ -470,6 +480,7 @@ fn void App.songs_select(&self, String hash, bool fav = false)
 		free(ss.selected);
 		ss.selected = hash.copy(mem);
 		ss.changed_at = gfx::time();
+		ss.paused_pos = -1;
 		ss.confirm_remove = false;
 		ss.editing = false;
 		// The preview of the old one stops at once; its setup is kept.
@@ -694,19 +705,48 @@ fn void App.songs_preview(&self)
 	self.songs_flush();
 }
 
-<* D247: the preview plays the marked bars once (or the piece from its start). *>
-fn void App.songs_restart_preview(&self)
+<* D247: the preview plays the marked bars once (or the piece from its start); from `at` (song seconds) when given. *>
+fn void App.songs_restart_preview(&self, double at = -1)
 {
 	SongSelect* ss = &self.songs;
 	PlayScreen* p = &self.play_screen;
 	self.songs_stop_preview();
+	if (ss.preview_paused) return; // D318
 	if (!p.loaded || self.screen != SONGS) return;
 	ss.ses.init(&p.tl, LISTEN, LISTEN, 1, false);
 	ss.has_session = true;
 	ss.ses.set_end(self.run_to());
 	double now = self.play_now();
-	ss.ses.start(now, self.run_from());
+	ss.ses.start(now, at >= self.run_from() && at < self.run_to() ? at : self.run_from());
+	p.preview_manual = false; // D317: the sheet follows it again
 	self.songs_flush();
+}
+
+<* D318: the preview's pause button: pausing stops it where it is; playing goes on from there. *>
+fn void App.songs_toggle_preview(&self)
+{
+	SongSelect* ss = &self.songs;
+	if (ss.preview_paused)
+	{
+		ss.preview_paused = false;
+		self.songs_restart_preview(ss.paused_pos);
+		return;
+	}
+	ss.paused_pos = ss.has_session ? ss.ses.pos : -1;
+	ss.preview_paused = true;
+	self.songs_stop_preview();
+}
+
+<* D319: the preview from song second `at` (paused: it will go on from there). *>
+fn void App.songs_seek_preview(&self, double at)
+{
+	SongSelect* ss = &self.songs;
+	if (ss.preview_paused)
+	{
+		ss.paused_pos = at;
+		return;
+	}
+	self.songs_restart_preview(at);
 }
 
 fn void App.songs_stop_preview(&self)
@@ -1001,7 +1041,7 @@ fn void App.draw_song_details(&self, gfx::Rect area)
 	Ui* u = &self.ui;
 	SongSelect* ss = &self.songs;
 	library::Entry* e = ss.selected.len ? self.library.find(ss.selected) : null;
-	u.begin_panel(area, i18n::tr("songs.details"));
+	u.begin_panel(area);
 	if (!e)
 	{
 		u.label(i18n::tr("songs.import_hint"), u.theme.text_dim);
@@ -1009,6 +1049,7 @@ fn void App.draw_song_details(&self, gfx::Rect area)
 		u.end_panel();
 		return;
 	}
+	gfx::Rect more_button;
 	if (ss.editing)
 	{
 		// D287: the title and composer as the player wants them.
@@ -1035,20 +1076,17 @@ fn void App.draw_song_details(&self, gfx::Rect area)
 	}
 	else
 	{
-		u.label(e.title, u.theme.text, 24);
-		if (e.composer.len) u.label(e.composer, u.theme.text_dim, 17);
+		// D316: the title, the star and ⋯ (Edit, Remove) at its right.
+		float icon = u.theme.widget_h;
+		gfx::Rect head = u.next_rect(0, 34);
+		u.text_in(&self.fonts.bold, e.title, { head.x, head.y, head.w - icon * 2 - 12, head.h }, 24, u.theme.text);
+		gfx::Rect star = { head.right() - icon * 2 - 6, head.y + (head.h - icon) / 2, icon, icon };
+		more_button = { head.right() - icon, star.y, icon, icon };
+		if (self.icon_button(e.favorite ? "★##fav" : "☆##fav", star, e.favorite)) self.songs_toggle_favorite(); // D290
+		if (self.icon_button("⋯##more", more_button, ss.more_open)) ss.more_open = !ss.more_open;
 	}
-	u.begin_row(u.theme.widget_h);
-	if (u.button(i18n::tr("songs.play"), 160, true)) self.songs_play();
-	// D290: the star (Ctrl+D), lit when on.
-	if (u.button("★##fav", u.theme.widget_h * 1.3f, e.favorite)) self.songs_toggle_favorite();
-	if (!ss.editing && u.button(i18n::tr("songs.edit"), 0)) self.songs_start_edit();
-	if (self.songs_loaded() && u.button(i18n::tr("history.open"), 0)) self.history_open(SONGS); // D260
-	if (u.button(i18n::tr("songs.remove"), 0)) ss.confirm_remove = true;
-	u.end_row();
+	// One line: composer, bars, length, when played.
 	int secs = (int)e.duration_s;
-	String facts = string::tformat(i18n::tr("songs.facts"), e.format == "musicxml" ? "MusicXML" : "MIDI", e.measures,
-	                               secs / 60, secs % 60, e.right_notes, e.left_notes);
 	String played = i18n::tr("songs.never_played");
 	if (e.last_played > 0)
 	{
@@ -1057,13 +1095,15 @@ fn void App.draw_song_details(&self, gfx::Rect area)
 		else if (ago < 86400) { played = string::tformat(i18n::tr("songs.played_hours"), ago / 3600); }
 		else { played = string::tformat(i18n::tr("songs.played_days"), ago / 86400); }
 	}
-	u.label(string::tformat("%s  ·  %s", facts, played), u.theme.text_dim, 15);
-	if (self.songs_loaded()) self.draw_song_history();
+	String meta = string::tformat(i18n::tr("songs.meta"), e.measures, secs / 60, secs % 60, played);
+	if (e.composer.len) meta = string::tformat("%s  ·  %s", e.composer, meta);
+	u.label(meta, u.theme.text_dim, 16);
 	u.space(4);
-	// D240: the setup for the run.
 	if (self.songs_loaded())
 	{
-		self.draw_song_setup();
+		self.draw_song_stats();
+		u.space(6);
+		self.draw_song_setup(); // D240
 	}
 	else
 	{
@@ -1072,6 +1112,50 @@ fn void App.draw_song_details(&self, gfx::Rect area)
 		u.text_in(&self.fonts.regular, i18n::tr("songs.loading"), rest, 16, u.theme.text_dim, 0.5f);
 	}
 	u.end_panel();
+	if (ss.more_open && !ss.editing) self.draw_more_menu(more_button);
+}
+
+<* A round icon button (★, ⋯): a circle when hovered or on. *>
+fn bool App.icon_button(&self, String label, gfx::Rect r, bool on, float size = 22)
+{
+	Ui* u = &self.ui;
+	ulong id = u.id(label);
+	bool clicked = u.clickable(id, r, label);
+	float hover = u.animate(id, u.mouse_over(r) ? 1 : 0);
+	if (hover > 0.01f) self.r.circle(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, u.theme.panel_hover.with_alpha(hover));
+	u.text_in(&self.fonts.regular, ui::display_text(label), r, size, on ? u.theme.accent : u.theme.text, 0.5f);
+	u.nav_ring(id, r, r.w / 2);
+	return clicked;
+}
+
+<* D316: ⋯ — Edit and Remove (which asks first), under the button. *>
+fn void App.draw_more_menu(&self, gfx::Rect button)
+{
+	Ui* u = &self.ui;
+	SongSelect* ss = &self.songs;
+	float w = 200;
+	float pad = 8;
+	float row = u.theme.widget_h;
+	gfx::Rect box = { button.right() - w, button.bottom() + 6, w, pad * 2 + row * 2 + u.theme.spacing };
+	if (u.in.pressed && !u.mouse_over(box) && !u.mouse_over(button))
+	{
+		ss.more_open = false;
+		return;
+	}
+	self.r.rounded_rect({ box.x - 1, box.y - 1, box.w + 2, box.h + 2 }, u.theme.radius + 1, u.theme.border);
+	self.r.rounded_rect(box, u.theme.radius, u.theme.panel_hover.with_alpha(1));
+	u.push_layout(box.shrink(pad));
+	if (self.menu_row(string::tformat("%s##more-edit", i18n::tr("songs.edit")), false))
+	{
+		ss.more_open = false;
+		self.songs_start_edit();
+	}
+	if (self.menu_row(string::tformat("%s##more-remove", i18n::tr("songs.remove")), false))
+	{
+		ss.more_open = false;
+		ss.confirm_remove = true;
+	}
+	u.pop_layout();
 }
 
 <* D177: removing asks first. *>

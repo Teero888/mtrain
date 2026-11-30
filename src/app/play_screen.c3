@@ -101,6 +101,9 @@ struct PlayScreen
 	float preview_x;     // the sheet preview's left edge (engraving x)
 	float preview_w;     // ... and its width (staff spaces, as last drawn)
 	bool preview_drag;   // dragging it (D245)
+	bool preview_follow; // gliding to the preview's line
+	bool preview_moved;  // the press on it has moved: a drag, not a click (D319)
+	bool preview_manual; // D317: scrolled or dragged by hand: it no longer follows the preview playing
 	float preview_drag_mx;
 	float preview_drag_x;
 	DString from_text;   // D241: the "from bar" / "to bar" fields
