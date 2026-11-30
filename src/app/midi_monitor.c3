@@ -65,6 +65,7 @@ fn void App.update_midi(&self)
 			if (self.bindings.handle_midi(&ev, device)) continue;
 			if (self.screen == PLAY) self.play_midi(&ev);
 			if (self.screen == CALIBRATE) self.cal_midi(&ev); // D72: taps
+			if (self.screen == SIGHT) self.sight_midi(&ev);   // D295
 		};
 	}
 }

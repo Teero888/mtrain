@@ -30,8 +30,12 @@ mkdir -p "$xdg/data/mtrain/songs/selftest2"
 cp test/data/features.musicxml "$xdg/data/mtrain/songs/selftest2/"
 printf '[piece]\ntitle = Results Test\nformat = musicxml\noriginal_name = features.musicxml\n[play]\ntempo = 200\nfrom = 0\nto = 1\n' \
 	> "$xdg/data/mtrain/songs/selftest2/piece.ini"
+# Sight-reading (D295): a short round of three-note chords on the grand staff with key signatures.
+mkdir -p "$xdg/config/mtrain"
+sight_ini='[sight]\nclef = grand\nlowest = C2\nhighest = C6\naccidentals = keys\nchord = 3\nspan = 12\nlength = 10\n'
+printf "$sight_ini" > "$xdg/config/mtrain/settings.ini"
 fail=0
-for screen in menu songs hub renderer text ui midi audio settings bindings library; do
+for screen in menu songs hub renderer text ui midi audio settings bindings library sight; do
 	log="build/shots/$screen.log"
 	if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \
 	   xvfb-run -a -s "-screen 0 1280x720x24" "$bin" --selftest "$screen" --frames 60 \
@@ -148,6 +152,20 @@ else
 	echo "FAIL  calibrate (see $log)"
 	fail=1
 fi
+# Sight-reading (D303, D304): a round under way, played by the bot, and its results.
+for shot in sight-run sight-results; do
+	log="build/shots/$shot.log"
+	frames=150
+	[[ $shot == sight-results ]] && frames=2500
+	if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \
+	   xvfb-run -a -s "-screen 0 1280x720x24" "$bin" --selftest sight --sight-start --sight-bot --frames "$frames" \
+	   --screenshot "build/shots/$shot.png" >"$log" 2>&1 && ! grep -q '^layout:' "$log"; then
+		echo "ok    $shot"
+	else
+		echo "FAIL  $shot (see $log)"
+		fail=1
+	fi
+done
 # The run's bar opened with Enter (D212, D229): it stays open with the keyboard focus on its first control.
 log=build/shots/play-bar.log
 if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \
@@ -172,8 +190,8 @@ fi
 # The same screens in German (D281): longer words must still fit their panels (the file browser isn't checked for
 # that in either language yet).
 mkdir -p "$xdg/config-de/mtrain"
-printf '[interface]\nlanguage = de\n' > "$xdg/config-de/mtrain/settings.ini"
-for shot in menu songs settings bindings library midi audio history play-results play-info calibrate browser; do
+printf '[interface]\nlanguage = de\n'"$sight_ini" > "$xdg/config-de/mtrain/settings.ini"
+for shot in menu songs settings bindings library midi audio history play-results play-info calibrate browser sight sight-results; do
 	log="build/shots/de-$shot.log"
 	case $shot in
 		history) args=(--play "$xdg/data/mtrain/songs/selftest/notation.musicxml" --history) ;;
@@ -181,10 +199,12 @@ for shot in menu songs settings bindings library midi audio history play-results
 		play-info) args=(--selftest play --play test/data/engrave/notation.musicxml --play-info pedal_release) ;;
 		calibrate) args=(--calibrate) ;;
 		browser) args=(--browse test/data) ;;
+		sight-results) args=(--selftest sight --sight-start --sight-bot) ;;
 		*) args=(--selftest "$shot") ;;
 	esac
 	frames=60
 	[[ $shot == play-results ]] && frames=1400
+	[[ $shot == sight-results ]] && frames=2500
 	if XDG_CONFIG_HOME="$PWD/$xdg/config-de" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \
 	   xvfb-run -a -s "-screen 0 1280x720x24" "$bin" "${args[@]}" --null-audio --frames "$frames" \
 	   --screenshot "build/shots/de-$shot.png" >"$log" 2>&1 && { [[ $shot == browser ]] || ! grep -q '^layout:' "$log"; }; then

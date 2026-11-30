@@ -27,6 +27,8 @@ struct Options
 	bool history;         // --history (with --play): open the piece's history screen instead of playing (self-tests)
 	bool calibrate;       // --calibrate: open the calibration wizard (self-tests)
 	bool cal_bot;         // --cal-bot (with --calibrate): taps along by itself (self-tests)
+	bool sight_start;     // --sight-start (with --selftest sight): start a round at once (self-tests)
+	bool sight_bot;       // --sight-bot (with --sight-start): plays the prompts by itself, some wrong first (self-tests)
 	String play_info;     // --play-info <what>: open the symbol info of the first such symbol (D178; self-tests)
 	bool play_bar;        // --play-bar: open the control bar as Enter does (D212; self-tests)
 	String pick_color;    // --pick-color <key>: open the colour picker on this theme colour (D188; self-tests)
@@ -63,6 +65,8 @@ fn Options parse_args(String[] args)
 			case "--history": o.history = true;
 			case "--calibrate": o.calibrate = true;
 			case "--cal-bot": o.cal_bot = true;
+			case "--sight-start": o.sight_start = true;
+			case "--sight-bot": o.sight_bot = true;
 			case "--pick-color": if (has_next) o.pick_color = args[++i];
 			case "--sheet-measure": if (has_next) o.sheet_measure = args[++i].to_int() ?? 0;
 			case "--size":
@@ -102,6 +106,7 @@ enum Screen : char (String name, String title)
 	PLAY { "play", "Play" },        // milestone 2 step 2; reached from song select
 	HISTORY { "history", "History" }, // M3 step 3 (D218): a piece's runs, from song select or the results
 	CALIBRATE { "calibrate", "Calibration" }, // M3 step 4 (D72): from Settings → Timing
+	SIGHT { "sight", "Sight-reading" },       // D295: from the main menu
 }
 
 fn String Screen.label(self) => i18n::tr(string::tformat("screen.%s", self.name));
@@ -121,6 +126,7 @@ struct App
 	Library library;        // step h, ~/.local/share/mtrain/songs
 	LibraryScreenState library_screen;
 	SongSelect songs;       // milestone 2 step 6
+	SightScreen sight;      // D295
 	Screen last_screen;     // the screen of the previous frame
 	FileBrowser browser;    // D87 in-app file browser (modal)
 	SheetTestState sheet_test; // milestone 2 step 1
@@ -290,6 +296,15 @@ fn void? App.init(&self)
 		if (self.opt.play_bar && self.play_screen.loaded) self.play_bar_open();
 	}
 	if (self.opt.calibrate) self.cal_open();
+	if (self.screen == SIGHT)
+	{
+		self.sight_open();
+		if (self.opt.sight_start)
+		{
+			self.sight_start();
+			self.sight.ready_until = 0; // the first prompt at once
+		}
+	}
 	if (self.opt.pick_color.len)
 	{
 		self.screen = SETTINGS;
@@ -338,6 +353,7 @@ fn void App.destroy(&self)
 	self.library_screen.free();
 	self.songs.free();
 	self.library.free();
+	self.sight.free();
 	self.history.free();
 	self.calib.errs.free();
 	i18n::free_languages(self.languages);
@@ -495,6 +511,10 @@ fn void App.run_actions(&self)
 				{
 					self.cal_cancel();
 				}
+				else if (self.screen == SIGHT && (self.ui.focus == 0 || self.sight.running()))
+				{
+					self.sight_back();
+				}
 				else if (self.screen == SETTINGS && self.settings_screen.picker_open && self.ui.focus == 0)
 				{
 					self.settings_screen.picker_open = false; // D188: Esc closes the colour picker first
@@ -614,9 +634,10 @@ fn void App.draw_screen(&self)
 		case PLAY: self.draw_play();
 		case HISTORY: self.draw_history();
 		case CALIBRATE: self.draw_calibrate();
+		case SIGHT: self.draw_sight();
 	}
 	// D240: in song select the setup's play actions stay available (D214's rule: the menu wins a shared trigger).
-	if (self.screen != PLAY) self.set_binding_context(MENU, self.screen == SONGS);
+	if (self.screen != PLAY && !(self.screen == SIGHT && self.sight.running())) self.set_binding_context(MENU, self.screen == SONGS);
 	if (self.screen != HUB && self.screen != PLAY && self.screen != MENU) // on the play screen Esc pauses
 	{
 		self.r.text(&self.fonts.regular, i18n::tr("common.back_hint"), self.r.view_w - 170, self.r.view_h - 30, 15,
@@ -641,7 +662,7 @@ fn void App.draw_hub(&self)
 	u.space(16);
 	foreach (s : Screen::values)
 	{
-		if (s == HUB || s == PLAY || s == MENU || s == SONGS || s == HISTORY || s == CALIBRATE) continue; // reached from their own places
+		if (s == HUB || s == PLAY || s == MENU || s == SONGS || s == HISTORY || s == CALIBRATE || s == SIGHT) continue; // reached from their own places
 		if (u.button(s.label())) self.screen = s;
 	}
 	u.space(16);

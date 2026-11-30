@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 <*
- The main menu (D124, D174): the logo on top and five big buttons below it: Play (song select), Import (the file
- browser), Settings (with Diagnostics: MIDI monitor, audio test), Bindings, Quit. Debug builds add a small
+ The main menu (D124, D174): the logo on top and six big buttons below it: Play (song select), Sight-reading
+ (D295), Import (the file browser), Settings (with Diagnostics: MIDI monitor, audio test), Bindings, Quit. Debug builds add a small
  Developer button for the test screens. Navigable by keyboard and MIDI like every menu (D98-D100).
 *>
 module mtrain::app;
@@ -17,7 +17,7 @@ fn void App.draw_main_menu(&self)
 	float h = self.r.view_h;
 	float bw = math::min(w - 80, 440.0f);
 	float bh = math::round(u.theme.widget_h * 1.45f);
-	int buttons = debug::AVAILABLE ? 6 : 5;
+	int buttons = debug::AVAILABLE ? 7 : 6;
 	float logo_h = 150;
 	float total = logo_h + 40 + (bh + u.theme.spacing * 1.5f) * (float)buttons;
 	float y = math::max(24.0f, (h - total) / 2);
@@ -41,6 +41,8 @@ fn void App.draw_main_menu(&self)
 	u.theme.text_size = math::round(saved.text_size * 1.25f);
 	u.push_layout({ (w - bw) / 2, y, bw, h - y });
 	if (u.button(i18n::tr("menu.play"), 0, true)) self.songs_open();
+	u.space(u.theme.spacing * 0.5f);
+	if (u.button(i18n::tr("menu.sight"))) self.sight_open(); // D295
 	u.space(u.theme.spacing * 0.5f);
 	if (u.button(i18n::tr("menu.import"))) self.open_file_browser();
 	u.space(u.theme.spacing * 0.5f);
