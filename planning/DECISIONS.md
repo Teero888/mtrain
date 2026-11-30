@@ -382,6 +382,8 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D318 | Pausing the preview (owner: "a small pause button so the music is not forced upon us when we select the piece. by default the music should play though") | A small round pause / play button on the sheet's top left; it plays by default; paused, it stays paused from piece to piece (until unpaused or song select is opened again with mtrain); playing goes on from where it was paused |
 | D319 | Click to skip (owner: "a click without moving the mouse should make the preview skip to the part you clicked") | A click on the sheet without moving the mouse plays the preview from there (paused: it goes on from there when unpaused); a drag still scrolls |
 | D320 | Mouse side buttons (owner: "make mouse side buttons bindable") | **A trigger like a key:** the mouse's buttons from the fourth on (the side buttons, "Mouse 4" / "Mouse 5"), with modifiers, captured with + in Bindings like keys and MIDI; left, right and middle stay the UI's. No default bindings |
+| D321 | Sight-reading's setup (owner: "the left UI needs a rework since it does not look great and could have better UX. also remove the long feature descriptions"; picked the label column) | **Label column + switches:** no intro text; each row a label on the left and one connected switch (Clef, Accidentals, Notes at once 1-4, Chord width only for chords, Notes per round), the range as the two note fields with the keyboard's range beside them (picked "Fields only"); one big Start at the bottom right that says how many notes ("Start 50 notes") |
+| D322 | Sight-reading's progress (owner: "the right graph also needs to plot the accuracy and not just the speed"; picked "One chart, two axes" and "Stat tiles") | **One chart, two axes:** each round's average ms (left axis) and % first try (right axis, 0-100 %), two colours with a legend; hovering a round shows both and when. Above it four tiles: rounds, best speed, last speed, last accuracy (replacing the summary line). The results screen's chart is the same |
 | D313 | Existing data | **First profile, renamable:** everything there becomes profile 1, named after the system user ("Player 1" without one) |
 
 ---
@@ -1045,6 +1047,14 @@ Owner on the first UI (a Profiles screen with explanations): "the UI is bad ... 
 - **D316:** proposed a rework (critique: everything weighs the same; Remove beside History; three grey stat lines; 8 loose hand
   buttons; a tiny tempo slider; four controls for the bars in three places; Play among the other buttons). Owner: "go with that".
 - **D317-D319** from the owner while it was being built (see the summary rows).
+
+### Round 74 (2026-11-30): sight-reading screen
+Owner: "the right graph also needs to plot the accuracy and not just the speed. and the left UI needs a rework since it
+does not look great and could have better UX. also remove the long feature descriptions they are not good UI/UX".
+- **D322 Chart:** Two stacked charts (rec) · **One chart, two axes** · Switch Speed / Accuracy.
+- **D321 Setup layout:** **Label column + switches (rec)** · Labels above + switches · Cards with a staff preview.
+- **D321 Range:** Fields + keyboard strip (rec) · **Fields only** · Fields + staff preview.
+- **D322 Summary:** **Stat tiles (rec)** · Keep the text line.
 
 ## 4. Pending proposals
 

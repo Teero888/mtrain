@@ -1205,3 +1205,11 @@ parts of PV177-PV179 no longer apply.)
   released (D234), don't repeat, and reach the bindings also while a text field has the keys (they type nothing); not
   while the file browser is open. None are bound by default.
 
+## Sight-reading screen (D321, D322; 2026-11-30)
+- **PV262 Switch cells:** a connected switch's cells are as wide as their labels with the room left shared out evenly
+  (so "Key signatures" fits at 1280 px); the hand mode switches of D316 use the same switch now.
+- **PV263 Chart:** speed in the accent colour (pink), accuracy in accent2 (blue); both axes in five steps, the ms axis
+  in whole hundreds per step from 0 up past the slowest round (at least 1000 ms); the last 60 rounds; the newest round
+  and the hovered one drawn larger, a thin line marks the hovered round.
+- **PV264 Labels:** "Range", "Accidentals", "Chord width", "Notes" (shorter for the label column); tiles "rounds",
+  "best speed", "last speed", "last accuracy".
