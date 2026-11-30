@@ -371,6 +371,7 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D305 | Hints | **None:** the player keeps trying until it is found |
 | D306 | Wrong keys on the staff (owner: "it should show the note on screen that you pressed in red if you miss just like in the wait/train mode ... so we can know if we are below or above the correct note") | **Red ghosts as in Wait mode (D131):** each wrong key as a fading red notehead at its pitch beside the prompt |
 | D307 | Sound | **Your playing, plus UI sounds:** the keys sound as everywhere; a soft click on a hit and the low blip on a wrong key (UI sounds setting) |
+| D308 | Composer groups under Title (owner: "groups are not correctly sorted by title/recent") | **By the name as shown:** A–Z by the full name as on the card ("Alexander Borodin" under A), no longer by surname; Unknown composer last |
 
 ---
 
@@ -1016,6 +1017,9 @@ separate page from the play page on the main menu." → D295.
 - **D304 After:** **Summary + history (rec)** · Summary only.
 Owner, while it was being built: "it should show the note on screen that you pressed in red if you miss just like in the
 wait/train mode in playing regular pieces so we can know if we are below or above the correct note." → D306.
+
+### Round 71 (2026-11-30): composer group order
+- **D308 Title order of the groups:** **By name as shown** · Surname, shown first ("Bach, Johann Sebastian").
 
 ## 4. Pending proposals
 

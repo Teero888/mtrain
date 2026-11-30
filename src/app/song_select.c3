@@ -298,18 +298,11 @@ fn bool song_before(library::Entry* a, library::Entry* b, SongSort sort)
 	return compare_nocase(a.title, b.title) < 0;
 }
 
-<* Composers A-Z by surname (the last word: "Ludwig van Beethoven" under B), unknown ("") last. *>
+<* D308: composers A-Z by the name as shown ("Ludwig van Beethoven" under L), unknown ("") last. *>
 fn bool composer_before(String a, String b)
 {
 	if (a.len == 0 || b.len == 0) return a.len > b.len;
-	int c = compare_nocase(surname(a), surname(b));
-	return c != 0 ? c < 0 : compare_nocase(a, b) < 0;
-}
-
-fn String surname(String name)
-{
-	if (try sp = name.rindex_of_char(' ')) return name[sp + 1..];
-	return name;
+	return compare_nocase(a, b) < 0;
 }
 
 fn int compare_nocase(String a, String b)

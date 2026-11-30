@@ -1095,7 +1095,7 @@ parts of PV177-PV179 no longer apply.)
   the accent colour mixed into the background (stronger under the mouse and for the cursor), a 5 px accent stripe on
   the left, ▶ closed / ▼ open, the name in bold, "N pieces" at the right; pieces are indented 34 px more. Favorites
   first, named "★ Favorites"; a favorite's card has a ★ at its right; inside Favorites a card's second line names the
-  composer, inside a composer's group not. Groups A–Z by surname (the name's last word), Unknown composer last.
+  composer, inside a composer's group not. Groups A–Z by the name as shown (D308), Unknown composer last.
 - **PV237 The cursor (D293):** the cursor is on a card; reaching a piece selects it (panel, preview), resting on a
   group's card keeps the piece selected (marked by its stripe). Nav right on one of a group's pieces closes the group (the
   cursor goes to its card); nav left goes to the panel (it never could before: the search field
