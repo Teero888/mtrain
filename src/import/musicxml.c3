@@ -255,7 +255,7 @@ fn void? import_musicxml(Score* score, String text)
 	{
 		foreach (c : ident.children)
 		{
-			if (c.kind == START_ELEMENT && c.name == "creator" && attr(c, "type") == "composer") score.set_composer(c.text() ?? "");
+			if (c.kind == START_ELEMENT && c.name == "creator" && attr(c, "type") == "composer") score.set_composer(score::canonical_composer(c.text() ?? ""));
 		}
 	}
 

@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Teero888
 <*
  Standard MIDI File importer (D04). Formats 0 and 1, PPQ timing (SMPTE files are rejected), running status,
- note on/off pairing, sustain pedal (CC64), tempo / time-signature / key-signature / name meta events.
+ note on/off pairing, sustain pedal (CC64), tempo / time-signature / key-signature / name meta events; title and composer
+ from the first track (midimeta.c3).
  Hands are assigned by importer::assign_hands (D23), then convert::to_sheet writes the notes as notation (D24).
 *>
 module mtrain::importer;
@@ -174,7 +175,6 @@ fn void? import_midi(Score* score, char[] data)
 							case 0x03: // track name
 								// Older files write text in Windows-1252 ("Fantasie \xFCber"): stored as UTF-8.
 								info.name = score::text_to_utf8(m, tmem);
-								if (t == 0 && score.title.len == 0 && format == 0) score.set_title(info.name);
 							case 0x51: // tempo
 								if (mlen == 3) score.tempos.push({ tick, (double)((uint)m[0] << 16 | (uint)m[1] << 8 | m[2]) });
 							case 0x58: // time signature
@@ -213,11 +213,10 @@ fn void? import_midi(Score* score, char[] data)
 		r.pos = end;
 	}
 
-	// Title: first track name of a format 1 file if it looks like a title (not "Piano right").
-	if (format == 1 && tracks.len() > 0 && tracks[0].note_count == 0 && tracks[0].name.len && score.title.len == 0)
-	{
-		score.set_title(tracks[0].name);
-	}
+	// D288: title and composer from the first track's meta events.
+	MidiMeta meta = midi_meta(data, format);
+	score.set_title(meta.title);
+	score.set_composer(meta.composer);
 	build_measures_from_signatures(score, times.array_view(), keys.array_view(), raw_end(raw.array_view()));
 	foreach (&rn : raw)
 	{

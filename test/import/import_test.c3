@@ -444,3 +444,81 @@ fn void midi_text_in_windows_1252() @test
 	defer s.free();
 	assert(s.title == "Fantasie über", "title %s", s.title);
 }
+
+<* A track of meta events (type, text) then one note and the end. *>
+fn char[] meta_track(char[] types, String[] texts, bool note = true)
+{
+	DString d;
+	d.tinit();
+	foreach (i, t : types)
+	{
+		d.append_char(0x00);
+		d.append_char(0xFF);
+		d.append_char(t);
+		d.append_char((char)texts[i].len);
+		d.append(texts[i]);
+	}
+	if (note) d.append((String)(char[]){ 0x00, 0x90, 0x3C, 0x40, 0x83, 0x60, 0x80, 0x3C, 0x00 });
+	d.append((String)(char[]){ 0x00, 0xFF, 0x2F, 0x00 });
+	return (char[])d.str_view();
+}
+
+const char[*] PIANO_TRACK = { 0x00, 0x90, 0x3C, 0x40, 0x83, 0x60, 0x80, 0x3C, 0x00, 0x00, 0xFF, 0x2F, 0x00 };
+
+<* D287: composer spellings to one name; unknown names stay as written. *>
+fn void composer_names() @test
+{
+	assert(score::canonical_composer("Frediric Chopin") == "Frédéric Chopin");
+	assert(score::canonical_composer("Schubert") == "Franz Schubert");
+	assert(score::canonical_composer("Frans Liszt") == "Franz Liszt");
+	assert(score::canonical_composer("Mendelslsohn") == "Felix Mendelssohn");
+	assert(score::canonical_composer("Friedrich Buergmueller") == "Friedrich Burgmüller");
+	assert(score::canonical_composer("Friedrich Burgmüller") == "Friedrich Burgmüller", "accents fold");
+	assert(score::canonical_composer("Peter Tschaikowsky") == "Pyotr Ilyich Tchaikovsky");
+	assert(score::canonical_composer(" Robert Leonard ") == "Robert Leonard", "unknown kept");
+	assert(score::canonical_composer("") == "");
+}
+
+<* D288: piano-midi.de's meta events give the work and movement as the title, the first text as the composer. *>
+fn void midi_title_and_composer() @test
+{
+	// Format 1, a conductor track: two names, copyright, composer text, a tempo text.
+	char[] conductor = meta_track({ 3, 3, 2, 1, 1 }, { "Sonate KV 330", "1. Satz", "Copyright 1997 by Bernd Krueger",
+	                                                  "Mozart", "Allegro moderato" }, false);
+	Score s;
+	importer::import_midi(&s, smf(1, { conductor, &PIANO_TRACK }))!!;
+	assert(s.title == "Sonate KV 330 – 1. Satz" && s.composer == "Wolfgang Amadeus Mozart", "%s / %s", s.title, s.composer);
+	s.free();
+	// The first text is the sequencer (in the copyright line): the composer comes from "Name: " in the title.
+	conductor = meta_track({ 3, 2, 1 }, { "Mendelssohn: Lieder ohne Worte Opus 30 Nr. 2", "Copyright 2014 by Bernd Krueger",
+	                                     "Bernd Krueger" }, false);
+	importer::import_midi(&s, smf(1, { conductor, &PIANO_TRACK }))!!;
+	assert(s.title == "Lieder ohne Worte Opus 30 Nr. 2" && s.composer == "Felix Mendelssohn", "%s / %s", s.title, s.composer);
+	s.free();
+	// A tempo marking is no composer; a known surname in front of the title goes; spaces collapse.
+	conductor = meta_track({ 3, 3 }, { ": Sonate in C - 3. Satz", "Scherzo" }, false);
+	importer::import_midi(&s, smf(1, { conductor, &PIANO_TRACK }))!!;
+	assert(s.title == "Sonate in C - 3. Satz – Scherzo", "punctuation in front: %s", s.title);
+	s.free();
+	conductor = meta_track({ 3, 1 }, { "Chopin Prelude  No. 6", "Assai lento" }, false);
+	importer::import_midi(&s, smf(1, { conductor, &PIANO_TRACK }))!!;
+	assert(s.composer == "" && s.title == "Chopin Prelude No. 6", "%s / %s", s.title, s.composer);
+	s.free();
+	conductor = meta_track({ 3, 1 }, { "Chopin Prelude No. 6", "Frederic Chopin" }, false);
+	importer::import_midi(&s, smf(1, { conductor, &PIANO_TRACK }))!!;
+	assert(s.composer == "Frédéric Chopin" && s.title == "Prelude No. 6", "%s / %s", s.title, s.composer);
+	s.free();
+	// An unknown "Name: " is not taken for a composer.
+	conductor = meta_track({ 3 }, { "Kinderszenen: Träumerei" }, false);
+	importer::import_midi(&s, smf(1, { conductor, &PIANO_TRACK }))!!;
+	assert(s.composer == "" && s.title == "Kinderszenen: Träumerei", "%s / %s", s.title, s.composer);
+	s.free();
+	// A hand's track name after the title is not part of it; a track with notes gives no title (format 1).
+	conductor = meta_track({ 3, 3 }, { "Nocturne", "Piano right" }, false);
+	importer::import_midi(&s, smf(1, { conductor, &PIANO_TRACK }))!!;
+	assert(s.title == "Nocturne", "%s", s.title);
+	s.free();
+	importer::import_midi(&s, smf(1, { meta_track({ 3 }, { "Piano right" }), &PIANO_TRACK }))!!;
+	assert(s.title == "", "%s", s.title);
+	s.free();
+}
