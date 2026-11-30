@@ -403,6 +403,9 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D338 | Android test device | **The owner's phone/tablet over USB** (adb, USB debugging); no emulator |
 | D339 | Android screen edges (owner, first run on the phone: "there are borders on the side where system UI elements pop up, which shouldn't be there"; replaces PV283) | **The UI fills the whole screen**, also where the hidden system bars and the camera hole are; no safe-area inset |
 | D340 | Scrolling the piece list (owner: "right section on the play menu where you select your piece should be scrollable without selecting the pieces with the scroll wheel (or finger on android)"; changes the wheel moving the cursor) | **The wheel (touch: a finger drag, with a fling) moves only the view**, 1.5 cards per notch; the cursor and the selected piece stay. Moving the cursor (keys, MIDI, a click on a card) brings the view back to it. On touch screens a card acts on a tap, so a drag never picks one |
+| D341 | Linux release downloads | **Both:** an AppImage (SDL3, FluidSynth and the other libraries inside; built on Ubuntu 22.04 with linuxdeploy) and a tarball (bin/mtrain + resources, the system's libraries) |
+| D342 | Android release signing | **A release key in GitHub secrets** (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS), so releases update in place; versionCode = the workflow's run number |
+| D343 | When CI runs | **Every push and pull request** (Linux and Android builds, unit tests, files kept on the run) **and published releases** (the files attached to the release) |
 
 ---
 
@@ -1107,6 +1110,12 @@ Owner, seeing the app on their phone: "there are borders on the side where syste
 there" → D339 (no question asked; the owner stated it).
 Owner: "right section on the play menu where you select your piece should be scrollable without selecting the pieces with the
 scroll wheel (or finger on android)" → D340 (stated; the step per notch and the snap back are mine).
+
+### Round 79 (2026-11-30): GitHub Actions
+Owner: "set up github actions to compile for linux and android and uploading the artifacts when i create a release".
+- **D341 Linux format:** AppImage (rec) · Tarball, system libraries · **Both**.
+- **D342 APK signing:** **Release key in secrets (rec)** · Debug key in secrets · Unsigned APK.
+- **D343 Triggers:** **Releases + every push (rec)** · Releases only.
 
 ## 4. Pending proposals
 

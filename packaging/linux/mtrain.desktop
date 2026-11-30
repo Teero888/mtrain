@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=mtrain
+Comment=Piano trainer: practise from the sheet music with a MIDI keyboard
+Exec=mtrain
+Icon=mtrain
+Categories=Audio;Music;Education;
+Terminal=false

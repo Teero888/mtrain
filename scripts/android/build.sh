@@ -7,6 +7,8 @@
 #   scripts/android/build.sh --run      build, install and start it
 # Needs the SDK and NDK (D335): ANDROID_HOME (default /opt/android-sdk), NDK_HOME (default /opt/android-ndk).
 # SDL3 and FluidSynth are downloaded once (pinned versions, checked hashes) and built into build/android/prefix.
+# Release builds (CI): MTRAIN_KEYSTORE (+ MTRAIN_KEYSTORE_PASS, MTRAIN_KEY_ALIAS, MTRAIN_KEY_PASS) signs with that key
+# instead of the debug key, and the APK is not debuggable; MTRAIN_VERSION_NAME / MTRAIN_VERSION_CODE set its version.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -118,20 +120,32 @@ echo "package"
 rm -rf "$out/res-compiled"
 mkdir -p "$out/res-compiled"
 "$BT/aapt2" compile --dir android/res -o "$out/res-compiled/res.zip"
-# --debug-mode: a debug build (signed with the debug key), so adb run-as can look at mtrain's files
-"$BT/aapt2" link -o "$out/unaligned.apk" -I "$PLATFORM_JAR" --manifest android/AndroidManifest.xml --debug-mode \
-	--min-sdk-version $MIN_API --target-sdk-version $TARGET_API -A "$stage/assets" "$out/res-compiled/res.zip"
+# --debug-mode (without a release key): a debug build, so adb run-as can look at mtrain's files
+link_args=(--min-sdk-version $MIN_API --target-sdk-version $TARGET_API)
+[[ -z ${MTRAIN_KEYSTORE:-} ]] && link_args+=(--debug-mode)
+[[ -n ${MTRAIN_VERSION_NAME:-} ]] && link_args+=(--version-name "$MTRAIN_VERSION_NAME")
+[[ -n ${MTRAIN_VERSION_CODE:-} ]] && link_args+=(--version-code "$MTRAIN_VERSION_CODE")
+[[ -n ${MTRAIN_VERSION_NAME:-}${MTRAIN_VERSION_CODE:-} ]] && link_args+=(--replace-version) # over the manifest's
+"$BT/aapt2" link -o "$out/unaligned.apk" -I "$PLATFORM_JAR" --manifest android/AndroidManifest.xml "${link_args[@]}" \
+	-A "$stage/assets" "$out/res-compiled/res.zip"
 cp "$out/dex/classes.dex" "$stage/"
 (cd "$stage" && zip -q -0 -r ../unaligned.apk lib && zip -q -r ../unaligned.apk classes.dex)
 "$BT/zipalign" -f -P 16 4 "$out/unaligned.apk" "$out/aligned.apk"
-keystore=$HOME/.android/debug.keystore
-if [[ ! -f $keystore ]]; then
-	mkdir -p "$(dirname "$keystore")"
-	keytool -genkeypair -keystore "$keystore" -storepass android -keypass android -alias androiddebugkey \
-		-keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" > /dev/null 2>&1
+if [[ -n ${MTRAIN_KEYSTORE:-} ]]; then
+	# The release key (passwords from the environment, never on the command line)
+	export MTRAIN_KEY_PASS=${MTRAIN_KEY_PASS:-${MTRAIN_KEYSTORE_PASS:?MTRAIN_KEYSTORE_PASS is needed with MTRAIN_KEYSTORE}}
+	"$BT/apksigner" sign --ks "$MTRAIN_KEYSTORE" --ks-key-alias "${MTRAIN_KEY_ALIAS:-mtrain}" \
+		--ks-pass env:MTRAIN_KEYSTORE_PASS --key-pass env:MTRAIN_KEY_PASS --out "$out/mtrain.apk" "$out/aligned.apk"
+else
+	keystore=$HOME/.android/debug.keystore
+	if [[ ! -f $keystore ]]; then
+		mkdir -p "$(dirname "$keystore")"
+		keytool -genkeypair -keystore "$keystore" -storepass android -keypass android -alias androiddebugkey \
+			-keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" > /dev/null 2>&1
+	fi
+	"$BT/apksigner" sign --ks "$keystore" --ks-pass pass:android --key-pass pass:android --out "$out/mtrain.apk" \
+		"$out/aligned.apk"
 fi
-"$BT/apksigner" sign --ks "$keystore" --ks-pass pass:android --key-pass pass:android --out "$out/mtrain.apk" \
-	"$out/aligned.apk"
 rm -f "$out/unaligned.apk" "$out/aligned.apk" "$out/mtrain.apk.idsig"
 echo "built $out/mtrain.apk ($(du -h "$out/mtrain.apk" | cut -f1))"
 
