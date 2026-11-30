@@ -49,6 +49,7 @@ struct EngraveOptions
 {
 	bool measure_numbers;
 	bool hide_fingering;  // D168: Settings "Show fingering" off
+	bool no_time;         // no time signature at the start (sight-reading prompts, D303)
 	float staff_distance; // top line to top line; 0 = automatic (STAFF_GAP, widened so nothing collides)
 }
 
@@ -306,6 +307,7 @@ fn float Engraver.line_start(&self)
 	float x = 0.8f;
 	x = self.clefs(x, false) + 1.0f;
 	x = self.key_signature(x, {}, self.key) + 1.0f;
+	if (self.opt.no_time) return x + HEADER_PAD - MEASURE_PAD;
 	return self.time_signature(x, self.time, self.time_symbol) + HEADER_PAD - MEASURE_PAD;
 }
 
