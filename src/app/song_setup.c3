@@ -97,21 +97,39 @@ fn void App.draw_song_setup(&self)
 <* D316: one connected switch of the hand modes; true when another was picked. *>
 fn bool App.segmented(&self, String id_base, HandMode* m, float w)
 {
+	String[HandMode::values.len] labels;
+	foreach (i, mode : HandMode::values) labels[i] = hand_mode_label(mode);
+	int sel = m.ordinal;
+	if (!self.switch_row(id_base, &labels, &sel, w)) return false;
+	*m = HandMode::values[sel];
+	return true;
+}
+
+<* One connected switch of choices (D316, D321), w wide (0: the rest of the row); true when another was picked. *>
+fn bool App.switch_row(&self, String id_base, String[] labels, int* sel, float w = 0)
+{
 	Ui* u = &self.ui;
 	float row = u.theme.widget_h;
 	gfx::Rect r = u.next_rect(w, row);
 	self.r.rounded_rect(r, row / 2, u.theme.panel_hover);
-	int n = (int)HandMode::values.len;
-	float sw = r.w / n;
+	// Each cell as wide as its label, the room left shared out evenly (squeezed alike when short of room).
+	float pad = 24;
+	float sum = 0;
+	foreach (text : labels) sum += u.font_semibold.measure(text, u.theme.text_size) + pad;
+	float extra = (r.w - sum) / labels.len;
+	float squeeze = sum > r.w ? r.w / sum : 1;
+	float cx = r.x;
 	bool changed = false;
-	foreach (i, mode : HandMode::values)
+	foreach (i, text : labels)
 	{
-		gfx::Rect cell = { r.x + sw * i, r.y, sw, row };
-		String label = string::tformat("%s%s-%s", hand_mode_label(mode), id_base, mode.key);
-		ulong id = u.id(label);
-		bool clicked = u.clickable(id, cell, hand_mode_label(mode));
+		float tw = u.font_semibold.measure(text, u.theme.text_size) + pad;
+		float sw = squeeze < 1 ? tw * squeeze : tw + extra;
+		gfx::Rect cell = { cx, r.y, sw, row };
+		cx += sw;
+		ulong id = u.id(string::tformat("%s%s-%d", text, id_base, i));
+		bool clicked = u.clickable(id, cell, text);
 		float hover = u.animate(id, u.mouse_over(cell) ? 1 : 0);
-		bool on = *m == mode;
+		bool on = *sel == i;
 		if (on)
 		{
 			self.r.rounded_rect(cell.shrink(3), (row - 6) / 2, u.theme.accent);
@@ -120,11 +138,11 @@ fn bool App.segmented(&self, String id_base, HandMode* m, float w)
 		{
 			self.r.rounded_rect(cell.shrink(3), (row - 6) / 2, u.theme.accent.with_alpha(0.2f * hover));
 		}
-		u.text_in(u.font_semibold, hand_mode_label(mode), cell, u.theme.text_size, on ? u.theme.text : u.theme.text_dim, 0.5f);
+		u.text_in(u.font_semibold, text, cell, u.theme.text_size, on ? u.theme.text : u.theme.text_dim, 0.5f);
 		u.nav_ring(id, cell.shrink(2), (row - 4) / 2);
 		if (clicked && !on)
 		{
-			*m = mode;
+			*sel = (int)i;
 			changed = true;
 		}
 	}

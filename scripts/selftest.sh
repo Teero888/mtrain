@@ -34,6 +34,13 @@ printf '[piece]\ntitle = Results Test\nformat = musicxml\noriginal_name = featur
 mkdir -p "$xdg/config/mtrain"
 sight_ini='[sight]\nclef = grand\nlowest = C2\nhighest = C6\naccidentals = keys\nchord = 3\nspan = 12\nlength = 10\n'
 printf "$sight_ini" > "$xdg/config/mtrain/settings.ini"
+# Made-up rounds with that setup, for the setup's tiles and its speed and accuracy chart (D321).
+{
+	echo "time,clef,lo,hi,accidentals,chord,span,length,fifths,avg_ms,median_ms,first_try,total_s,notes"
+	for i in 1 2 3 4 5 6 7 8; do
+		echo "$((now - (9 - i) * 86400)),grand,36,84,keys,3,12,10,0,$((2600 - i * 180 + (i % 3) * 150)).0,$((2400 - i * 170)).0,$((4 + i * 7 / 10 - (i % 4 == 2))),$((30 - i)).0,10"
+	done
+} > "$xdg/data/mtrain/sight.csv"
 fail=0
 for screen in menu songs hub renderer text ui midi audio settings bindings library sight; do
 	log="build/shots/$screen.log"

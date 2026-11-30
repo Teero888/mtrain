@@ -248,7 +248,7 @@ fn void App.sight_open(&self)
 	self.sight_fields();
 	ss.phase = SETUP;
 	self.screen = SIGHT;
-	self.ui.nav_focus = self.ui.id(i18n::tr("sight.start"));
+	self.ui.nav_focus = self.ui.id(SIGHT_START_ID);
 }
 
 fn void App.sight_set_note(&self, String s)
@@ -305,7 +305,7 @@ fn void App.sight_back(&self)
 		return;
 	}
 	ss.phase = SETUP;
-	self.ui.nav_focus = self.ui.id(i18n::tr("sight.start"));
+	self.ui.nav_focus = self.ui.id(SIGHT_START_ID);
 }
 
 <* A key of the MIDI keyboard (D298, D299). *>
@@ -411,45 +411,64 @@ fn void App.draw_sight(&self)
 	}
 }
 
+const String SIGHT_START_ID = "###sight-start";
+
+<* D321: a label in the setup's label column, its control to the right of it. *>
+fn void App.sight_row_label(&self, String text, float w)
+{
+	Ui* u = &self.ui;
+	gfx::Rect r = u.next_rect(w, u.theme.widget_h);
+	u.text_in(u.font, text, r, u.theme.text_size, u.theme.text_dim, 0);
+}
+
+<*
+ D321 (owner: "the left UI needs a rework since it does not look great and could have better UX. also remove the long
+ feature descriptions"): a label column with each choice one connected switch (as D316), the chord width only for
+ chords, and a big Start at the bottom right saying how many notes it starts.
+*>
 fn void App.draw_sight_setup(&self)
 {
 	SightScreen* ss = &self.sight;
 	Ui* u = &self.ui;
 	float w = self.r.view_w;
 	float h = self.r.view_h;
+	float row = u.theme.widget_h;
 	u.text_in(&self.fonts.bold, i18n::tr("screen.sight"), { 40, 16, w - 80, 34 }, 26, u.theme.text);
-	float lw = math::min(560.0f, w * 0.45f);
+	float lw = math::min(600.0f, w * 0.42f);
 	gfx::Rect left = { 40, 72, lw, h - 112 };
 	gfx::Rect right = { 40 + lw + 24, 72, w - lw - 104, h - 112 };
 	Setup s = self.sight_setup();
 	Setup before = s;
 	u.begin_panel(left, i18n::tr("sight.setup"));
-	u.paragraph(i18n::tr("sight.intro"), u.theme.text_dim, 15);
-	u.space(4);
+	u.space(8);
+	String[*] row_keys = { "sight.clef", "sight.range", "sight.accidentals", "sight.notes_at_once", "sight.span", "sight.length" };
+	float label_w = 0;
+	foreach (k : row_keys) label_w = math::max(label_w, u.font.measure(i18n::tr(k), u.theme.text_size));
+	label_w += 20;
 	// Clef: picking one sets its usual range.
-	u.label(i18n::tr("sight.clef"), u.theme.text_dim, 14);
-	u.begin_row(u.theme.widget_h);
-	foreach (c : sight::Clef::values)
+	u.begin_row(row);
+	self.sight_row_label(i18n::tr("sight.clef"), label_w);
+	String[sight::Clef::values.len] clefs;
+	foreach (i, c : sight::Clef::values) clefs[i] = i18n::tr(c.key);
+	int clef = s.clef.ordinal;
+	if (self.switch_row("##sight-clef", &clefs, &clef))
 	{
-		if (u.button(i18n::tr(c.key), 0, s.clef == c) && s.clef != c)
-		{
-			s.clef = c;
-			c.default_range(&s.lo, &s.hi);
-		}
+		s.clef = sight::Clef::values[clef];
+		s.clef.default_range(&s.lo, &s.hi);
 	}
 	u.end_row();
 	// The range (D302), as note names.
-	u.label(i18n::tr("sight.range"), u.theme.text_dim, 14);
-	u.begin_row(u.theme.widget_h);
+	u.begin_row(row);
+	self.sight_row_label(i18n::tr("sight.range"), label_w);
 	foreach (i, d : (DString*[2]){ &ss.lo_text, &ss.hi_text })
 	{
 		if (i == 1)
 		{
-			gfx::Rect dash = u.next_rect(16, u.theme.widget_h);
+			gfx::Rect dash = u.next_rect(16, row);
 			u.text_in(&self.fonts.regular, "–", dash, 18, u.theme.text_dim, 0.5f);
 		}
 		Layout* l = u.layout();
-		u.push_layout({ l.x, l.y, 84, u.theme.widget_h });
+		u.push_layout({ l.x, l.y, 84, row });
 		if (u.text_input(i == 0 ? "##sight-lo" : "##sight-hi", d, i == 0 ? "C4" : "C6"))
 		{
 			// A valid name applies at once.
@@ -463,46 +482,70 @@ fn void App.draw_sight_setup(&self)
 	int klo, khi;
 	if (self.key_range(&klo, &khi))
 	{
+		u.space(8);
 		String kb = string::tformat(i18n::tr("sight.keyboard_range"), shown_note(klo), shown_note(khi));
-		gfx::Rect kr = u.next_rect(self.fonts.regular.measure(kb, 14) + 8, u.theme.widget_h);
-		u.text_in(&self.fonts.regular, kb, kr, 14, u.theme.text_dim, 0);
+		u.text_in(&self.fonts.regular, kb, u.next_rect(0, row), 14, u.theme.text_dim, 0);
 	}
 	u.end_row();
 	// Sharps and flats (D301).
-	u.label(i18n::tr("sight.accidentals"), u.theme.text_dim, 14);
-	u.begin_row(u.theme.widget_h);
-	foreach (a : sight::Accidentals::values) if (u.button(i18n::tr(a.key), 0, s.acc == a)) s.acc = a;
+	u.begin_row(row);
+	self.sight_row_label(i18n::tr("sight.accidentals"), label_w);
+	String[sight::Accidentals::values.len] accs;
+	foreach (i, a : sight::Accidentals::values) accs[i] = i18n::tr(a.key);
+	int acc = s.acc.ordinal;
+	if (self.switch_row("##sight-acc", &accs, &acc)) s.acc = sight::Accidentals::values[acc];
 	u.end_row();
 	// Notes at once (D297) and, for chords, how wide.
-	u.label(i18n::tr("sight.notes_at_once"), u.theme.text_dim, 14);
-	u.begin_row(u.theme.widget_h);
-	for (int n = 1; n <= sight::MAX_CHORD; n++)
-	{
-		String label = n == 1 ? i18n::tr("sight.single") : string::tformat("%d##chord%d", n, n);
-		if (u.button(label, n == 1 ? 0 : 56, s.chord == n)) s.chord = n;
-	}
+	u.begin_row(row);
+	self.sight_row_label(i18n::tr("sight.notes_at_once"), label_w);
+	String[sight::MAX_CHORD] sizes;
+	for (int n = 1; n <= sight::MAX_CHORD; n++) sizes[n - 1] = string::tformat("%d", n);
+	int chord = s.chord - 1;
+	if (self.switch_row("##sight-chord", &sizes, &chord)) s.chord = chord + 1;
 	u.end_row();
+	int[*] spans = { 7, 9, 12, 16 };
 	if (s.chord > 1)
 	{
-		u.label(i18n::tr("sight.span"), u.theme.text_dim, 14);
-		u.begin_row(u.theme.widget_h);
-		foreach (i, semis : (int[*]){ 7, 9, 12, 16 })
+		u.begin_row(row);
+		self.sight_row_label(i18n::tr("sight.span"), label_w);
+		String[spans.len] span_labels;
+		int span = -1;
+		foreach (i, semis : spans)
 		{
-			String label = i18n::tr(string::tformat("sight.span_%d", semis));
-			if (u.button(label, 0, s.span == semis)) s.span = semis;
+			span_labels[i] = i18n::tr(string::tformat("sight.span_%d", semis));
+			if (s.span == semis) span = (int)i;
 		}
+		if (self.switch_row("##sight-span", &span_labels, &span)) s.span = spans[span];
 		u.end_row();
 	}
-	u.label(i18n::tr("sight.length"), u.theme.text_dim, 14);
-	u.begin_row(u.theme.widget_h);
-	foreach (n : (int[*]){ 10, 20, 30, 50 })
+	int[*] lengths = { 10, 20, 30, 50 };
+	u.begin_row(row);
+	self.sight_row_label(i18n::tr("sight.length"), label_w);
+	String[lengths.len] length_labels;
+	int length = -1;
+	foreach (i, n : lengths)
 	{
-		if (u.button(string::tformat("%d##len%d", n, n), 64, s.length == n)) s.length = n;
+		length_labels[i] = string::tformat("%d", n);
+		if (s.length == n) length = (int)i;
 	}
-	u.space(16);
-	if (u.button(i18n::tr("sight.start"), 180, true)) self.sight_start();
+	if (self.switch_row("##sight-len", &length_labels, &length)) s.length = lengths[length];
 	u.end_row();
-	if (ss.note.len) u.label(ss.note, u.theme.text_dim, 15);
+	if (ss.note.len)
+	{
+		u.space(4);
+		u.paragraph(ss.note, u.theme.text_dim, 15);
+	}
+	// Start, at the bottom right, saying what it starts.
+	float start_h = math::round(row * 1.15f);
+	Layout* l = u.layout();
+	String label = string::tformat(i18n::tr("sight.start_n"), s.length);
+	float bw = math::max(220.0f, self.fonts.semibold.measure(label, u.theme.text_size) + 80);
+	u.push_layout({ l.area.right() - bw, l.area.bottom() - start_h - u.theme.spacing, bw, start_h }); // (the button's spacing ends at the bottom)
+	Theme t = u.theme;
+	u.theme.widget_h = start_h;
+	if (u.button(string::tformat("▶  %s%s", label, SIGHT_START_ID), bw, true)) self.sight_start();
+	u.theme = t;
+	u.pop_layout();
 	u.end_panel();
 	self.sight_store(s);
 	if (s.clef != before.clef) self.sight_fields(); // (typing in a field leaves it as typed)
@@ -512,7 +555,9 @@ fn void App.draw_sight_setup(&self)
 	u.end_panel();
 }
 
-<* Past rounds with this setup: their count, the best and last average, and a chart of the averages. *>
+fn double RoundRecord.first_pct(&self) => self.notes ? 100.0 * self.first_try / self.notes : 0.0;
+
+<* D321: past rounds with this setup: tiles (rounds, best and last speed, last accuracy) over the chart. *>
 fn void App.draw_sight_history(&self, gfx::Rect panel, Setup* s)
 {
 	Ui* u = &self.ui;
@@ -527,54 +572,101 @@ fn void App.draw_sight_history(&self, gfx::Rect panel, Setup* s)
 	double best = same[0].avg_ms;
 	foreach (&r : same) best = math::min(best, r.avg_ms);
 	RoundRecord* last = &same[^1];
-	u.label(string::tformat(i18n::tr(same.len() == 1 ? "sight.rounds_summary_one" : "sight.rounds_summary"), same.len(), best, last.avg_ms,
-	                        last.notes ? 100.0 * last.first_try / last.notes : 0.0), u.theme.text, 16);
+	String[4] values = {
+		string::tformat("%d", same.len()), string::tformat("%.0f ms", best), string::tformat("%.0f ms", last.avg_ms),
+		string::tformat("%.0f %%", last.first_pct()),
+	};
+	String[4] labels = { i18n::tr("sight.stat_rounds"), i18n::tr("sight.stat_best"), i18n::tr("sight.stat_last"), i18n::tr("sight.stat_last_acc") };
+	Color[4] inks = { u.theme.text, u.theme.accent, u.theme.accent, u.theme.accent2 };
+	float th = 50;
+	gfx::Rect tiles = u.next_rect(0, th);
+	float gap = u.theme.spacing;
+	float tw = (tiles.w - gap * 3) / 4;
+	for (int i = 0; i < 4; i++)
+	{
+		gfx::Rect t = { tiles.x + (tw + gap) * i, tiles.y, tw, th };
+		self.r.rounded_rect(t, 14, u.theme.panel_hover.with_alpha(0.7f));
+		u.text_in(&self.fonts.bold, values[i], { t.x + 14, t.y + 3, t.w - 28, 26 }, 20, inks[i]);
+		u.text_in(u.font, labels[i], { t.x + 14, t.y + 28, t.w - 28, 18 }, 13, u.theme.text_dim);
+	}
 	Layout* l = u.layout();
-	gfx::Rect g = { l.x + 56, l.y + 16, l.area.w - 72, math::max(80.0f, panel.bottom() - l.y - 56) };
-	self.draw_ms_chart(g, same.array_view());
+	gfx::Rect g = { l.x + 56, l.y + 36, l.area.w - 112, math::max(80.0f, panel.bottom() - l.y - 96) };
+	self.draw_sight_chart(g, same.array_view());
 }
 
-<* Average ms per round, oldest left, on an axis from 0 up to the slowest (rounded up to a second). *>
-fn void App.draw_ms_chart(&self, gfx::Rect g, RoundRecord[] rounds)
+<*
+ D321 (owner: "the right graph also needs to plot the accuracy and not just the speed"; picked one chart, two axes):
+ each round's average ms (left axis, accent) and first-try % (right axis, 0-100 %, accent2), oldest left. The axes
+ share five steps; hovering a round shows both and when.
+*>
+fn void App.draw_sight_chart(&self, gfx::Rect g, RoundRecord[] rounds)
 {
 	Ui* u = &self.ui;
 	Theme* t = &u.theme;
 	if (rounds.len > 60) rounds = rounds[^60..];
-	double top = 1000;
-	foreach (&r : rounds) top = math::max(top, math::ceil(r.avg_ms / 1000) * 1000);
-	double step = top <= 2000 ? 250 : top <= 4000 ? 500 : 1000;
-	for (double v = 0; v <= top + 0.5; v += step)
+	const int STEPS = 5;
+	double slowest = 1000;
+	foreach (&r : rounds) slowest = math::max(slowest, r.avg_ms);
+	double top = math::ceil(slowest / STEPS / 100) * 100 * STEPS; // steps of whole hundreds
+	for (int k = 0; k <= STEPS; k++)
 	{
-		float y = g.bottom() - (float)(v / top) * g.h;
-		self.r.rect({ g.x, y, g.w, 1 }, t.border.fade(v == 0 ? 3.0f : 1.0f));
-		u.text_in(&self.fonts.regular, string::tformat("%.0f", v), { g.x - 56, y - 8, 48, 16 }, 13, t.text_dim, 1);
+		float y = g.bottom() - (float)k / STEPS * g.h;
+		self.r.rect({ g.x, y, g.w, 1 }, t.border.fade(k == 0 ? 3.0f : 1.0f));
+		u.text_in(&self.fonts.regular, string::tformat("%.0f", top * k / STEPS), { g.x - 56, y - 8, 48, 16 }, 13, t.text_dim, 1);
+		u.text_in(&self.fonts.regular, string::tformat("%d %%", 100 * k / STEPS), { g.right() + 8, y - 8, 48, 16 }, 13, t.text_dim, 0);
 	}
-	u.text_in(&self.fonts.regular, "ms", { g.x - 56, g.y - 26, 48, 16 }, 13, t.text_dim, 1);
+	// The axes' names in their lines' colours, and a legend under the chart.
+	u.text_in(&self.fonts.semibold, "ms", { g.x - 56, g.y - 30, 48, 16 }, 13, t.accent, 1);
+	u.text_in(&self.fonts.semibold, "%", { g.right() + 8, g.y - 30, 48, 16 }, 13, t.accent2, 0);
+	float lx = g.x;
+	foreach (i, key : (String[2]){ "sight.legend_speed", "sight.legend_accuracy" })
+	{
+		Color c = i == 0 ? t.accent : t.accent2;
+		String text = i18n::tr(key);
+		self.r.circle(lx + 5, g.bottom() + 26, 5, c);
+		u.text_in(&self.fonts.regular, text, { lx + 16, g.bottom() + 17, 400, 18 }, 14, t.text_dim, 0);
+		lx += 16 + self.fonts.regular.measure(text, 14) + 28;
+	}
 	sz n = rounds.len;
 	float dx = n > 1 ? g.w / (float)(n - 1) : 0;
-	float px, py;
+	float[2] px, py;
+	int hovered = -1;
 	foreach (i, &r : rounds)
 	{
 		float x = n > 1 ? g.x + dx * i : g.x + g.w / 2;
-		float y = g.bottom() - (float)(r.avg_ms / top) * g.h;
-		if (i > 0) self.r.line(px, py, x, y, 2.5f, t.accent);
-		px = x;
-		py = y;
+		float[2] y = { g.bottom() - (float)(r.avg_ms / top) * g.h, g.bottom() - (float)(r.first_pct() / 100) * g.h };
+		for (int k = 0; k < 2; k++)
+		{
+			if (i > 0) self.r.line(px[k], py[k], x, y[k], 2.5f, k == 0 ? t.accent : t.accent2);
+			px[k] = x;
+			py[k] = y[k];
+		}
+		float half = n > 1 ? dx / 2 : g.w / 2;
+		if (u.mouse_over({ x - half, g.y, half * 2, g.h })) hovered = (int)i;
 	}
 	foreach (i, &r : rounds)
 	{
 		float x = n > 1 ? g.x + dx * i : g.x + g.w / 2;
-		float y = g.bottom() - (float)(r.avg_ms / top) * g.h;
-		bool last = i + 1 == n;
-		self.r.circle(x, y, last ? 6 : 4, last ? t.text : t.accent);
-		if (u.mouse_over({ x - 8, y - 8, 16, 16 }))
+		float[2] y = { g.bottom() - (float)(r.avg_ms / top) * g.h, g.bottom() - (float)(r.first_pct() / 100) * g.h };
+		bool big = i + 1 == n || i == hovered;
+		if (i == hovered) self.r.rect({ x - 0.5f, g.y, 1, g.h }, t.border.fade(2.0f));
+		for (int k = 0; k < 2; k++)
 		{
-			String tip = string::tformat(i18n::tr("sight.chart_tip"), r.avg_ms, r.notes ? 100.0 * r.first_try / r.notes : 0.0, ago_text(r.time));
-			float tw = self.fonts.regular.measure(tip, 14) + 20;
-			gfx::Rect box = { math::min(x + 10, g.right() - tw), y - 36, tw, 26 };
-			self.r.rounded_rect(box, 6, t.panel_hover);
-			u.text_in(&self.fonts.regular, tip, box, 14, t.text, 0.5f);
+			Color c = k == 0 ? t.accent : t.accent2;
+			self.r.circle(x, y[k], big ? 6 : 4, c);
+			if (big) self.r.circle(x, y[k], 2.5f, t.text);
 		}
+	}
+	if (hovered >= 0)
+	{
+		RoundRecord* r = &rounds[hovered];
+		float x = n > 1 ? g.x + dx * hovered : g.x + g.w / 2;
+		float y = math::min(g.bottom() - (float)(r.avg_ms / top) * g.h, g.bottom() - (float)(r.first_pct() / 100) * g.h);
+		String tip = string::tformat(i18n::tr("sight.chart_tip"), r.avg_ms, r.first_pct(), ago_text(r.time));
+		float tw = self.fonts.regular.measure(tip, 14) + 20;
+		gfx::Rect box = { math::clamp(x - tw / 2, g.x, g.right() - tw), math::max(g.y - 30, y - 40), tw, 26 };
+		self.r.rounded_rect(box, 6, t.panel_hover);
+		u.text_in(&self.fonts.regular, tip, box, 14, t.text, 0.5f);
 	}
 }
 
@@ -713,7 +805,7 @@ fn void App.draw_sight_results(&self)
 	List{RoundRecord} same;
 	same.tinit();
 	foreach (&x : sight::load_rounds_temp(self.profile_dir)) if (x.setup.same(&r.setup)) same.push(*x);
-	self.draw_ms_chart({ 100, gy + 40, w - 200, math::max(60.0f, h - gy - 140) }, same.array_view());
+	self.draw_sight_chart({ 100, gy + 60, w - 200, math::max(60.0f, h - gy - 190) }, same.array_view());
 	u.push_layout({ 40, h - 80, w - 80, u.theme.widget_h });
 	u.begin_row(u.theme.widget_h);
 	if (u.button(i18n::tr("sight.again"), 200, true)) self.sight_start();
