@@ -1145,3 +1145,7 @@ parts of PV177-PV179 no longer apply.)
   round with the same setup (clef, range, sharps and flats, notes at once, width for chords, length; the key of a
   key-signature round not included), the last 60, axis rounded up to a second, hover for the round. `sight.csv` one
   line per finished round. Enter on Another round, Esc to the setup.
+
+## Song select sort in the config (D291; 2026-11-30)
+- **PV245 Kept sort:** `[songs] sort = title | last_played`, default title; changed by the sort buttons, read each time
+  Song select opens, saved with the other settings when mtrain closes.

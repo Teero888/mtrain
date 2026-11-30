@@ -35,6 +35,9 @@ enum SongSort : char (String key)
 	LAST_PLAYED { "songs.sort_last_played" },
 }
 
+<* The sort's name in the config ([songs] sort): the key after "songs.sort_". *>
+fn String SongSort.config_name(self) => self.key[11..];
+
 <* D289: a group of the carousel: a composer's pieces, or the favourites (D290). *>
 struct SongGroup
 {
@@ -155,6 +158,7 @@ fn void App.songs_enter(&self)
 {
 	SongSelect* ss = &self.songs;
 	ss.loader.start();
+	foreach (srt : SongSort::values) if (srt.config_name() == self.settings.songs_sort) ss.sort = srt; // kept in the config
 	self.songs_refresh();
 	ss.scroll = self.songs_cursor_y();
 	self.ui.focus = self.ui.id(SONGS_SEARCH);
@@ -789,6 +793,8 @@ fn void App.draw_song_select(&self)
 		if (u.button(label, 0, ss.sort == srt))
 		{
 			ss.sort = srt;
+			free(self.settings.songs_sort);
+			self.settings.songs_sort = srt.config_name().copy(mem);
 			self.songs_refresh();
 		}
 	}

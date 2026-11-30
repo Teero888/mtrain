@@ -70,6 +70,8 @@ struct Settings
 	int sight_chord;         // 1-4
 	int sight_span;          // semitones
 	int sight_length;        // prompts per round
+	// [songs]
+	String songs_sort;       // D291: title | last_played
 	// [interface]
 	String language;         // D43
 	String last_folder;      // D87: folder the file browser showed last ("" = home)
@@ -112,6 +114,7 @@ fn void Settings.set_defaults(&self)
 		.sight_chord = 1,
 		.sight_span = 12,
 		.sight_length = 30,
+		.songs_sort = "title".copy(mem),
 		.language = "en".copy(mem),
 		.last_folder = "".copy(mem),
 		.colors = default_colors(),
@@ -149,8 +152,8 @@ fn ThemeColors default_colors()
 
 fn void Settings.free_strings(&self)
 {
-	String[9] owned = { self.audio_backend, self.soundfont, self.disabled_sources, self.language, self.last_folder,
-	                    self.last_keyboard, self.key_ranges, self.sight_clef, self.sight_acc };
+	String[10] owned = { self.audio_backend, self.soundfont, self.disabled_sources, self.language, self.last_folder,
+	                     self.last_keyboard, self.key_ranges, self.sight_clef, self.sight_acc, self.songs_sort };
 	foreach (s : owned)
 	{
 		if (s.ptr) free(s);
@@ -164,6 +167,7 @@ fn void Settings.free_strings(&self)
 	self.last_folder = {};
 	self.sight_clef = {};
 	self.sight_acc = {};
+	self.songs_sort = {};
 }
 
 fn void replace(String* s, String v) @private
@@ -202,6 +206,7 @@ fn void Settings.apply_doc(&self, IniDoc* doc)
 	if (try v = doc.get("midi", "last_keyboard")) replace(&self.last_keyboard, v);
 	if (try v = doc.get("sight", "clef")) replace(&self.sight_clef, v);
 	if (try v = doc.get("sight", "accidentals")) replace(&self.sight_acc, v);
+	if (try v = doc.get("songs", "sort")) replace(&self.songs_sort, v);
 	if (try v = doc.get("sight", "lowest")) if (try n = score::parse_note_name(v)) self.sight_lo = n;
 	if (try v = doc.get("sight", "highest")) if (try n = score::parse_note_name(v)) self.sight_hi = n;
 	if (try v = doc.get_int("sight", "chord")) self.sight_chord = (int)math::clamp(v, 1L, 4L);
@@ -294,6 +299,8 @@ fn void Settings.to_doc(&self, IniDoc* doc)
 	doc.set_int("sight", "chord", self.sight_chord);
 	doc.set_int("sight", "span", self.sight_span);
 	doc.set_int("sight", "length", self.sight_length);
+	doc.set_comment("songs", "Song select: sort title | last_played");
+	doc.set("songs", "sort", self.songs_sort);
 	doc.set("interface", "language", self.language);
 	doc.set_comment("files", "File browser: last folder shown, hidden files");
 	doc.set("files", "last_folder", self.last_folder);
