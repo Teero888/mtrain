@@ -1110,3 +1110,38 @@ parts of PV177-PV179 no longer apply.)
   composer line shows only when there is a composer; a piece selected in Favorites that is
   unstarred moves to its composer's group.
 
+## Sight-reading (D295-D307; 2026-11-30)
+
+`src/sight/sight.c3` (setup, choosing notes, a round, the files), `src/app/sight_screen.c3` (the screen),
+`test/sight/sight_test.c3`; `--selftest sight [--sight-start [--sight-bot]]` for screenshots.
+- **PV238 The setup:** Clef (Treble C4–C6, Bass C2–C4, Grand staff C2–C6; choosing one sets that range), the range as
+  two note-name fields, Sharps and flats (None / On the notes / Key signatures), Notes at once (single, 2, 3, 4), for
+  chords their width (a fifth 7, sixth 9, octave 12, tenth 16 semitones), notes per round (10 / 20 / 30 / 50, default
+  30). Saved in settings.ini `[sight]`. Start narrows the range to the keyboard's (Settings → Keyboards) and says so;
+  less than 5 keys left refuses with a line.
+- **PV239 Choosing notes:** "On the notes": white keys as naturals, each black key as ♯ or ♭ (both spellings are
+  candidates; no E♯ / C♭). Key signatures: one of the 13 from 6 flats to 6 sharps per round, the notes of its major
+  scale spelled through it. Grand staff: middle C and up on the top staff. A chord: a weighted bottom note, then
+  random others on its staff above it within the width, one per letter (no F with F♯), lowest first; never the same
+  prompt twice in a row when there is a choice.
+- **PV240 Adapting (D300):** per note as read (clef + spelled pitch, "G:F#4"): a moving average of its time (newest
+  weight 0.3) and of "a wrong key first"; weight = (its time / the median over notes seen)² × (1 + 3 × misses),
+  0.3–6; never shown: 2. A chord's time counts for each of its notes. `sight_notes.csv` (rewritten after each round).
+- **PV241 Timing:** from the frame the prompt is first drawn plus the visual offset (Settings → Timing, D72) to the
+  MIDI timestamp of the key that completes it. A chord's keys must each be struck after it appeared (keys held from
+  the last one don't count). Outside a round (get ready, results) keys count for nothing. During a round the binding
+  context is the play one, so MIDI keys bound to menu actions don't steer the screen; Esc goes back to the setup and
+  drops the round.
+- **PV242 The round screen:** "Get ready…" 1.2 s; the prompt engraved by the real engraver (a bar of whole notes, no
+  time signature) up to 26 px per staff space; the hit pop-up (ms, "first try" / "N tries") in its own band above,
+  rising and fading over 1.3 s; colours: green under 800 ms, yellow under 1600 ms, red from 1600 ms or after a wrong
+  key; a wrong key tints the prompt red for 0.35 s and puts "try N" under it; the trail: the last 10 hits (notes,
+  ms, ×attempts) with a colour bar. UI sounds: click on a hit, the combo-break blip on a wrong key.
+- **PV243 Ghosts (D306):** each wrong key of the prompt as a red notehead (with ledger lines and an accidental when
+  the key needs one) 3.8 staff spaces right of the prompt, up to three side by side, fading over 1.2 s (as D131);
+  on the grand staff on the staff the key belongs to; cleared when the prompt is hit.
+- **PV244 Results and history:** Average, Median, First try %, Total time (first prompt shown to last hit); the 5
+  slowest prompts (those with a wrong key first ranked first), engraved with their time; the chart: average ms per
+  round with the same setup (clef, range, sharps and flats, notes at once, width for chords, length; the key of a
+  key-signature round not included), the last 60, axis rounded up to a second, hover for the round. `sight.csv` one
+  line per finished round. Enter on Another round, Esc to the setup.

@@ -358,6 +358,19 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D292 | Keys in the grouped carousel | **Up / down cross groups:** piece by piece, on into the next or previous group, which opens; Page Up / Page Down jump to the previous / next group (**changed by D293:** groups open only when asked) |
 | D293 | Opening and closing groups (owner: "i would like to open and close author groups with the right arrow button (or whatever is binded) or enter") | **Nav right or Enter on a group's card:** up / down move over every card, groups' and pieces', and a group opens only when asked; nav right (as bound: Right, Ctrl+F) or Enter on a group's card opens or closes it; any number can be open; nav left keeps moving to the panel (owner: "the left arrow key should work as normal and not interact with the groups ... right arrow should both open and close the groups") |
 | D294 | How groups look (owner: "the groups needs to be visually different from the pieces") | **A different kind of card:** lower, flat bands in the accent colour with an open / closed arrow and the count at the right; pieces stay the round dark cards, further right |
+| D295 | Sight-reading training (owner: "random notes pop up on a sheet and you have to play them. it instantly tells you how many milliseconds and how many attempts you took ... basically like aimlabs aim trainer ... a separate page from the play page on the main menu") | **Its own screen from the main menu** (Sight-reading, under Play): setup, rounds, results |
+| D296 | How a session is made up | **Rounds of N notes:** each note's ms and attempts shown as soon as it is hit; a summary at the end (average, median, first-try %, slowest notes) kept in the history |
+| D297 | What appears | **Single notes, or chords as a setup option:** one prompt at a time; chords of 2–4 notes (setup) up to a set width (a fifth, sixth, octave or tenth), counted when all their keys are down together |
+| D298 | Octaves | **The exact key only** |
+| D299 | A wrong key | **The note stays, one more attempt:** the timer keeps running, the note flashes red |
+| D300 | Which notes come | **Adapting:** notes the player is slow on or misses come up more often, remembered across sessions |
+| D301 | Sharps and flats | **Three levels:** none (white keys), written on the notes, or a random key signature per round (the notes of that key) |
+| D302 | The setup | **Clef (treble, bass, grand staff), range (within the keyboard's), sharps and flats, notes at once, notes per round;** kept in settings.ini |
+| D303 | During a round | **Big feedback and a trail:** a hit's ms and attempts pop up big above the staff, coloured by speed; the last ~10 hits in a strip below; progress and the running average on top |
+| D304 | After a round | **Summary and history:** average, median, first-try %, total time, the slowest notes engraved, and a chart of the average across past rounds with the same setup; Another round / Setup |
+| D305 | Hints | **None:** the player keeps trying until it is found |
+| D306 | Wrong keys on the staff (owner: "it should show the note on screen that you pressed in red if you miss just like in the wait/train mode ... so we can know if we are below or above the correct note") | **Red ghosts as in Wait mode (D131):** each wrong key as a fading red notehead at its pitch beside the prompt |
+| D307 | Sound | **Your playing, plus UI sounds:** the keys sound as everywhere; a soft click on a hit and the low blip on a wrong key (UI sounds setting) |
 
 ---
 
@@ -985,6 +998,24 @@ arrow button (or whatever is binded) or enter." and "also the groups needs to be
 → D293, D294. After trying it: "now i can't escape to the left side of the screen with my keyboard ... the left arrow
 key should work as normal and not interact with the groups." and "right arrow should both open and close the
 groups." → D293 amended: left no longer closes groups.
+
+### Round 70 (2026-11-30): sight-reading training
+Owner: "Build a sight-reading training mode where random notes pop up on a sheet and you have to play them. it instantly
+tells you how many milliseconds and how many attempts you took to play the notes. basically like aimlabs aim trainer but
+for making your brain learn the connection between a note on the screen and the movement of your hands. This is a
+separate page from the play page on the main menu." → D295.
+- **D296 Rounds:** **Rounds of N notes (rec)** · Timed rounds · Endless.
+- **D297 Notes shown:** One note at a time (rec) · A row, left to right · **Single notes and chords**; then **Sizes in the setup** · 2–3 notes, held together (rec).
+- **D298 Octave:** **Exact key only (rec)** · Setting, exact by default.
+- **D300/D302 Which notes:** **Setup + adapts (rec)** · Setup, uniform random.
+- **D299 Wrong key:** **Note stays, attempt +1 (rec)** · Note moves on as a miss.
+- **D305 Hints:** After 3 wrong tries (rec) · **Never** · Note name after a miss.
+- **D301 Accidentals:** **Accidentals + key signatures (rec)** · Accidentals only.
+- **D307 Sound:** **Your playing (rec)** · Your playing only · Silent.
+- **D303 During:** **Big feedback + trail (rec)** · Minimal.
+- **D304 After:** **Summary + history (rec)** · Summary only.
+Owner, while it was being built: "it should show the note on screen that you pressed in red if you miss just like in the
+wait/train mode in playing regular pieces so we can know if we are below or above the correct note." → D306.
 
 ## 4. Pending proposals
 
