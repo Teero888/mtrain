@@ -1234,6 +1234,4 @@ parts of PV177-PV179 no longer apply.)
 - **PV269 Primary selection (D92):** now through SDL, so select-to-copy / middle-click paste also works on Wayland.
 - **PV270 Screen hold (D330):** SDL holds the screensaver off from MIDI input or moving music until 5 s after the last
   of either; mtrain re-enables the screensaver right after SDL starts (SDL's default is to keep it off while running).
-- **PV271 Debug overlay:** Dear ImGui's `imgui_impl_sdl3` backend from the same release (v1.93.0) replaces
-  `imgui_impl_glfw`; the window hands every SDL event to it through `gfx::set_raw_event_hook`. `lib/glfw.c3l` and the
-  GLFW backend files were removed.
+- **PV271 Debug overlay:** (removed by D331.) `lib/glfw.c3l` and the GLFW backend files were removed.

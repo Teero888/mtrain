@@ -1,0 +1,17 @@
+# Line endings: LF everywhere
+* text=auto eol=lf
+
+# C3 sources
+*.c3 linguist-language=C3
+*.c3i linguist-language=C3
+
+# Third-party code (D31): not counted in GitHub's language bar, diffs collapsed
+lib/** linguist-vendored
+
+# Binaries
+*.ttf binary
+*.otf binary
+*.png binary
+*.sf2 binary
+*.a binary
+*.lib binary

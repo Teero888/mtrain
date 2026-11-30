@@ -46,12 +46,6 @@ struct Window
 	List{String} dropped; // file paths dropped onto the window since the last take_dropped()
 }
 
-<* Sees every SDL event before mtrain does (the debug overlay's Dear ImGui backend). *>
-alias RawEventFn = fn void(void* event);
-RawEventFn raw_event_hook @private;
-
-fn void set_raw_event_hook(RawEventFn hook) => raw_event_hook = hook;
-
 <* Seconds since SDL's start (monotonic). *>
 fn double time() => (double)sdl::get_ticks_ns() / 1e9;
 
@@ -198,7 +192,6 @@ fn void Window.poll(&self)
 	sdl::Event e;
 	while (sdl::poll_event(&e))
 	{
-		if (raw_event_hook) raw_event_hook(&e);
 		switch (e.type)
 		{
 			case sdl::EVENT_QUIT:

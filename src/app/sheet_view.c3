@@ -212,12 +212,8 @@ fn void App.draw_sheet_test(&self)
 	Ui* u = &self.ui;
 	SheetTestState* st = &self.sheet_test;
 	u.background();
-	// What to show: --sheet <file>, else the piece selected on the Library screen.
+	// What to show: --sheet <file> (self-tests only, D333).
 	String path = self.opt.sheet;
-	if (path.len == 0 && self.library_screen.selected.len)
-	{
-		if (library::Entry* e = self.library.find(self.library_screen.selected)) path = e.file;
-	}
 	if (path.len) self.sheet_load(path);
 	float w = self.r.view_w;
 	float h = self.r.view_h;

@@ -15,7 +15,6 @@ enum Action : char (String name, String default_keys, Context context)
 {
 	// Global
 	PAUSE_BACK { "pause_back", "key:Escape", GLOBAL },
-	TOGGLE_DEBUG_OVERLAY { "debug_overlay", "key:F12", GLOBAL },
 	TOGGLE_FULLSCREEN { "fullscreen", "key:F11", GLOBAL },
 	TOGGLE_FPS { "show_fps", "key:Ctrl+Shift+F", GLOBAL }, // D109
 	SHEET_ZOOM_IN { "sheet_zoom_in", "key:Ctrl+Equal", GLOBAL },   // D138

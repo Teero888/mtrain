@@ -612,17 +612,16 @@ fn void App.sync_browser_settings(&self)
 	self.settings.show_hidden = self.browser.show_hidden;
 }
 
-<* Imports several files (D89) and reports the outcome on the library screen. *>
+<* Imports several files (D89) and reports the outcome in song select. *>
 fn void App.import_paths(&self, String[] paths)
 {
 	if (paths.len == 0) return;
-	if (self.screen != LIBRARY) self.screen = SONGS; // imported pieces show in song select
+	self.screen = SONGS; // imported pieces show in song select
 	if (paths.len == 1)
 	{
 		self.import_path(paths[0]);
 		return;
 	}
-	LibraryScreenState* st = &self.library_screen;
 	int added;
 	int dup;
 	int failed;
@@ -649,11 +648,9 @@ fn void App.import_paths(&self, String[] paths)
 	}
 	String msg = string::tformat(i18n::tr("library.imported_many"), added, dup, failed);
 	if (failed > 0) msg = string::tformat("%s %s", msg, string::tformat(i18n::tr("library.first_failure"), first_fail, first_err));
-	st.set_status(msg, failed > 0);
 	if (self.audio) self.audio.ui_sound(added > 0 ? CONFIRM : (failed > 0 ? COMBO_BREAK : CLICK));
 	if (last_hash.ptr)
 	{
-		self.select_piece(last_hash);
 		self.songs_imported(last_hash, msg, failed > 0);
 		free(last_hash);
 	}

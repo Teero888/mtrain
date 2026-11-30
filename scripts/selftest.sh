@@ -42,7 +42,7 @@ printf "$sight_ini" > "$xdg/config/mtrain/settings.ini"
 	done
 } > "$xdg/data/mtrain/sight.csv"
 fail=0
-for screen in menu songs hub renderer text ui midi audio settings bindings library sight; do
+for screen in menu songs midi audio settings bindings sight; do
 	log="build/shots/$screen.log"
 	if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \
 	   xvfb-run -a -s "-screen 0 1280x720x24" "$bin" --selftest "$screen" --frames 60 \
@@ -186,7 +186,7 @@ fi
 # The file browser (D87), opened on test/data so the preview shows the MusicXML fixture.
 log=build/shots/browser.log
 if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \
-   xvfb-run -a -s "-screen 0 1280x720x24" "$bin" --selftest library --browse test/data --frames 60 \
+   xvfb-run -a -s "-screen 0 1280x720x24" "$bin" --selftest songs --browse test/data --frames 60 \
    --screenshot build/shots/browser.png >"$log" 2>&1; then
 	echo "ok    browser"
 else
@@ -202,7 +202,7 @@ printf '[interface]\nlanguage = de\n'"$sight_ini" > "$xdg/config-de/mtrain/setti
 rm -rf "$xdg/data-de"
 cp -r "$xdg/data" "$xdg/data-de"
 sed -i 's/^language = .*/language = de/' "$xdg/data-de/mtrain/profiles/1/profile.ini"
-for shot in menu songs settings bindings library midi audio history play-results play-info calibrate browser sight sight-results profile-menu; do
+for shot in menu songs settings bindings midi audio history play-results play-info calibrate browser sight sight-results profile-menu; do
 	log="build/shots/de-$shot.log"
 	case $shot in
 		history) args=(--play "$xdg/data/mtrain/songs/selftest/notation.musicxml" --history) ;;

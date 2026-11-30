@@ -16,12 +16,6 @@
     "mtrain": {
       "type": "executable",
       "opt": "O2"
-    },
-    "mtrain-debug": {
-      "type": "executable",
-      "features": [ "IMGUI" ],
-      "linker-search-paths": [ "build/imgui" ],
-      "linked-libraries": [ "mtimgui", "stdc++" ]
     }
   },
   "cpu": "generic",

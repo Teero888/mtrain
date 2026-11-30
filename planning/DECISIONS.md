@@ -393,6 +393,10 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D328 | Input types | **mtrain's own:** a key enum, mouse buttons and modifier bits defined by mtrain; only src/gfx/window.c3 touches SDL |
 | D329 | SDL binding | **Own extern declarations** in src/gfx for the functions and event structs used (like the ALSA layer), against the system SDL 3.4 |
 | D330 | Keeping the monitor on (changes D268) | **SDL only:** SDL_DisableScreenSaver while MIDI input is recent or music runs (X11, Wayland, Android); the own X11/DPMS code and libX11/libXext go, so a monitor that is already off is no longer woken by the piano |
+| D331 | Dear ImGui overlay (owner: "i dont think we need the imgui debug ui anymore"; changes D29, D37, D77, D58's F12) | **Removed:** no overlay, no F12 / debug_overlay binding, no --overlay; lib/imgui, lib/cimgui, the glue and scripts/build_imgui.sh are gone. Its info is dropped (the FPS counter and Settings cover FPS cap, UI scale, fullscreen) |
+| D332 | The mtrain-debug build | **Removed:** one build target |
+| D333 | Developer test screens (owner: "we can remove the \"developer\" test screens. they are no longer necessary"; changes D60, D124) | **Removed:** the hub, its Developer button, the Renderer, Text & music font, UI widgets and Library & import screens. The Sheet music screen stays for self-tests only (`--selftest sheet --sheet <file>`, the engraving screenshots); no menu reaches it. The import code moved to src/app/import.c3 |
+| D334 | .gitattributes | **LF line endings** (`* text=auto eol=lf`), **lib/ vendored** for GitHub's language bar, **binaries marked** (fonts, png, sf2, .a/.lib), **C3 language** for .c3/.c3i |
 
 ---
 
@@ -1074,6 +1078,15 @@ Owner asked whether mtrain works on Wayland, then what an Android port would nee
 - **D328 Input types:** **mtrain's own types (rec)** · SDL3's codes directly.
 - **D329 Binding:** **Own extern declarations (rec)** · C3 vendor sdl3.
 - **D330 Screen awake:** SDL while active + X11 wake (rec) · **SDL only** · Keep D268 as is.
+
+### Round 76 (2026-11-30): no debug overlay, no test screens, .gitattributes
+Owner: "i dont think we need the imgui debug ui anymore" → D331.
+- **Developer hub:** Keep mtrain-debug, no ImGui (rec) · **Remove mtrain-debug** (hub by a --dev flag) · Hub in every build → D332.
+- **Overlay info:** **Drop it (rec)** · Fold into the FPS counter → D331.
+Owner: "we can remove the \"developer\" test screens. they are no longer necessary" (so no --dev either) → D333.
+- **Sheet test:** **Keep it for self-tests only (rec)** · Remove it too.
+Owner: "also add a gitattributes file" → D334.
+- **What it does:** **lib/ vendored (rec)**, **LF line endings (rec)**, **binaries**, **C3 language hint** (all picked).
 
 ## 4. Pending proposals
 

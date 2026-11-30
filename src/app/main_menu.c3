@@ -8,7 +8,7 @@
  Developer button for the test screens. Navigable by keyboard and MIDI like every menu (D98-D100).
 *>
 module mtrain::app;
-import mtrain::gfx, mtrain::ui, mtrain::engrave, mtrain::i18n, mtrain::app::debug;
+import mtrain::gfx, mtrain::ui, mtrain::engrave, mtrain::i18n;
 import std::math;
 
 fn void App.draw_main_menu(&self)
@@ -19,7 +19,7 @@ fn void App.draw_main_menu(&self)
 	float h = self.r.view_h;
 	float bw = math::min(w - 80, 440.0f);
 	float bh = math::round(u.theme.widget_h * 1.45f);
-	int buttons = debug::AVAILABLE ? 7 : 6;
+	int buttons = 6;
 	float logo_h = 150;
 	float total = logo_h + 40 + (bh + u.theme.spacing * 1.5f) * (float)buttons;
 	float y = math::max(24.0f, (h - total) / 2);
@@ -57,20 +57,13 @@ fn void App.draw_main_menu(&self)
 	if (u.button(i18n::tr("menu.bindings"))) self.screen = BINDINGS;
 	u.space(u.theme.spacing * 0.5f);
 	if (u.button(i18n::tr("menu.quit"))) self.win.request_close();
-	u.theme = saved;
-	if (debug::AVAILABLE)
-	{
-		u.space(u.theme.spacing * 2);
-		if (u.button(i18n::tr("menu.developer"))) self.screen = HUB;
-	}
 	u.pop_layout();
 	u.theme = saved;
 	if (under) u.resume_input(saved_in);
 	self.draw_profile_menu(20, 20); // D314
 }
 
-<* Where Esc (D58 back) goes from a screen: menu screens to the main menu, diagnostics to Settings, test screens
-   to the developer hub. *>
+<* Where Esc (D58 back) goes from a screen: diagnostics to Settings, the rest to the main menu. *>
 fn Screen Screen.back(self)
 {
 	switch (self)
@@ -78,12 +71,6 @@ fn Screen Screen.back(self)
 		case MIDI_MONITOR:
 		case AUDIO_TEST:
 			return SETTINGS;
-		case RENDERER_TEST:
-		case TEXT_TEST:
-		case UI_TEST:
-		case LIBRARY:
-		case SHEET_TEST:
-			return HUB;
 		default:
 			return MENU;
 	}

@@ -122,7 +122,6 @@ struct Ui
 	Font* font_bold;
 	Theme theme;
 	UiInput in;
-	bool input_blocked;  // e.g. the debug overlay has the mouse/keyboard
 	ulong active;        // widget being pressed/dragged
 	ulong focus;         // widget receiving text input
 	ulong focus_candidate; // widget clicked this frame that wants focus
@@ -409,21 +408,6 @@ fn void Ui.begin_frame(&self, double time, float dt)
 	self.layouts.clear();
 	self.ids.clear();
 	self.layouts.push({ .area = { 0, 0, self.r.view_w, self.r.view_h }, .x = 0, .y = 0 });
-	if (self.input_blocked)
-	{
-		self.in.pressed = false;
-		self.in.released = self.in.down; // releasing a captured press must not click UI below the overlay
-		self.in.down = false;
-		self.in.middle_pressed = false;
-		self.in.right_released = self.in.right_down;
-		self.in.right_down = false;
-		self.in.right_pressed = false;
-		self.in.clicks = 0;
-		self.in.scroll = 0;
-		self.in.key_count = 0;
-		self.in.mx = -1e9;
-		self.in.my = -1e9;
-	}
 	// Clicking empty space drops text focus; the mouse hides the keyboard focus ring (D103) and ends a search.
 	if (self.in.pressed)
 	{

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::app;
-import mtrain::gfx, mtrain::gfx::png, mtrain::store, mtrain::store::paths, mtrain::store::dirs, mtrain::ui, mtrain::app::debug, mtrain::midi, mtrain::audio, mtrain::i18n, mtrain::bind, mtrain::library, mtrain::play, mtrain::stats;
+import mtrain::gfx, mtrain::gfx::png, mtrain::store, mtrain::store::paths, mtrain::store::dirs, mtrain::ui, mtrain::midi, mtrain::audio, mtrain::i18n, mtrain::bind, mtrain::library, mtrain::play, mtrain::stats;
 import std::io, std::math;
 
 <* Command-line options (PV10). *>
@@ -11,7 +11,6 @@ struct Options
 	String screenshot; // write a PNG of the last frame here
 	int frames;        // exit after this many frames (0 = run until closed)
 	int width, height;
-	bool overlay;      // open the debug overlay at startup (debug builds)
 	bool null_audio;   // use the silent audio device (default for --selftest, so tests make no sound)
 	bool real_audio;   // force the real device even with --selftest
 	String audio_backend; // --audio-backend default|alsa|pulse|jack
@@ -48,7 +47,6 @@ fn Options parse_args(String[] args)
 			case "--selftest": if (has_next) o.selftest = args[++i];
 			case "--screenshot": if (has_next) o.screenshot = args[++i];
 			case "--frames": if (has_next) o.frames = args[++i].to_int() ?? 0;
-			case "--overlay": o.overlay = true;
 			case "--null-audio": o.null_audio = true;
 			case "--real-audio": o.real_audio = true;
 			case "--audio-backend": if (has_next) o.audio_backend = args[++i];
@@ -90,20 +88,15 @@ fn Options parse_args(String[] args)
 	return o;
 }
 
-<* The milestone-1 test screens (D60: every foundation works through a debug/test screen). *>
+<* mtrain's screens. SHEET_TEST is only for self-tests (--selftest sheet, D333). *>
 enum Screen : char (String name, String title)
 {
 	MENU { "menu", "Main menu" },     // D124/D174
 	SONGS { "songs", "Song select" }, // D80/D122
-	HUB { "hub", "Hub" },             // developer hub with the test screens (D124: debug builds)
-	RENDERER_TEST { "renderer", "Renderer" },
-	TEXT_TEST { "text", "Text & music font" },
-	UI_TEST { "ui", "UI widgets" },
 	MIDI_MONITOR { "midi", "MIDI monitor" },
 	AUDIO_TEST { "audio", "Audio & metronome" },
 	SETTINGS { "settings", "Settings & storage" },
 	BINDINGS { "bindings", "Bindings" },
-	LIBRARY { "library", "Library & import" },
 	SHEET_TEST { "sheet", "Sheet music" },
 	PLAY { "play", "Play" },        // milestone 2 step 2; reached from song select
 	HISTORY { "history", "History" }, // M3 step 3 (D218): a piece's runs, from song select or the results
@@ -127,7 +120,6 @@ struct App
 	Bindings bindings;      // step g, ~/.config/mtrain/bindings.ini
 	BindingsScreenState bindings_screen;
 	Library library;        // step h, ~/.local/share/mtrain/songs
-	LibraryScreenState library_screen;
 	SongSelect songs;       // milestone 2 step 6
 	SightScreen sight;      // D295
 	ProfileMenu profiles;   // D312/D314: the main menu's profile dropdown
@@ -152,10 +144,7 @@ struct App
 	// Display settings (will move into settings storage, step f).
 	int fps_cap;          // 0 = uncapped
 	float ui_scale_mult;  // D61 manual multiplier on top of the monitor content scale
-	// Debug overlay
-	bool overlay_open;
-	bool show_imgui_demo;
-	float[240] frame_ms;
+	float[240] frame_ms; // the FPS counter's graph
 	int frame_ms_pos;
 	// MIDI (step d)
 	Midi* midi;             // null if the sequencer could not be opened
@@ -163,11 +152,6 @@ struct App
 	// Audio (step e)
 	Audio* audio;           // null if no output device could be opened
 	AudioTestState audio_test;
-	// UI test screen state
-	bool test_toggle;
-	float test_slider;
-	DString test_text;
-	int test_selected;
 	double stress_last;     // --audio-stress
 	int stress_n;
 }
@@ -201,7 +185,6 @@ fn void? App.init(&self)
 	self.profile_open_startup()!;
 	self.history.load(self.profile_dir);
 	self.calib.errs.init(mem);
-	self.library_screen.init();
 	self.songs.init();
 	self.browser.init();
 	self.languages = i18n::languages(self.resource_dir);
@@ -213,7 +196,6 @@ fn void? App.init(&self)
 	self.ui.clipboard_window = self.win;
 	self.apply_language();
 	self.bindings.context = MENU; // D100: no play modes yet, so menus are always active
-	debug::init(self.win);
 	self.midi = mem::new(Midi);
 	if (catch err = self.midi.init("mtrain", &midi_source_filter, &self.settings, self.settings.auto_connect))
 	{
@@ -257,9 +239,6 @@ fn void? App.init(&self)
 	self.apply_display_settings();
 	self.apply_theme();
 	if (self.settings.window_mode == BORDERLESS) self.win.set_borderless(true);
-	self.overlay_open = self.opt.overlay && debug::AVAILABLE;
-	self.test_slider = 0.5f;
-	self.test_text.init(mem);
 	self.screen = MENU;
 	foreach (s : Screen::values)
 	{
@@ -356,7 +335,6 @@ fn void App.destroy(&self)
 	if (catch err = self.settings.save(self.config_dir, self.profile_dir)) io::eprintfn("saving settings failed: %s", err);
 	if (catch err = self.bindings.save(self.config_dir)) io::eprintfn("saving bindings failed: %s", err);
 	self.bindings.free();
-	self.library_screen.free();
 	self.songs.free();
 	self.library.free();
 	self.sight.free();
@@ -365,7 +343,6 @@ fn void App.destroy(&self)
 	self.calib.errs.free();
 	i18n::free_languages(self.languages);
 	i18n::unload();
-	self.test_text.free();
 	if (self.settings_screen.color_text_init)
 	{
 		foreach (&d : self.settings_screen.color_text) d.free();
@@ -373,7 +350,6 @@ fn void App.destroy(&self)
 	if (self.settings_screen.status.ptr) free(self.settings_screen.status);
 	self.keyboards.free();
 	free_openers();
-	debug::shutdown();
 	self.ui.destroy();
 	self.fonts.destroy();
 	self.r.destroy();
@@ -405,7 +381,6 @@ fn void App.main_loop(&self)
 		self.run_actions();
 		self.reap_openers(); // D189: folder openers that have finished
 		self.handle_dropped_files();
-		self.ui.input_blocked = debug::wants_mouse() || debug::wants_keyboard();
 		float scale = self.scale();
 		self.ui.feed_events(self.win.events.array_view(), scale, (float)self.win.mouse_x, (float)self.win.mouse_y);
 
@@ -421,7 +396,6 @@ fn void App.main_loop(&self)
 			self.frame++;
 			last = self.opt.frames > 0 && self.frame >= self.opt.frames;
 			self.r.end_frame();
-			self.draw_overlay();
 			if (last && self.opt.screenshot.len > 0) self.write_screenshot();
 			// Self-tests: content sticking out of a panel is a layout bug (scripts/selftest.sh fails on this line).
 			if (last && self.ui.overflows > 0) io::eprintfn("layout: content overflows %d panel(s)", self.ui.overflows);
@@ -456,7 +430,7 @@ fn void App.handle_global_keys(&self)
 	foreach (&ev : self.win.events)
 	{
 		// D104: while searching, typing goes to the search; it is hidden from bindings and widgets.
-		if (self.ui.search_active && !debug::wants_keyboard() && self.ui.search_feed(ev))
+		if (self.ui.search_active && self.ui.search_feed(ev))
 		{
 			ev.consumed = true;
 			continue;
@@ -482,7 +456,7 @@ fn void App.handle_global_keys(&self)
 			continue;
 		}
 		// Pause/back works in song select although a text field has the keys; keys that type stay with the field.
-		if (self.screen == SONGS && !self.browser.is_open && !debug::wants_keyboard() && ev.action != (int)gfx::RELEASE &&
+		if (self.screen == SONGS && !self.browser.is_open && ev.action != (int)gfx::RELEASE &&
 		    !ui::types_text(ev.key, ev.mods) && self.bindings.key_matches(PAUSE_BACK, ev.key, ev.mods))
 		{
 			ev.consumed = true;
@@ -491,7 +465,7 @@ fn void App.handle_global_keys(&self)
 		}
 		// Keys type into a focused text field instead; the file browser handles its own keys (D91). Releases always
 		// reach the bindings (an action held down, D234, must not stay held).
-		if (ev.action != (int)gfx::RELEASE && (self.ui.focus != 0 || self.browser.is_open || debug::wants_keyboard())) continue;
+		if (ev.action != (int)gfx::RELEASE && (self.ui.focus != 0 || self.browser.is_open)) continue;
 		self.bindings.handle_key(ev.key, ev.action, ev.mods);
 	}
 }
@@ -504,8 +478,6 @@ fn void App.run_actions(&self)
 		self.bindings_screen.note_fired(a);
 		switch (a)
 		{
-			case TOGGLE_DEBUG_OVERLAY: // D58: debug overlay (debug builds)
-				if (debug::AVAILABLE) self.overlay_open = !self.overlay_open;
 			case SHEET_ZOOM_IN: self.settings.sheet_zoom = math::min(3.0f, self.settings.sheet_zoom * 1.1f);
 			case SHEET_ZOOM_OUT: self.settings.sheet_zoom = math::max(0.4f, self.settings.sheet_zoom / 1.1f);
 			case TOGGLE_FPS: // D109
@@ -548,10 +520,8 @@ fn void App.run_actions(&self)
 				}
 				else if (self.screen != MENU && self.ui.focus == 0)
 				{
-					// Back where it came from; on the hub the keyboard focus is on the screen we left.
-					Screen to = self.screen.back();
-					self.ui.nav_focus = self.ui.id(to == HUB ? self.screen.label() : "");
-					self.screen = to;
+					self.ui.nav_focus = self.ui.id("");
+					self.screen = self.screen.back();
 				}
 			// D98/D99: menu navigation (the bindings only fire these in the MENU context, D100).
 			case NAV_UP: self.ui.nav(UP);
@@ -648,15 +618,10 @@ fn void App.draw_screen(&self)
 	{
 		case MENU: self.draw_main_menu();
 		case SONGS: self.draw_song_select();
-		case HUB: self.draw_hub();
-		case RENDERER_TEST: draw_renderer_test(&self.r);
-		case TEXT_TEST: draw_text_test(&self.r, &self.fonts);
-		case UI_TEST: self.draw_ui_test();
 		case MIDI_MONITOR: self.draw_midi_monitor();
 		case AUDIO_TEST: self.draw_audio_test();
 		case SETTINGS: self.draw_settings();
 		case BINDINGS: self.draw_bindings();
-		case LIBRARY: self.draw_library();
 		case SHEET_TEST: self.draw_sheet_test();
 		case PLAY: self.draw_play();
 		case HISTORY: self.draw_history();
@@ -665,7 +630,7 @@ fn void App.draw_screen(&self)
 	}
 	// D240: in song select the setup's play actions stay available (D214's rule: the menu wins a shared trigger).
 	if (self.screen != PLAY && !(self.screen == SIGHT && self.sight.running())) self.set_binding_context(MENU, self.screen == SONGS);
-	if (self.screen != HUB && self.screen != PLAY && self.screen != MENU) // on the play screen Esc pauses
+	if (self.screen != PLAY && self.screen != MENU) // on the play screen Esc pauses
 	{
 		self.r.text(&self.fonts.regular, i18n::tr("common.back_hint"), self.r.view_w - 170, self.r.view_h - 30, 15,
 		            self.ui.theme.text_dim);
@@ -675,65 +640,6 @@ fn void App.draw_screen(&self)
 		self.ui.resume_input(saved);
 		self.draw_file_browser();
 	}
-}
-
-fn void App.draw_hub(&self)
-{
-	Ui* u = &self.ui;
-	u.background();
-	float w = math::min(self.r.view_w - 80, 760.0f);
-	gfx::Rect area = { (self.r.view_w - w) / 2, 60, w, self.r.view_h - 120 };
-	u.push_layout(area);
-	u.heading(i18n::tr("hub.title"), 56);
-	u.label(i18n::tr("hub.subtitle"), u.theme.text_dim);
-	u.space(16);
-	foreach (s : Screen::values)
-	{
-		if (s == HUB || s == PLAY || s == MENU || s == SONGS || s == HISTORY || s == CALIBRATE || s == SIGHT) continue; // reached from their own places
-		if (u.button(s.label())) self.screen = s;
-	}
-	u.space(16);
-	u.label(i18n::tr(debug::AVAILABLE ? "hub.keys" : "hub.keys_release"), u.theme.text_dim, 15);
-	u.pop_layout();
-}
-
-fn void App.draw_ui_test(&self)
-{
-	Ui* u = &self.ui;
-	u.background();
-	float w = math::min(self.r.view_w - 80, 1100.0f);
-	float x = (self.r.view_w - w) / 2;
-	float col_w = (w - 24) / 2;
-	float h = self.r.view_h - 100;
-
-	u.begin_panel({ x, 40, col_w, h }, "Widgets");
-	u.begin_row(u.theme.widget_h);
-	if (u.button("Primary", 0, true)) io::printn("primary clicked");
-	if (u.button("Secondary")) io::printn("secondary clicked");
-	u.end_row();
-	u.toggle("Metronome", &self.test_toggle);
-	u.slider("Tempo", &self.test_slider, 0.4f, 1.0f, "%.2f");
-	u.text_input("Search##test", &self.test_text, "Search pieces...");
-	@pool()
-	{
-		u.label(string::tformat("toggle=%s  slider=%.2f  text=\"%s\"", self.test_toggle, self.test_slider,
-		        self.test_text.str_view()), u.theme.text_dim, 15);
-	};
-	u.end_panel();
-
-	gfx::Rect list_panel = { x + col_w + 24, 40, col_w, h };
-	u.begin_panel(list_panel, "Scrolling list");
-	gfx::Rect list_rect = u.next_rect(0, u.fill_h());
-	u.begin_scroll("pieces", list_rect);
-	for (int i = 0; i < 40; i++)
-	{
-		@pool()
-		{
-			if (u.selectable(string::tformat("Piece %d##p%d", i + 1, i), self.test_selected == i)) self.test_selected = i;
-		};
-	}
-	u.end_scroll(list_rect);
-	u.end_panel();
 }
 
 <*
@@ -773,67 +679,3 @@ fn void App.draw_fps(&self)
 	self.r.rect({ g.x, g.bottom() - graph_h / 2, graph_w, 1 }, u.theme.text_dim.with_alpha(0.5f));
 }
 
-fn void App.draw_overlay(&self)
-{
-	if (!debug::AVAILABLE || !self.overlay_open) return;
-	debug::begin_frame();
-	if (debug::begin("mtrain debug"))
-	{
-		@pool()
-		{
-			float avg = 0;
-			foreach (v : self.frame_ms) avg += v;
-			avg /= self.frame_ms.len;
-			debug::text(string::tformat("%.1f fps  (%.2f ms avg)", avg > 0 ? 1000 / avg : 0, avg));
-			debug::plot("##frametimes", &self.frame_ms, self.frame_ms_pos, 0, 20, 260, 60);
-			debug::text(string::tformat("draw calls %d   quads %d", self.r.draw_calls, self.r.quads));
-			debug::text(string::tformat("framebuffer %dx%d   scale %.2f", self.win.fb_w, self.win.fb_h, self.scale()));
-			debug::text(string::tformat("monitor refresh %d Hz", self.win.refresh_rate()));
-			debug::separator();
-			if (debug::slider_int("FPS cap (0 = off)", &self.fps_cap, 0, 1000))
-			{
-				self.settings.fps_cap = self.fps_cap;
-				self.apply_display_settings();
-			}
-			if (debug::slider_float("UI scale", &self.ui_scale_mult, 0.5f, 2.0f)) self.settings.ui_scale = self.ui_scale_mult;
-			bool borderless = self.win.borderless;
-			if (debug::checkbox("Borderless fullscreen", &borderless))
-			{
-				self.win.set_borderless(borderless);
-				self.settings.window_mode = borderless ? BORDERLESS : WINDOWED;
-			}
-			debug::checkbox("ImGui demo window", &self.show_imgui_demo);
-		};
-	}
-	debug::end();
-	if (self.show_imgui_demo) debug::demo_window(&self.show_imgui_demo);
-	debug::end_frame();
-}
-
-<* Visual test for step (a): gradients, rounded rects, outlines, circles, lines, clipping. *>
-fn void draw_renderer_test(Renderer* r)
-{
-	float w = r.view_w;
-	float h = r.view_h;
-	r.rect_gradient({ 0, 0, w, h }, gfx::rgba(40, 30, 70), gfx::rgba(12, 12, 20));
-	r.rect({ 40, 40, 200, 120 }, gfx::rgba(230, 70, 90));
-	r.rounded_rect({ 280, 40, 200, 120 }, 24, gfx::rgba(255, 102, 170));
-	r.rounded_rect({ 520, 40, 200, 120 }, 24, gfx::rgba(120, 200, 255), 4);
-	r.circle(860, 100, 60, gfx::rgba(255, 220, 90));
-	r.circle(1020, 100, 60, gfx::rgba(255, 255, 255), 6);
-	for (int i = 0; i < 12; i++)
-	{
-		float a = i * (float)math::PI / 12;
-		r.line(160, 340, 160 + math::cos(a) * 120, 340 + math::sin(a) * 120, 3, gfx::rgba(255, 255, 255, 200));
-	}
-	r.rect({ 400, 220, 300, 240 }, gfx::rgba(255, 255, 255, 30));
-	r.push_clip({ 400, 220, 300, 240 });
-	r.circle(550, 340, 180, gfx::rgba(80, 220, 140));
-	r.pop_clip();
-	r.rounded_rect({ 760, 240, 260, 160 }, 16, gfx::rgba(255, 102, 170, 160));
-	r.rounded_rect({ 840, 300, 260, 160 }, 16, gfx::rgba(120, 200, 255, 160));
-	for (int i = 0; i < 6; i++)
-	{
-		r.rounded_rect({ 40 + i * 190.0f, 560, 170, 44 }, 22, gfx::rgba(60, 60, 90).mix(gfx::rgba(255, 102, 170), i / 5.0f));
-	}
-}
