@@ -349,6 +349,7 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D283 | Judgement labels in German | **Kept English** (Perfect, Great, Good, Meh, Miss) |
 | D284 | Choosing the language | **A small list in Settings that switches at once**; English is the default |
 | D285 | MIDI monitor and audio test | **Translated too;** the developer test screens and the debug overlay stay English |
+| D286 | Song select's preview volume (changes D176; owner: "sound volume is not the same when listening to the song in the play UI as when you play it on listen") | **The same as Listen:** the file's velocities, no softening and no fade-in |
 
 ---
 
@@ -954,6 +955,9 @@ longer specific segments before starting. also the top minimap is unnesessary no
 - **D285 Diagnostics:** **Translate them (rec)** · Leave them English.
 
 ---
+
+### Round 68 (2026-11-30): the preview's volume
+- **D286 Fade-in:** **Remove it too (rec)** · Keep the fade-in.
 
 ## 4. Pending proposals
 

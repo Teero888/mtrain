@@ -643,9 +643,8 @@ six CC0 OpenScore Lieder piano parts (D169; kept outside the repo).
   composer, Play, Remove, format · bars · length · notes per hand, when it was last played, its saved segments,
   and a piano roll that follows the preview.
 - **PV135 Preview (D176):** loads 0.35 s after the selection settles, parsed in the background (the file
-  browser's worker); Listen with both hands at 100 % from bar 1, no count-in or metronome; velocities × 0.55,
-  fading in over 1.5 s from 15 %; plays once to the end; stops when the selection changes, a piece is opened or
-  the screen is left.
+  browser's worker); Listen with both hands at 100 % from bar 1, no count-in or metronome; the file's velocities (D286); plays once to the end;
+  stops when the selection changes, a piece is opened or the screen is left.
 - **PV136 Last played (D175):** written to piece.ini `[piece] last_played` (Unix time) when a piece is opened from
   song select.
 - **PV137 Removing (D177):** the Remove button, or Delete while the search is empty; the dialog: Remove (Enter) /

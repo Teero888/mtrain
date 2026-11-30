@@ -5,8 +5,8 @@
  composer or last played), the selected piece on the left in a panel half the screen wide (D244): what it is, Play
  and Remove (with a confirm), and its setup for the run (D240, song_setup.c3: hands, tempo, metronome, rubato, the
  bars to play on a sheet music preview, saved segments). The selected piece is loaded in the background like the
- file browser's preview, into the play screen's state (so Play starts at once), and plays softly as a preview,
- fading in (D176): the marked bars, or from the start (D247).
+ file browser's preview, into the play screen's state (so Play starts at once), and plays as a preview at the
+ volume Listen has (D286): the marked bars, or from the start (D247).
 
  Keys (the search field always takes letters, so the screen handles its own keys like the file browser, D102):
  up / down (and Ctrl+P / Ctrl+N) pick a piece, Page Up / Page Down jump, Enter plays, Delete (with an empty search)
@@ -19,8 +19,6 @@ import glfw, std::io, std::math, std::sort, std::time, std::collections::list;
 const String SONGS_SEARCH = "##songs-search";
 const String SONGS_LIST = "##songs-list";
 const double PREVIEW_DELAY = 0.35;  // a selection must stay this long before its preview loads
-const double PREVIEW_FADE = 1.5;    // seconds of fade-in
-const double PREVIEW_GAIN = 0.55;   // "softly": velocities scaled by this
 const float CARD_H = 72;
 
 enum SongSort : char (String key)
@@ -48,7 +46,6 @@ struct SongSelect
 	double changed_at;     // UI time the selection changed
 	Session ses;           // the preview, on the play screen's timeline
 	bool has_session;
-	double started;        // audio clock when it started
 }
 
 fn void SongSelect.init(&self)
@@ -315,7 +312,7 @@ fn void App.songs_preview(&self)
 	self.songs_flush();
 }
 
-<* D247: the preview plays the marked bars once (or the piece from its start), softly. *>
+<* D247: the preview plays the marked bars once (or the piece from its start). *>
 fn void App.songs_restart_preview(&self)
 {
 	SongSelect* ss = &self.songs;
@@ -327,7 +324,6 @@ fn void App.songs_restart_preview(&self)
 	ss.ses.set_end(self.run_to());
 	double now = self.play_now();
 	ss.ses.start(now, self.run_from());
-	ss.started = now;
 	self.songs_flush();
 }
 
@@ -339,7 +335,7 @@ fn void App.songs_stop_preview(&self)
 	ss.drop_preview();
 }
 
-<* What the preview wants to sound, softer and fading in, without clicks. *>
+<* What the preview wants to sound, without clicks. *>
 fn void App.songs_flush(&self)
 {
 	SongSelect* ss = &self.songs;
@@ -357,10 +353,7 @@ fn void App.songs_flush(&self)
 					a.channel_notes_off(play::CHANNEL_RIGHT);
 					a.channel_notes_off(play::CHANNEL_LEFT);
 				case CHANNEL_OFF: a.channel_notes_off(o.channel);
-				case NOTE_ON:
-					double fade = math::clamp((o.at - ss.started) / PREVIEW_FADE, 0.15, 1.0);
-					char v = (char)math::clamp((double)o.b * PREVIEW_GAIN * fade, 1.0, 127.0);
-					a.schedule({ .kind = NOTE_ON, .channel = o.channel, .a = o.a, .b = v }, frame);
+				case NOTE_ON: a.schedule({ .kind = NOTE_ON, .channel = o.channel, .a = o.a, .b = o.b }, frame);
 				case NOTE_OFF: a.schedule({ .kind = NOTE_OFF, .channel = o.channel, .a = o.a }, frame);
 				case PEDAL: a.schedule({ .kind = CONTROL, .channel = o.channel, .a = 64, .b = o.a ? (char)127 : (char)0 }, frame);
 				case CONTROL: a.schedule({ .kind = CONTROL, .channel = o.channel, .a = o.a, .b = o.b }, frame);
