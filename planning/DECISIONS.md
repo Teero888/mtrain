@@ -381,6 +381,7 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D317 | The sheet follows the preview (owner: "the sheet should also scroll"; picked "Follow the preview") | While the preview plays, the sheet glides along so its line stays in view; dragging or scrolling it by hand stops that until the preview starts again |
 | D318 | Pausing the preview (owner: "a small pause button so the music is not forced upon us when we select the piece. by default the music should play though") | A small round pause / play button on the sheet's top left; it plays by default; paused, it stays paused from piece to piece (until unpaused or song select is opened again with mtrain); playing goes on from where it was paused |
 | D319 | Click to skip (owner: "a click without moving the mouse should make the preview skip to the part you clicked") | A click on the sheet without moving the mouse plays the preview from there (paused: it goes on from there when unpaused); a drag still scrolls |
+| D320 | Mouse side buttons (owner: "make mouse side buttons bindable") | **A trigger like a key:** the mouse's buttons from the fourth on (the side buttons, "Mouse 4" / "Mouse 5"), with modifiers, captured with + in Bindings like keys and MIDI; left, right and middle stay the UI's. No default bindings |
 | D313 | Existing data | **First profile, renamable:** everything there becomes profile 1, named after the system user ("Player 1" without one) |
 
 ---

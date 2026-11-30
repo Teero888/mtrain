@@ -1199,3 +1199,9 @@ parts of PV177-PV179 no longer apply.)
 - **PV260 Click (D319):** "without moving" = less than 4 px; the second is the playback tick between the engraving's
   columns around the click; outside the bars selected, the preview starts at the selection's start.
 
+## Mouse side buttons (D320; 2026-11-30)
+- **PV261 Buttons:** GLFW buttons 4-8 (numbered from 1 as on most mice and in xev's 8/9 = GLFW 4/5); in bindings.ini
+  `mouse:[Shift+][Ctrl+][Alt+][Super+]N`; shown as "Mouse N" ("Maustaste N"). They fire on press, are held until
+  released (D234), don't repeat, and reach the bindings also while a text field has the keys (they type nothing); not
+  while the file browser is open. None are bound by default.
+
