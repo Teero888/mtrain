@@ -6,7 +6,7 @@
  Coordinates are logical units (the renderer's view space).
 *>
 module mtrain::ui;
-import mtrain::gfx, glfw;
+import mtrain::gfx;
 import std::math, std::collections::map, std::collections::list, std::hash::fnv64a;
 
 <*
@@ -80,7 +80,7 @@ struct UiKey
 	uint codepoint; // the typed character when key == 0
 }
 
-const int MOD_MASK = glfw::MOD_SHIFT | glfw::MOD_CONTROL | glfw::MOD_ALT | glfw::MOD_SUPER;
+const int MOD_MASK = gfx::MOD_SHIFT | gfx::MOD_CONTROL | gfx::MOD_ALT | gfx::MOD_SUPER;
 const float FINE_DRAG = 0.1f; // D95: Shift makes slider and scrollbar drags 10x slower
 const double MULTI_CLICK_TIME = 0.4; // seconds between clicks of a double/triple click
 const float MULTI_CLICK_DIST = 6;    // logical units the mouse may move between them
@@ -145,7 +145,7 @@ struct Ui
 	ulong pending_focus;       // text field to focus when it is next drawn
 	bool pending_select_all;
 	// Clipboard: the window's clipboard / X11 primary selection, or in-memory buffers without a window (tests).
-	GlfwWindow* clipboard_window;
+	gfx::Window* clipboard_window;
 	DString local_clipboard;
 	DString local_primary;
 	// Keyboard/MIDI navigation (D98-D103), see nav.c3.
@@ -269,34 +269,34 @@ fn void Ui.feed_events(&self, InputEvent[] events, float scale, float mouse_x_px
 				self.sync_mods(ev.mods);
 				in.mx = (float)ev.x / scale;
 				in.my = (float)ev.y / scale;
-				if (ev.key == glfw::MOUSE_BUTTON_MIDDLE)
+				if (ev.key == gfx::MOUSE_BUTTON_MIDDLE)
 				{
-					if (ev.action == (int)glfw::PRESS) in.middle_pressed = true;
+					if (ev.action == (int)gfx::PRESS) in.middle_pressed = true;
 					break;
 				}
-				if (ev.key == glfw::MOUSE_BUTTON_RIGHT)
+				if (ev.key == gfx::MOUSE_BUTTON_RIGHT)
 				{
-					if (ev.action == (int)glfw::PRESS)
+					if (ev.action == (int)gfx::PRESS)
 					{
 						in.right_down = true;
 						in.right_pressed = true;
 					}
-					else if (ev.action == (int)glfw::RELEASE)
+					else if (ev.action == (int)gfx::RELEASE)
 					{
 						in.right_down = false;
 						in.right_released = true;
 					}
 					break;
 				}
-				if (ev.key != glfw::MOUSE_BUTTON_LEFT) break;
-				if (ev.action == (int)glfw::PRESS)
+				if (ev.key != gfx::MOUSE_BUTTON_LEFT) break;
+				if (ev.action == (int)gfx::PRESS)
 				{
 					in.down = true;
 					in.pressed = true;
 					in.press_mods = ev.mods & MOD_MASK;
 					in.clicks = self.count_click(ev.time, in.mx, in.my);
 				}
-				else if (ev.action == (int)glfw::RELEASE)
+				else if (ev.action == (int)gfx::RELEASE)
 				{
 					in.down = false;
 					in.released = true;
@@ -307,7 +307,7 @@ fn void Ui.feed_events(&self, InputEvent[] events, float scale, float mouse_x_px
 				if (in.key_count < in.keys.len) in.keys[in.key_count++] = { .codepoint = ev.codepoint };
 			case KEY:
 				self.track_mods(ev.key, ev.action, ev.mods);
-				if (ev.action != (int)glfw::PRESS && ev.action != (int)glfw::REPEAT) break;
+				if (ev.action != (int)gfx::PRESS && ev.action != (int)gfx::REPEAT) break;
 				if (in.key_count < in.keys.len) in.keys[in.key_count++] = { .key = ev.key, .mods = ev.mods & MOD_MASK };
 			default:
 				break;
@@ -321,10 +321,10 @@ fn void Ui.feed_events(&self, InputEvent[] events, float scale, float mouse_x_px
 *>
 fn void Ui.track_mods(&self, int key, int action, int mods)
 {
-	if (key >= glfw::KEY_LEFT_SHIFT && key <= glfw::KEY_RIGHT_SUPER)
+	if (key >= gfx::KEY_LEFT_SHIFT && key <= gfx::KEY_RIGHT_SUPER)
 	{
-		int bit = 1 << (key - glfw::KEY_LEFT_SHIFT);
-		if (action == (int)glfw::RELEASE) { self.mod_keys &= ~bit; } else { self.mod_keys |= bit; }
+		int bit = 1 << (key - gfx::KEY_LEFT_SHIFT);
+		if (action == (int)gfx::RELEASE) { self.mod_keys &= ~bit; } else { self.mod_keys |= bit; }
 		self.in.mods = mods_from_keys(self.mod_keys);
 		return;
 	}
@@ -351,7 +351,7 @@ fn void Ui.sync_mods(&self, int mods)
 <* GLFW's LEFT_SHIFT..LEFT_SUPER and RIGHT_SHIFT..RIGHT_SUPER are in MOD_SHIFT..MOD_SUPER bit order. *>
 fn int mods_from_keys(int keys) => (keys | keys >> 4) & 0xF;
 
-fn bool Ui.fine_drag(&self) => (self.in.mods & glfw::MOD_SHIFT) != 0;
+fn bool Ui.fine_drag(&self) => (self.in.mods & gfx::MOD_SHIFT) != 0;
 
 <* 1, 2 or 3 for a single, double or triple click; a fourth quick click starts over at 1. *>
 fn int Ui.count_click(&self, double t, float x, float y)

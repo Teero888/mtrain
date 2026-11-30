@@ -7,7 +7,7 @@
  pastes), undo/redo grouped by typing bursts, and sideways scrolling that keeps the caret visible.
 *>
 module mtrain::ui;
-import mtrain::gfx, glfw;
+import mtrain::gfx;
 import std::math, std::core::string::conv, std::collections::list;
 
 const double UNDO_GROUP_TIME = 1.0; // seconds of pause that end a typing burst
@@ -257,9 +257,9 @@ fn bool Ui.text_key(&self, TextHistory* h, DString* text, UiKey k, bool keep_foc
 {
 	TextEdit* e = &self.edit;
 	String s = text.str_view();
-	bool shift = (k.mods & glfw::MOD_SHIFT) != 0;
-	bool ctrl = (k.mods & glfw::MOD_CONTROL) != 0;
-	int plain = k.mods & ~glfw::MOD_SHIFT; // modifiers besides shift
+	bool shift = (k.mods & gfx::MOD_SHIFT) != 0;
+	bool ctrl = (k.mods & gfx::MOD_CONTROL) != 0;
+	int plain = k.mods & ~gfx::MOD_SHIFT; // modifiers besides shift
 	if (k.key == 0)
 	{
 		char[4] buf;
@@ -273,11 +273,11 @@ fn bool Ui.text_key(&self, TextHistory* h, DString* text, UiKey k, bool keep_foc
 		NavDir d = NONE;
 		switch (k.key)
 		{
-			case glfw::KEY_TAB: d = k.mods == 0 ? NEXT : (k.mods == glfw::MOD_SHIFT ? PREV : NONE);
-			case glfw::KEY_UP: d = k.mods == 0 ? UP : NONE;
-			case glfw::KEY_DOWN: d = k.mods == 0 ? DOWN : NONE;
-			case glfw::KEY_P: d = k.mods == glfw::MOD_CONTROL ? UP : NONE;
-			case glfw::KEY_N: d = k.mods == glfw::MOD_CONTROL ? DOWN : NONE;
+			case gfx::KEY_TAB: d = k.mods == 0 ? NEXT : (k.mods == gfx::MOD_SHIFT ? PREV : NONE);
+			case gfx::KEY_UP: d = k.mods == 0 ? UP : NONE;
+			case gfx::KEY_DOWN: d = k.mods == 0 ? DOWN : NONE;
+			case gfx::KEY_P: d = k.mods == gfx::MOD_CONTROL ? UP : NONE;
+			case gfx::KEY_N: d = k.mods == gfx::MOD_CONTROL ? DOWN : NONE;
 			default: break;
 		}
 		if (d != NONE)
@@ -288,74 +288,74 @@ fn bool Ui.text_key(&self, TextHistory* h, DString* text, UiKey k, bool keep_foc
 		}
 	}
 	// Emacs: Ctrl+F / Ctrl+B move the caret like right / left (D98).
-	if (k.key == glfw::KEY_F && (k.mods & ~glfw::MOD_SHIFT) == glfw::MOD_CONTROL)
+	if (k.key == gfx::KEY_F && (k.mods & ~gfx::MOD_SHIFT) == gfx::MOD_CONTROL)
 	{
 		self.move_caret(next_char_start(s, e.caret), shift);
 		return false;
 	}
-	if (k.key == glfw::KEY_B && (k.mods & ~glfw::MOD_SHIFT) == glfw::MOD_CONTROL)
+	if (k.key == gfx::KEY_B && (k.mods & ~gfx::MOD_SHIFT) == gfx::MOD_CONTROL)
 	{
 		self.move_caret(prev_char_start(s, e.caret), shift);
 		return false;
 	}
 	switch (k.key)
 	{
-		case glfw::KEY_LEFT:
-			if (plain & ~glfw::MOD_CONTROL) break;
+		case gfx::KEY_LEFT:
+			if (plain & ~gfx::MOD_CONTROL) break;
 			if (!shift && !ctrl && e.has_selection()) { self.move_caret(e.sel_start(), false); break; }
 			self.move_caret(ctrl ? word_left(s, e.caret) : prev_char_start(s, e.caret), shift);
-		case glfw::KEY_RIGHT:
-			if (plain & ~glfw::MOD_CONTROL) break;
+		case gfx::KEY_RIGHT:
+			if (plain & ~gfx::MOD_CONTROL) break;
 			if (!shift && !ctrl && e.has_selection()) { self.move_caret(e.sel_end(), false); break; }
 			self.move_caret(ctrl ? word_right(s, e.caret) : next_char_start(s, e.caret), shift);
-		case glfw::KEY_HOME:
-			if (plain & ~glfw::MOD_CONTROL) break;
+		case gfx::KEY_HOME:
+			if (plain & ~gfx::MOD_CONTROL) break;
 			self.move_caret(0, shift);
-		case glfw::KEY_END:
-			if (plain & ~glfw::MOD_CONTROL) break;
+		case gfx::KEY_END:
+			if (plain & ~gfx::MOD_CONTROL) break;
 			self.move_caret(s.len, shift);
-		case glfw::KEY_BACKSPACE:
-			if (shift || (plain & ~glfw::MOD_CONTROL)) break;
+		case gfx::KEY_BACKSPACE:
+			if (shift || (plain & ~gfx::MOD_CONTROL)) break;
 			if (e.has_selection()) { self.text_insert(h, text, "", DELETE); return true; }
 			if (e.caret == 0) break;
 			sz from = ctrl ? word_left(s, e.caret) : prev_char_start(s, e.caret);
 			self.text_replace(h, text, from, e.caret, "", ctrl ? OTHER : DELETE);
 			return true;
-		case glfw::KEY_DELETE:
+		case gfx::KEY_DELETE:
 			if (shift && !ctrl && plain == 0)
 			{
 				return self.text_cut(h, text); // Shift+Delete
 			}
-			if (shift || (plain & ~glfw::MOD_CONTROL)) break;
+			if (shift || (plain & ~gfx::MOD_CONTROL)) break;
 			if (e.has_selection()) { self.text_insert(h, text, "", DELETE); return true; }
 			if (e.caret >= s.len) break;
 			sz to = ctrl ? word_right(s, e.caret) : next_char_start(s, e.caret);
 			self.text_replace(h, text, e.caret, to, "", ctrl ? OTHER : DELETE);
 			return true;
-		case glfw::KEY_INSERT:
-			if (ctrl && !shift && plain == glfw::MOD_CONTROL) { self.text_copy(text); break; }
+		case gfx::KEY_INSERT:
+			if (ctrl && !shift && plain == gfx::MOD_CONTROL) { self.text_copy(text); break; }
 			if (shift && plain == 0) return self.text_paste(h, text, false);
-		case glfw::KEY_A:
-			if (k.mods != glfw::MOD_CONTROL) break;
+		case gfx::KEY_A:
+			if (k.mods != gfx::MOD_CONTROL) break;
 			e.anchor = 0;
 			e.caret = s.len;
 			e.primary_dirty = true;
-		case glfw::KEY_C:
-			if (k.mods == glfw::MOD_CONTROL) self.text_copy(text);
-		case glfw::KEY_X:
-			if (k.mods == glfw::MOD_CONTROL) return self.text_cut(h, text);
-		case glfw::KEY_V:
-			if (k.mods == glfw::MOD_CONTROL) return self.text_paste(h, text, false);
-		case glfw::KEY_Z:
-			if (k.mods == glfw::MOD_CONTROL) return self.text_undo(h, text, false);
-			if (k.mods == glfw::MOD_CONTROL | glfw::MOD_SHIFT) return self.text_undo(h, text, true);
-		case glfw::KEY_Y:
-			if (k.mods == glfw::MOD_CONTROL) return self.text_undo(h, text, true);
-		case glfw::KEY_ENTER:
-		case glfw::KEY_KP_ENTER:
+		case gfx::KEY_C:
+			if (k.mods == gfx::MOD_CONTROL) self.text_copy(text);
+		case gfx::KEY_X:
+			if (k.mods == gfx::MOD_CONTROL) return self.text_cut(h, text);
+		case gfx::KEY_V:
+			if (k.mods == gfx::MOD_CONTROL) return self.text_paste(h, text, false);
+		case gfx::KEY_Z:
+			if (k.mods == gfx::MOD_CONTROL) return self.text_undo(h, text, false);
+			if (k.mods == gfx::MOD_CONTROL | gfx::MOD_SHIFT) return self.text_undo(h, text, true);
+		case gfx::KEY_Y:
+			if (k.mods == gfx::MOD_CONTROL) return self.text_undo(h, text, true);
+		case gfx::KEY_ENTER:
+		case gfx::KEY_KP_ENTER:
 			if (submitted) *submitted = true;
 			if (!keep_focus) self.focus = 0;
-		case glfw::KEY_ESCAPE:
+		case gfx::KEY_ESCAPE:
 			self.focus = 0;
 		default:
 			break;
@@ -443,7 +443,7 @@ fn bool Ui.text_input(&self, String label, DString* text, String placeholder = "
 				e.caret = text.len();
 				e.primary_dirty = true;
 			default:
-				bool extend = was_focused && (self.in.press_mods & glfw::MOD_SHIFT) != 0;
+				bool extend = was_focused && (self.in.press_mods & gfx::MOD_SHIFT) != 0;
 				e.caret = hit;
 				if (!extend) e.anchor = hit;
 				if (extend) e.primary_dirty = true;

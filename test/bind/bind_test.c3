@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::bind_test;
-import mtrain::bind, mtrain::midi, mtrain::store::paths, glfw;
+import mtrain::bind, mtrain::midi, mtrain::store::paths, mtrain::gfx;
 import std::io, std::io::path;
 
 fn void trigger_text_roundtrip() @test
@@ -20,7 +20,7 @@ fn void trigger_text_roundtrip() @test
 	Trigger lk = bind::parse_trigger("midi:\"Launchkey MK4 49:Launchkey MK4 49 DAW In\":ch16:cc:115")!!;
 	defer lk.free();
 	assert(lk.device == "Launchkey MK4 49:Launchkey MK4 49 DAW In" && lk.channel == 15 && lk.number == 115);
-	assert(bind::parse_trigger("key:a")!!.key == glfw::KEY_A, "case-insensitive letters");
+	assert(bind::parse_trigger("key:a")!!.key == gfx::KEY_A, "case-insensitive letters");
 	String[6] bad = { "key:Nope", "key:Hyper+A", "midi:*:ch17:note:1", "midi:*:*:note:200", "midi:x:*:cc:1", "pedal:1" };
 	foreach (s : bad) assert(@catch(bind::parse_trigger(s)), "should reject %s", s);
 	String[] parts = bind::split_triggers("key:A, midi:\"a, b\":*:cc:1 ,, key:B");
@@ -32,14 +32,14 @@ fn void defaults_follow_the_decisions() @test
 	Bindings b;
 	b.init();
 	defer b.free();
-	assert(b.triggers[Action.PLAY_PAUSE.ordinal][0].key == glfw::KEY_SPACE);
-	assert(b.triggers[Action.CYCLE_HANDS.ordinal][0].key == glfw::KEY_H, "D86: H cycles hands");
-	assert(b.triggers[Action.JUMP_SEGMENT_1.ordinal][0].key == glfw::KEY_1, "D86: number keys jump to segments");
+	assert(b.triggers[Action.PLAY_PAUSE.ordinal][0].key == gfx::KEY_SPACE);
+	assert(b.triggers[Action.CYCLE_HANDS.ordinal][0].key == gfx::KEY_H, "D86: H cycles hands");
+	assert(b.triggers[Action.JUMP_SEGMENT_1.ordinal][0].key == gfx::KEY_1, "D86: number keys jump to segments");
 	Trigger* prev_bar = &b.triggers[Action.PREV_BAR.ordinal][0];
-	assert(prev_bar.key == glfw::KEY_LEFT && prev_bar.mods == glfw::MOD_SHIFT);
-	assert(b.triggers[Action.SET_SEGMENT_START.ordinal][0].key == glfw::KEY_LEFT_BRACKET);
+	assert(prev_bar.key == gfx::KEY_LEFT && prev_bar.mods == gfx::MOD_SHIFT);
+	assert(b.triggers[Action.SET_SEGMENT_START.ordinal][0].key == gfx::KEY_LEFT_BRACKET);
 	Trigger* fps = &b.triggers[Action.TOGGLE_FPS.ordinal][0];
-	assert(fps.key == glfw::KEY_F && fps.mods == glfw::MOD_CONTROL | glfw::MOD_SHIFT, "D109: Ctrl+Shift+F");
+	assert(fps.key == gfx::KEY_F && fps.mods == gfx::MOD_CONTROL | gfx::MOD_SHIFT, "D109: Ctrl+Shift+F");
 	foreach (a : Action::values)
 	{
 		foreach (&t : b.triggers[a.ordinal]) assert(b.conflicts(a, t) == 0, "default %s conflicts", a.name);
@@ -52,15 +52,15 @@ fn void keys_match_modifiers_exactly() @test
 	b.init();
 	defer b.free();
 	b.context = PLAY;
-	b.handle_key(glfw::KEY_LEFT, (int)glfw::PRESS, 0);
-	b.handle_key(glfw::KEY_LEFT, (int)glfw::PRESS, glfw::MOD_SHIFT);
-	b.handle_key(glfw::KEY_LEFT, (int)glfw::PRESS, glfw::MOD_SHIFT | 0x10); // caps lock bit ignored
+	b.handle_key(gfx::KEY_LEFT, (int)gfx::PRESS, 0);
+	b.handle_key(gfx::KEY_LEFT, (int)gfx::PRESS, gfx::MOD_SHIFT);
+	b.handle_key(gfx::KEY_LEFT, (int)gfx::PRESS, gfx::MOD_SHIFT | 0x10); // caps lock bit ignored
 	assert(b.fired.len() == 3);
 	assert(b.fired[0] == PREV_SEGMENT && b.fired[1] == PREV_BAR && b.fired[2] == PREV_BAR);
 	b.fired.clear();
-	b.handle_key(glfw::KEY_SPACE, (int)glfw::REPEAT, 0);
-	b.handle_key(glfw::KEY_UP, (int)glfw::REPEAT, 0);
-	b.handle_key(glfw::KEY_SPACE, (int)glfw::RELEASE, 0);
+	b.handle_key(gfx::KEY_SPACE, (int)gfx::REPEAT, 0);
+	b.handle_key(gfx::KEY_UP, (int)gfx::REPEAT, 0);
+	b.handle_key(gfx::KEY_SPACE, (int)gfx::RELEASE, 0);
 	assert(b.fired.len() == 1 && b.fired[0] == TEMPO_UP, "only tempo/bar actions repeat");
 }
 
@@ -71,20 +71,20 @@ fn void menu_and_play_contexts() @test
 	defer b.free();
 	assert(b.context == MENU, "no play modes yet: menus");
 	// D98: arrows, vim h/j/k/l and Emacs Ctrl+B/N/P/F navigate; Tab/Shift+Tab; Enter/Space confirm; Ctrl+S/R search.
-	int[*] keys = { glfw::KEY_DOWN, glfw::KEY_J, glfw::KEY_N, glfw::KEY_H, glfw::KEY_F, glfw::KEY_TAB, glfw::KEY_TAB,
-	                glfw::KEY_SPACE, glfw::KEY_R, glfw::KEY_L };
-	int[*] mods = { 0, 0, glfw::MOD_CONTROL, 0, glfw::MOD_CONTROL, 0, glfw::MOD_SHIFT, 0, glfw::MOD_CONTROL, 0 };
+	int[*] keys = { gfx::KEY_DOWN, gfx::KEY_J, gfx::KEY_N, gfx::KEY_H, gfx::KEY_F, gfx::KEY_TAB, gfx::KEY_TAB,
+	                gfx::KEY_SPACE, gfx::KEY_R, gfx::KEY_L };
+	int[*] mods = { 0, 0, gfx::MOD_CONTROL, 0, gfx::MOD_CONTROL, 0, gfx::MOD_SHIFT, 0, gfx::MOD_CONTROL, 0 };
 	Action[*] want = { NAV_DOWN, NAV_DOWN, NAV_DOWN, NAV_LEFT, NAV_RIGHT, NAV_NEXT, NAV_PREV, NAV_CONFIRM, SEARCH_BACKWARD, NAV_RIGHT };
-	foreach (i, k : keys) b.handle_key(k, (int)glfw::PRESS, mods[i]);
+	foreach (i, k : keys) b.handle_key(k, (int)gfx::PRESS, mods[i]);
 	assert(b.fired.len() == want.len, "D100: play-mode actions (H hands, L loop, Space play) stay quiet in menus");
 	foreach (i, a : want) assert(b.fired[i] == a, "%d: %s", i, b.fired[i].name);
 	b.fired.clear();
-	b.handle_key(glfw::KEY_J, (int)glfw::REPEAT, 0);
+	b.handle_key(gfx::KEY_J, (int)gfx::REPEAT, 0);
 	assert(b.fired.len() == 1, "navigation repeats while held");
 	b.fired.clear();
 	b.context = PLAY;
-	b.handle_key(glfw::KEY_H, (int)glfw::PRESS, 0);
-	b.handle_key(glfw::KEY_ESCAPE, (int)glfw::PRESS, 0);
+	b.handle_key(gfx::KEY_H, (int)gfx::PRESS, 0);
+	b.handle_key(gfx::KEY_ESCAPE, (int)gfx::PRESS, 0);
 	assert(b.fired.len() == 2 && b.fired[0] == CYCLE_HANDS && b.fired[1] == PAUSE_BACK, "global actions work in both");
 	// H is both "navigate left" and "cycle hands", but they are never active together: not a conflict.
 	assert(b.conflicts(NAV_LEFT, &b.triggers[Action.NAV_LEFT.ordinal][1]) == 0);
@@ -97,11 +97,11 @@ fn void key_matches_follows_rebinding() @test
 	Bindings b;
 	b.init();
 	defer b.free();
-	assert(b.key_matches(PAUSE_BACK, glfw::KEY_ESCAPE, 0));
+	assert(b.key_matches(PAUSE_BACK, gfx::KEY_ESCAPE, 0));
 	b.set_from_string(PAUSE_BACK, "key:Ctrl+G, midi:*:*:note:52");
-	assert(!b.key_matches(PAUSE_BACK, glfw::KEY_ESCAPE, 0));
-	assert(b.key_matches(PAUSE_BACK, glfw::KEY_G, glfw::MOD_CONTROL | 0x10), "caps lock bit ignored");
-	assert(!b.key_matches(PAUSE_BACK, glfw::KEY_G, 0));
+	assert(!b.key_matches(PAUSE_BACK, gfx::KEY_ESCAPE, 0));
+	assert(b.key_matches(PAUSE_BACK, gfx::KEY_G, gfx::MOD_CONTROL | 0x10), "caps lock bit ignored");
+	assert(!b.key_matches(PAUSE_BACK, gfx::KEY_G, 0));
 }
 
 <* D212/D214: the control bar opened with Enter takes the menu keys; play keys the menu doesn't use still work. *>
@@ -111,17 +111,17 @@ fn void control_bar_keys() @test
 	b.init();
 	defer b.free();
 	b.context = PLAY;
-	b.handle_key(glfw::KEY_ENTER, (int)glfw::PRESS, 0);
+	b.handle_key(gfx::KEY_ENTER, (int)gfx::PRESS, 0);
 	assert(b.fired.len() == 1 && b.fired[0] == CONTROL_BAR, "Enter opens the control bar while playing");
 	b.fired.clear();
 	b.context = MENU;
 	b.play_below = true;
-	int[*] keys = { glfw::KEY_SPACE, glfw::KEY_UP, glfw::KEY_LEFT, glfw::KEY_H, glfw::KEY_L, glfw::KEY_ENTER,
-	                glfw::KEY_R, glfw::KEY_M, glfw::KEY_3, glfw::KEY_LEFT_BRACKET, glfw::KEY_S, glfw::KEY_LEFT };
-	int[*] mods = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, glfw::MOD_SHIFT };
+	int[*] keys = { gfx::KEY_SPACE, gfx::KEY_UP, gfx::KEY_LEFT, gfx::KEY_H, gfx::KEY_L, gfx::KEY_ENTER,
+	                gfx::KEY_R, gfx::KEY_M, gfx::KEY_3, gfx::KEY_LEFT_BRACKET, gfx::KEY_S, gfx::KEY_LEFT };
+	int[*] mods = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, gfx::MOD_SHIFT };
 	Action[*] want = { NAV_CONFIRM, NAV_UP, NAV_LEFT, NAV_LEFT, NAV_RIGHT, NAV_CONFIRM,
 	                   RESTART, METRONOME_TOGGLE, JUMP_SEGMENT_3, SET_SEGMENT_START, SAVE_LOOP_AS_SEGMENT, PREV_BAR };
-	foreach (i, k : keys) b.handle_key(k, (int)glfw::PRESS, mods[i]);
+	foreach (i, k : keys) b.handle_key(k, (int)gfx::PRESS, mods[i]);
 	assert(b.fired.len() == want.len, "fired %d", b.fired.len());
 	foreach (i, a : want) assert(b.fired[i] == a, "%d: %s", i, b.fired[i].name);
 	// A piano key bound to a play action stays an action (and silent) while the bar is open; one bound to the
@@ -139,7 +139,7 @@ fn void control_bar_keys() @test
 	assert(b.fired.len() == 2 && b.fired[0] == RESTART && b.fired[1] == NAV_DOWN, "the menu wins a shared note");
 	b.play_below = false;
 	b.fired.clear();
-	b.handle_key(glfw::KEY_R, (int)glfw::PRESS, 0);
+	b.handle_key(gfx::KEY_R, (int)gfx::PRESS, 0);
 	assert(b.fired.len() == 0, "D100: other menus keep play keys quiet");
 }
 
@@ -150,11 +150,11 @@ fn void held_actions() @test
 	b.init();
 	defer b.free();
 	b.context = PLAY;
-	b.handle_key(glfw::KEY_R, (int)glfw::PRESS, 0);
+	b.handle_key(gfx::KEY_R, (int)gfx::PRESS, 0);
 	assert(b.is_held(RESTART) && b.fired.len() == 1);
-	b.handle_key(glfw::KEY_R, (int)glfw::REPEAT, 0);
+	b.handle_key(gfx::KEY_R, (int)gfx::REPEAT, 0);
 	assert(b.is_held(RESTART) && b.fired.len() == 1, "held, fired once");
-	b.handle_key(glfw::KEY_R, (int)glfw::RELEASE, glfw::MOD_SHIFT);
+	b.handle_key(gfx::KEY_R, (int)gfx::RELEASE, gfx::MOD_SHIFT);
 	assert(!b.is_held(RESTART));
 	b.set_from_string(RESTART, "midi:*:*:note:21");
 	MidiEvent on = { .kind = NOTE_ON, .channel = 0, .data1 = 21, .data2 = 80 };
@@ -227,7 +227,7 @@ fn void capture_and_persist() @test
 	assert(c.triggers[Action.NEXT_SEGMENT.ordinal].len() == 2);
 	assert(c.triggers[Action.NEXT_SEGMENT.ordinal][1].device == "Pad:Port");
 	assert(c.triggers[Action.CYCLE_HANDS.ordinal].len() == 0, "empty value = unbound");
-	assert(c.triggers[Action.PLAY_PAUSE.ordinal][0].key == glfw::KEY_SPACE);
+	assert(c.triggers[Action.PLAY_PAUSE.ordinal][0].key == gfx::KEY_SPACE);
 	c.remove(NEXT_SEGMENT, 0);
 	assert(c.triggers[Action.NEXT_SEGMENT.ordinal].len() == 1);
 }
@@ -308,19 +308,19 @@ fn void sysex_triggers() @test
 fn void mouse_side_buttons() @test
 {
 	Trigger t = bind::parse_trigger("mouse:Ctrl+5")!!;
-	assert(t.kind == MOUSE && t.key == glfw::MOUSE_BUTTON_5 && t.mods == glfw::MOD_CONTROL && t.to_string() == "mouse:Ctrl+5");
+	assert(t.kind == MOUSE && t.key == gfx::MOUSE_BUTTON_5 && t.mods == gfx::MOD_CONTROL && t.to_string() == "mouse:Ctrl+5");
 	assert(bind::parse_trigger("mouse:4")!!.to_string() == "mouse:4");
 	foreach (s : (String[3]){ "mouse:1", "mouse:3", "mouse:9" }) assert(@catch(bind::parse_trigger(s)), "should reject %s", s);
 	Bindings b;
 	b.init();
 	defer b.free();
-	b.add(PAUSE_BACK, { .kind = MOUSE, .key = glfw::MOUSE_BUTTON_4 });
-	assert(!b.handle_mouse(glfw::MOUSE_BUTTON_1, (int)glfw::PRESS, 0), "the left button is the UI's");
-	assert(!b.handle_mouse(glfw::MOUSE_BUTTON_4, (int)glfw::PRESS, glfw::MOD_SHIFT), "modifiers match exactly");
-	assert(b.handle_mouse(glfw::MOUSE_BUTTON_4, (int)glfw::PRESS, 0) && b.fired.len() == 1 && b.fired[0] == PAUSE_BACK);
+	b.add(PAUSE_BACK, { .kind = MOUSE, .key = gfx::MOUSE_BUTTON_4 });
+	assert(!b.handle_mouse(gfx::MOUSE_BUTTON_LEFT, (int)gfx::PRESS, 0), "the left button is the UI's");
+	assert(!b.handle_mouse(gfx::MOUSE_BUTTON_4, (int)gfx::PRESS, gfx::MOD_SHIFT), "modifiers match exactly");
+	assert(b.handle_mouse(gfx::MOUSE_BUTTON_4, (int)gfx::PRESS, 0) && b.fired.len() == 1 && b.fired[0] == PAUSE_BACK);
 	assert(b.held[Action.PAUSE_BACK.ordinal]);
-	b.handle_mouse(glfw::MOUSE_BUTTON_4, (int)glfw::RELEASE, 0);
+	b.handle_mouse(gfx::MOUSE_BUTTON_4, (int)gfx::RELEASE, 0);
 	assert(!b.held[Action.PAUSE_BACK.ordinal]);
-	Trigger m = { .kind = MIDI_NOTE, .number = glfw::MOUSE_BUTTON_4 + 0, .channel = -1 };
+	Trigger m = { .kind = MIDI_NOTE, .number = gfx::MOUSE_BUTTON_4 + 0, .channel = -1 };
 	assert(!m.same(&b.triggers[Action.PAUSE_BACK.ordinal][^1]), "a MIDI note is no mouse button");
 }

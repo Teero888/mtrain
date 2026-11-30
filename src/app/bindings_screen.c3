@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::app;
-import mtrain::gfx, mtrain::ui, mtrain::bind, mtrain::midi, mtrain::i18n, glfw;
+import mtrain::gfx, mtrain::ui, mtrain::bind, mtrain::midi, mtrain::i18n;
 import std::io, std::math;
 
 <* Binding editor (step g): every action with its triggers; "+" captures the next key or MIDI message. *>
@@ -25,8 +25,8 @@ fn void BindingsScreenState.note_fired(&self, Action a)
 fn void App.capture_key(&self, InputEvent* ev)
 {
 	BindingsScreenState* st = &self.bindings_screen;
-	if (ev.action != (int)glfw::PRESS || bind::is_modifier_key(ev.key)) return;
-	if (ev.key == glfw::KEY_ESCAPE)
+	if (ev.action != (int)gfx::PRESS || bind::is_modifier_key(ev.key)) return;
+	if (ev.key == gfx::KEY_ESCAPE)
 	{
 		st.capturing = -1; // D115: Esc (with any modifiers) cancels; bind Esc via bindings.ini or MIDI
 		return;

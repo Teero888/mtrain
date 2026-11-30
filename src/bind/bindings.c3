@@ -11,7 +11,7 @@
    jump_segment_1 = midi:*:ch10:note:36
 *>
 module mtrain::bind;
-import mtrain::midi, mtrain::store, mtrain::store::paths, mtrain::i18n, glfw;
+import mtrain::midi, mtrain::store, mtrain::store::paths, mtrain::i18n, mtrain::gfx;
 import std::io, std::math, std::collections::list, std::collections::map, std::hash::fnv64a;
 
 enum TriggerKind : char
@@ -118,10 +118,10 @@ fn String Trigger.to_string(&self)
 		DString s;
 		s.tinit();
 		s.append(self.kind == KEY ? "key:" : "mouse:");
-		if (self.mods & glfw::MOD_SHIFT) s.append("Shift+");
-		if (self.mods & glfw::MOD_CONTROL) s.append("Ctrl+");
-		if (self.mods & glfw::MOD_ALT) s.append("Alt+");
-		if (self.mods & glfw::MOD_SUPER) s.append("Super+");
+		if (self.mods & gfx::MOD_SHIFT) s.append("Shift+");
+		if (self.mods & gfx::MOD_CONTROL) s.append("Ctrl+");
+		if (self.mods & gfx::MOD_ALT) s.append("Alt+");
+		if (self.mods & gfx::MOD_SUPER) s.append("Super+");
 		if (self.kind == MOUSE)
 		{
 			s.appendf("%d", self.key + 1);
@@ -172,7 +172,7 @@ fn String describe_key(int key, int mods) @private
 {
 	DString s;
 	s.tinit();
-	const int[4] BITS = { glfw::MOD_SHIFT, glfw::MOD_CONTROL, glfw::MOD_ALT, glfw::MOD_SUPER };
+	const int[4] BITS = { gfx::MOD_SHIFT, gfx::MOD_CONTROL, gfx::MOD_ALT, gfx::MOD_SUPER };
 	const String[4] NAMES = { "Shift", "Ctrl", "Alt", "Super" };
 	foreach (i, bit : BITS)
 	{
@@ -206,10 +206,10 @@ fn Trigger? parse_trigger(String s)
 			if (plus == sz::max || plus == rest.len - 1) break; // "Plus" key names have no '+'
 			switch (rest[:plus])
 			{
-				case "Shift": t.mods |= glfw::MOD_SHIFT;
-				case "Ctrl": t.mods |= glfw::MOD_CONTROL;
-				case "Alt": t.mods |= glfw::MOD_ALT;
-				case "Super": t.mods |= glfw::MOD_SUPER;
+				case "Shift": t.mods |= gfx::MOD_SHIFT;
+				case "Ctrl": t.mods |= gfx::MOD_CONTROL;
+				case "Alt": t.mods |= gfx::MOD_ALT;
+				case "Super": t.mods |= gfx::MOD_SUPER;
 				default: return BAD_TRIGGER~;
 			}
 			rest = rest[plus + 1..];
@@ -490,7 +490,7 @@ fn bool Bindings.key_matches(&self, Action a, int key, int mods)
 <* Feeds a GLFW key event; fired actions are appended to `fired`. Returns true if it matched a binding. *>
 fn bool Bindings.handle_key(&self, int key, int action, int mods)
 {
-	if (action == (int)glfw::RELEASE)
+	if (action == (int)gfx::RELEASE)
 	{
 		// Released with any modifiers (they may have been let go first).
 		foreach (a : Action::values)
@@ -499,7 +499,7 @@ fn bool Bindings.handle_key(&self, int key, int action, int mods)
 		}
 		return false;
 	}
-	if (action != (int)glfw::PRESS && action != (int)glfw::REPEAT) return false;
+	if (action != (int)gfx::PRESS && action != (int)gfx::REPEAT) return false;
 	mods &= MOD_MASK;
 	bool matched = false;
 	foreach (a : Action::values)
@@ -508,7 +508,7 @@ fn bool Bindings.handle_key(&self, int key, int action, int mods)
 		{
 			if (t.kind != KEY || t.key != key || t.mods != mods || !self.live(a, t)) continue;
 			matched = true;
-			if (action == (int)glfw::PRESS)
+			if (action == (int)gfx::PRESS)
 			{
 				self.held[a.ordinal] = true;
 				self.fired.push(a);
@@ -526,7 +526,7 @@ fn bool Bindings.handle_key(&self, int key, int action, int mods)
 fn bool Bindings.handle_mouse(&self, int button, int action, int mods)
 {
 	if (button < FIRST_MOUSE_BUTTON || button > LAST_MOUSE_BUTTON) return false;
-	if (action == (int)glfw::RELEASE)
+	if (action == (int)gfx::RELEASE)
 	{
 		foreach (a : Action::values)
 		{
@@ -534,7 +534,7 @@ fn bool Bindings.handle_mouse(&self, int button, int action, int mods)
 		}
 		return false;
 	}
-	if (action != (int)glfw::PRESS) return false;
+	if (action != (int)gfx::PRESS) return false;
 	mods &= MOD_MASK;
 	bool matched = false;
 	foreach (a : Action::values)

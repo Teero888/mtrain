@@ -8,10 +8,10 @@ each run and watch your accuracy and tempo improve over time. Click any symbol i
 
 ## Build
 
-You need Linux with X11. On Arch:
+You need Linux (X11 or Wayland). On Arch:
 
 ```sh
-sudo pacman -S c3c gcc glfw fluidsynth alsa-lib fontconfig libx11 libxext soundfont-fluid
+sudo pacman -S c3c gcc sdl3 fluidsynth alsa-lib fontconfig soundfont-fluid
 ```
 
 Then:

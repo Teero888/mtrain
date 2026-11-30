@@ -8,7 +8,7 @@
  what a profile keeps.
 *>
 module mtrain::app;
-import mtrain::gfx, mtrain::ui, mtrain::i18n, mtrain::store, mtrain::store::paths, glfw;
+import mtrain::gfx, mtrain::ui, mtrain::i18n, mtrain::store, mtrain::store::paths;
 import std::io, std::math, std::collections::list;
 
 enum ProfileEdit : char
@@ -367,8 +367,8 @@ fn void App.draw_profile_menu(&self, float x, float y)
 		{
 			for (int k = 0; k < u.in.key_count; k++)
 			{
-				if (u.in.keys[k].key == glfw::KEY_F2) self.profiles_start_edit(RENAME, p.id);
-				if (u.in.keys[k].key == glfw::KEY_DELETE && pm.list.len() > 1) self.profiles_start_edit(DELETE, p.id);
+				if (u.in.keys[k].key == gfx::KEY_F2) self.profiles_start_edit(RENAME, p.id);
+				if (u.in.keys[k].key == gfx::KEY_DELETE && pm.list.len() > 1) self.profiles_start_edit(DELETE, p.id);
 			}
 		}
 	}

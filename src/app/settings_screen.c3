@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::app;
-import mtrain::gfx, mtrain::ui, mtrain::store, mtrain::i18n, glfw;
+import mtrain::gfx, mtrain::ui, mtrain::store, mtrain::i18n;
 import std::io, std::math;
 
 <* Settings test screen (step f): folders, live-editable settings, Save / Reload / Defaults. *>
@@ -48,7 +48,7 @@ fn void App.apply_display_settings(&self)
 	if (cap < 0) cap = self.win.refresh_rate() + 100;
 	self.fps_cap = cap;
 	self.limiter.set_fps(cap);
-	glfw::swapInterval(self.settings.vsync ? 1 : 0);
+	self.win.set_vsync(self.settings.vsync);
 	self.ui_scale_mult = self.settings.ui_scale;
 }
 

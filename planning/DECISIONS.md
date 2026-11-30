@@ -38,7 +38,7 @@ It was written for future AI agents (and humans) starting without any chat histo
    D264–D267 (built); keeping the monitor on is D268 (built); the chart's tempo colour
    and axis D269 (built); what a Wait run times and how it plays is D272–D274 (built);
    playtime and attempts are D275–D280 (built); the German translation is
-   D281–D285 (built).
+   D281–D285 (built). The Android port (D323–D330) starts by moving desktop from GLFW to SDL3 behind mtrain's own layer.
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -65,7 +65,7 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | # | Area | Decision |
 |---|---|---|
 | D01 | Platforms | Linux first; use only portable libraries/abstractions so Windows/macOS ports are cheap later |
-| D02 | Graphics | **Own renderer** on **GLFW** (no raylib/SDL) |
+| D02 | Graphics | **Own renderer** on **GLFW** (no raylib/SDL); the platform layer is **SDL3** since D324 |
 | D03 | Sound | **Built-in FluidSynth** (libfluidsynth) **+ optional MIDI out** to an external synth |
 | D04 | Notation source | **MIDI and MusicXML.** MIDI → auto-generated (approximate) notation; MusicXML → exact notation |
 | D05 | GPU API | **OpenGL 3.3 core** |
@@ -94,7 +94,7 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D28 | Wait-mode advance | **All chord notes held down together** (any order); wrong notes shown red, never block |
 | D29 | UI toolkit | **Own immediate-mode UI + Dear ImGui developer overlay** |
 | D30 | Frame pacing | **VSync off by default; FPS capped by default at monitor refresh rate + 100** |
-| D31 | Third-party code | **Committed into the repo** (`lib/`) with licences; GLFW, FluidSynth, ALSA linked from the system |
+| D31 | Third-party code | **Committed into the repo** (`lib/`) with licences; GLFW, FluidSynth, ALSA linked from the system (SDL3 instead of GLFW since D324) |
 | D32 | UI font | **Nunito** |
 | D33 | Notation v1 scope | Basics **+ voices & tuplets + grace notes & ornaments + expression marks + ottava, cross-staff, fingering** |
 | D34 | Music font | ~~Bravura~~ (SMuFL) → **Leland**, see D148 |
@@ -331,7 +331,7 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D265 | Storing it | **Worked out when shown** from duration_s and the piece; runs.csv is unchanged |
 | D266 | The set tempo and Wait runs (changes D258 for Wait; owner: "the set tempo in the setup doesnt really matter for wait runs. wait runs should always be at 100% tempo.") | **Always 100 %:** a run with a waiting hand ignores the setup's tempo; Wait bests are per piece, bars and hands |
 | D267 | History charts (changes PV211's two charts; owner: "we probably want to overlay the tempo and accuracy graphs in 1") | **One chart:** accuracy and tempo overlaid |
-| D268 | The monitor sleeping while playing (owner: "my midi device is not a keyboard that keeps it awake or awakes it") | **Built into mtrain:** MIDI input on any screen keeps the monitor on and wakes it, running playback keeps it on; without either it sleeps as usual |
+| D268 | The monitor sleeping while playing (owner: "my midi device is not a keyboard that keeps it awake or awakes it") | **Built into mtrain:** MIDI input on any screen keeps the monitor on and wakes it, running playback keeps it on; without either it sleeps as usual; since D330 through SDL, and a monitor already off is no longer woken |
 | D269 | The history chart's tempo colour and axis (changes PV219; owner: "its currently hard to see what % it is at. also id like the color to not be brown") | **The theme's accent** for the tempo line (accuracy stays blue); a better readable % axis |
 | D270 | When a Wait run's clock starts (owner: "is the time before i hit the first note in the wait mode counted? it shouldn't") | **At the first key pressed,** right or wrong (**replaced by D272**, before it was committed) |
 | D271 | Where it stops (changes D264 and D265 for new runs) | **At the last chord completed:** the tempo achieved is the music between the first and last chord at 100 % over that time, so playing at 100 % reads 100 %; runs.csv gets one new column; older runs keep D264's calculation (**replaced by D272**, before it was committed) |
@@ -385,6 +385,14 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D321 | Sight-reading's setup (owner: "the left UI needs a rework since it does not look great and could have better UX. also remove the long feature descriptions"; picked the label column) | **Label column + switches:** no intro text; each row a label on the left and one connected switch (Clef, Accidentals, Notes at once 1-4, Chord width only for chords, Notes per round), the range as the two note fields with the keyboard's range beside them (picked "Fields only"); one big Start at the bottom right that says how many notes ("Start 50 notes") |
 | D322 | Sight-reading's progress (owner: "the right graph also needs to plot the accuracy and not just the speed"; picked "One chart, two axes" and "Stat tiles") | **One chart, two axes:** each round's average ms (left axis) and % first try (right axis, 0-100 %), two colours with a legend; hovering a round shows both and when. Above it four tiles: rounds, best speed, last speed, last accuracy (replacing the summary line). The results screen's chart is the same |
 | D313 | Existing data | **First profile, renamable:** everything there becomes profile 1, named after the system user ("Player 1" without one) |
+| D323 | Android (owner: "would we need to make major changes except the UI for this to work natively on android?" then "okay lets start") | **Native Android port**, started by hiding the platform behind mtrain's own window/input layer on desktop first |
+| D324 | Platform library (changes D02) | **SDL3 everywhere:** SDL3 replaces GLFW on desktop too and provides the window, input, GL context, clipboard and app lifecycle on Android |
+| D325 | MIDI on Android | **MidiManager + AMidi:** a small Java class finds and opens the device and hands it to the NDK AMidi API; C3 reads the bytes natively (Android 10, API 29+) |
+| D326 | APK packaging | **Plain script:** c3c, javac + d8, aapt2, zipalign, apksigner; no Gradle |
+| D327 | Key identity | **Physical position:** SDL scancodes, as GLFW's key codes were; bindings.ini names stay valid |
+| D328 | Input types | **mtrain's own:** a key enum, mouse buttons and modifier bits defined by mtrain; only src/gfx/window.c3 touches SDL |
+| D329 | SDL binding | **Own extern declarations** in src/gfx for the functions and event structs used (like the ALSA layer), against the system SDL 3.4 |
+| D330 | Keeping the monitor on (changes D268) | **SDL only:** SDL_DisableScreenSaver while MIDI input is recent or music runs (X11, Wayland, Android); the own X11/DPMS code and libX11/libXext go, so a monitor that is already off is no longer woken by the piano |
 
 ---
 
@@ -1055,6 +1063,17 @@ does not look great and could have better UX. also remove the long feature descr
 - **D321 Setup layout:** **Label column + switches (rec)** · Labels above + switches · Cards with a staff preview.
 - **D321 Range:** Fields + keyboard strip (rec) · **Fields only** · Fields + staff preview.
 - **D322 Summary:** **Stat tiles (rec)** · Keep the text line.
+
+### Round 75 (2026-11-30): Android, and SDL3 for the platform layer
+Owner asked whether mtrain works on Wayland, then what an Android port would need, then "okay lets start" → D323.
+- **D323 First step:** Toolchain proof on the phone (rec) · **Input layer first** · Both together.
+- **D324 Platform library:** **SDL3 everywhere (rec)** · SDL3 on Android only · Own NativeActivity.
+- **D325 MIDI:** **MidiManager + AMidi (rec)** · Java forwards bytes · Own USB MIDI driver.
+- **D326 Packaging:** **Plain script (rec)** · Gradle.
+- **D327 Keys:** **Physical position (rec)** · Printed letter.
+- **D328 Input types:** **mtrain's own types (rec)** · SDL3's codes directly.
+- **D329 Binding:** **Own extern declarations (rec)** · C3 vendor sdl3.
+- **D330 Screen awake:** SDL while active + X11 wake (rec) · **SDL only** · Keep D268 as is.
 
 ## 4. Pending proposals
 

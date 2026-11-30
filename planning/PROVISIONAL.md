@@ -1213,3 +1213,27 @@ parts of PV177-PV179 no longer apply.)
   and the hovered one drawn larger, a thin line marks the hovered round.
 - **PV264 Labels:** "Range", "Accidentals", "Chord width", "Notes" (shorter for the label column); tiles "rounds",
   "best speed", "last speed", "last accuracy".
+
+## SDL3 instead of GLFW (D324, D327–D330; 2026-11-30)
+
+`src/gfx/sdl.c3`, `src/gfx/keys.c3`, `src/gfx/window.c3`, `src/gfx/screen_awake.c3`, `csrc/sdl_check.c`.
+- **PV265 Key codes (D328):** mtrain's own key, mouse button, modifier and action constants in `gfx` (`gfx::KEY_A`,
+  `gfx::MOD_SHIFT`, `gfx::PRESS`, ...) as plain `int` constants, not a C3 enum, with the numbers GLFW used. The code
+  relies on ranges (Shift..Super, the printable keys, the keypad) and InputEvent.key holds keys and mouse buttons alike,
+  so the switch from GLFW was a rename of `glfw::` to `gfx::`. Alternative: a `Key` enum, which would touch every key
+  comparison and InputEvent.
+- **PV266 Scancode table:** SDL scancodes map to those codes by US position; the ISO key left of Z is `KEY_WORLD_1`,
+  the ISO # key beside Enter is `KEY_BACKSLASH`, the context-menu key `KEY_MENU`; keys without a code (media keys,
+  F25 never comes) are dropped instead of arriving as "unknown".
+- **PV267 Layout check:** `csrc/sdl_check.c` static-asserts the event struct offsets and constants declared in
+  `sdl.c3` against SDL's headers, so a changed SDL stops the build instead of misreading events.
+- **PV268 Window:** app id / window class "mtrain" (SDL_SetAppMetadata); resizable, high pixel density; created
+  hidden and grown by display scale ÷ pixel density so 1280×720 means 100 % (as GLFW's scale-to-monitor did; Wayland
+  scales by itself); borderless fullscreen is SDL's desktop fullscreen on the window's display, which also restores
+  the window. Text input is on all the time on desktop (on Android it would show the on-screen keyboard; later).
+- **PV269 Primary selection (D92):** now through SDL, so select-to-copy / middle-click paste also works on Wayland.
+- **PV270 Screen hold (D330):** SDL holds the screensaver off from MIDI input or moving music until 5 s after the last
+  of either; mtrain re-enables the screensaver right after SDL starts (SDL's default is to keep it off while running).
+- **PV271 Debug overlay:** Dear ImGui's `imgui_impl_sdl3` backend from the same release (v1.93.0) replaces
+  `imgui_impl_glfw`; the window hands every SDL event to it through `gfx::set_raw_event_hook`. `lib/glfw.c3l` and the
+  GLFW backend files were removed.

@@ -5,14 +5,15 @@
  Release builds get the no-op version at the bottom of this file.
 *>
 module mtrain::app::debug @feat(IMGUI);
-import glfw, std::io;
+import mtrain::gfx, std::io;
 
 struct ImVec2
 {
 	float x, y;
 }
 
-extern fn bool mt_imgui_init(GlfwWindow* window);
+extern fn bool mt_imgui_init(void* window, void* gl_context);
+extern fn void mt_imgui_process_event(void* event);
 extern fn void mt_imgui_begin_frame();
 extern fn void mt_imgui_end_frame();
 extern fn bool mt_imgui_wants_mouse();
@@ -37,16 +38,21 @@ const int FLAG_ALWAYS_AUTO_RESIZE = 1 << 6;
 
 bool initialised;
 
-fn bool init(GlfwWindow* window)
+fn bool init(gfx::Window* window)
 {
-	initialised = mt_imgui_init(window);
+	initialised = mt_imgui_init(window.handle, window.gl_context);
+	if (initialised) gfx::set_raw_event_hook(&mt_imgui_process_event);
 	if (!initialised) io::eprintn("Dear ImGui overlay failed to initialise");
 	return initialised;
 }
 
 fn void shutdown()
 {
-	if (initialised) mt_imgui_shutdown();
+	if (initialised)
+	{
+		gfx::set_raw_event_hook(null);
+		mt_imgui_shutdown();
+	}
 	initialised = false;
 }
 
@@ -79,11 +85,11 @@ fn void plot(String label, float[] values, int offset, float min, float max, flo
 fn void demo_window(bool* open) => igShowDemoWindow(open);
 
 module mtrain::app::debug @feat(!IMGUI);
-import glfw;
+import mtrain::gfx;
 
 const bool AVAILABLE = false;
 
-fn bool init(GlfwWindow* window) => false;
+fn bool init(gfx::Window* window) => false;
 fn void shutdown() {}
 fn void begin_frame() {}
 fn void end_frame() {}

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Teero888
 module mtrain::app;
 import mtrain::gfx, mtrain::gfx::png, mtrain::store, mtrain::store::paths, mtrain::store::dirs, mtrain::ui, mtrain::app::debug, mtrain::midi, mtrain::audio, mtrain::i18n, mtrain::bind, mtrain::library, mtrain::play, mtrain::stats;
-import glfw, std::io, std::math;
+import std::io, std::math;
 
 <* Command-line options (PV10). *>
 struct Options
@@ -210,10 +210,10 @@ fn void? App.init(&self)
 	self.r.init()!;
 	self.fonts.load()!;
 	self.ui.init(&self.r, &self.fonts.regular, &self.fonts.semibold, &self.fonts.bold);
-	self.ui.clipboard_window = self.win.handle;
+	self.ui.clipboard_window = self.win;
 	self.apply_language();
 	self.bindings.context = MENU; // D100: no play modes yet, so menus are always active
-	debug::init(self.win.handle);
+	debug::init(self.win);
 	self.midi = mem::new(Midi);
 	if (catch err = self.midi.init("mtrain", &midi_source_filter, &self.settings, self.settings.auto_connect))
 	{
@@ -447,6 +447,7 @@ fn void App.keep_screen_awake(&self, double now)
 	double[2] pos = { run ? p.ses.pos : 0, preview ? ss.ses.pos : 0 };
 	if ((run && pos[0] != self.awake_pos[0]) || (preview && pos[1] != self.awake_pos[1])) self.awake.music_running(now);
 	self.awake_pos = pos;
+	self.awake.update(now);
 }
 
 <* Keyboard -> bindings (D16). While a text field has focus, keys type instead of triggering actions. *>
@@ -465,7 +466,7 @@ fn void App.handle_global_keys(&self)
 		{
 			if (self.bindings_screen.capturing >= 0)
 			{
-				if (ev.action == (int)glfw::PRESS) self.capture_mouse(ev);
+				if (ev.action == (int)gfx::PRESS) self.capture_mouse(ev);
 			}
 			else if (!self.browser.is_open)
 			{
@@ -481,7 +482,7 @@ fn void App.handle_global_keys(&self)
 			continue;
 		}
 		// Pause/back works in song select although a text field has the keys; keys that type stay with the field.
-		if (self.screen == SONGS && !self.browser.is_open && !debug::wants_keyboard() && ev.action != (int)glfw::RELEASE &&
+		if (self.screen == SONGS && !self.browser.is_open && !debug::wants_keyboard() && ev.action != (int)gfx::RELEASE &&
 		    !ui::types_text(ev.key, ev.mods) && self.bindings.key_matches(PAUSE_BACK, ev.key, ev.mods))
 		{
 			ev.consumed = true;
@@ -490,7 +491,7 @@ fn void App.handle_global_keys(&self)
 		}
 		// Keys type into a focused text field instead; the file browser handles its own keys (D91). Releases always
 		// reach the bindings (an action held down, D234, must not stay held).
-		if (ev.action != (int)glfw::RELEASE && (self.ui.focus != 0 || self.browser.is_open || debug::wants_keyboard())) continue;
+		if (ev.action != (int)gfx::RELEASE && (self.ui.focus != 0 || self.browser.is_open || debug::wants_keyboard())) continue;
 		self.bindings.handle_key(ev.key, ev.action, ev.mods);
 	}
 }

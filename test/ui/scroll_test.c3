@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::ui_test;
-import mtrain::ui, mtrain::gfx, glfw, std::math;
+import mtrain::ui, mtrain::gfx, std::math;
 
 const gfx::Rect AREA = { 0, 0, 400, 200 };
 
@@ -122,8 +122,8 @@ fn void shift_drags_the_thumb_slower() @test
 	h.scroll_frame();
 	ScrollState* st = h.list_state();
 	// D96: Shift on the thumb: 100 units of mouse movement move the thumb 10.
-	h.scroll_frame(mx: 395, my: 10, press: true, mods: glfw::MOD_SHIFT);
-	h.scroll_frame(mx: 395, my: 110, mods: glfw::MOD_SHIFT);
+	h.scroll_frame(mx: 395, my: 10, press: true, mods: gfx::MOD_SHIFT);
+	h.scroll_frame(mx: 395, my: 110, mods: gfx::MOD_SHIFT);
 	assert(math::abs(st.offset - st.offset_for_thumb(10)) < 0.01f, "%f", st.offset);
 	// Shift released mid-drag: full speed from there, no jump.
 	h.scroll_frame(mx: 395, my: 120);
@@ -131,9 +131,9 @@ fn void shift_drags_the_thumb_slower() @test
 	h.scroll_frame(mx: 395, my: 120, release: true);
 	// Shift+click on the track does not jump; dragging from there is fine-grained.
 	h.u.scroll_set("list", 0);
-	h.scroll_frame(mx: 395, my: 150, press: true, mods: glfw::MOD_SHIFT);
+	h.scroll_frame(mx: 395, my: 150, press: true, mods: gfx::MOD_SHIFT);
 	assert(st.target == 0 && st.offset == 0, "no jump");
-	h.scroll_frame(mx: 395, my: 170, mods: glfw::MOD_SHIFT);
+	h.scroll_frame(mx: 395, my: 170, mods: gfx::MOD_SHIFT);
 	assert(math::abs(st.offset - st.offset_for_thumb(2)) < 0.01f, "%f", st.offset);
 	h.scroll_frame(mx: 395, my: 170, release: true);
 }

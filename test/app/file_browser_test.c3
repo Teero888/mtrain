@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Teero888
 module mtrain::app_test;
 import mtrain::app, mtrain::store::dirs, mtrain::store::paths, mtrain::importer, mtrain::import_test;
-import std::io, std::io::path, std::collections::list, std::thread, glfw;
+import std::io, std::io::path, std::collections::list, std::thread, mtrain::gfx;
 
 fn void write_file(String p, char[] data)
 {
@@ -80,12 +80,12 @@ fn void browser_selection_and_navigation() @test
 	// Click, Ctrl+click, Shift+click (D89).
 	b.click(3, 0);
 	assert(b.selected_count() == 1 && b.cursor == 3);
-	b.click(5, glfw::MOD_CONTROL);
+	b.click(5, gfx::MOD_CONTROL);
 	List{String} t = b.targets(tmem);
 	assert(t.len() == 2 && t[0].ends_with("/Piece1.MID") && t[1].ends_with("/piece10.mid"));
-	b.click(5, glfw::MOD_CONTROL);
+	b.click(5, gfx::MOD_CONTROL);
 	assert(b.selected_count() == 1, "Ctrl+click toggles off");
-	b.click(1, glfw::MOD_SHIFT); // anchor is 5 (last Ctrl+click): rows 1..5
+	b.click(1, gfx::MOD_SHIFT); // anchor is 5 (last Ctrl+click): rows 1..5
 	assert(b.selected_count() == 4 && b.target_count() == 4, "folders in a range are not import targets");
 	assert(b.file_count() == 4);
 	// Keyboard (D91).

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::ui_test;
-import mtrain::ui, mtrain::gfx, glfw, std::math;
+import mtrain::ui, mtrain::gfx, std::math;
 
 struct Harness
 {
@@ -142,10 +142,10 @@ fn void slider_shift_drags_slower() @test
 	float x0 = 220;
 	float w = 1280 - 220 - 100 - 16;
 	// D95: Shift+click does not jump; Shift-dragging half the track moves a tenth of that.
-	h.begin(x0 + w * 0.25f, 20, press: true, mods: glfw::MOD_SHIFT).slider("Tempo", &v, 0, 100);
+	h.begin(x0 + w * 0.25f, 20, press: true, mods: gfx::MOD_SHIFT).slider("Tempo", &v, 0, 100);
 	h.end();
 	assert(v == 50, "no jump on Shift+click: %f", v);
-	h.begin(x0 + w * 0.75f, 20, mods: glfw::MOD_SHIFT).slider("Tempo", &v, 0, 100);
+	h.begin(x0 + w * 0.75f, 20, mods: gfx::MOD_SHIFT).slider("Tempo", &v, 0, 100);
 	h.end();
 	assert(math::abs(v - 55) < 0.01f, "v = %f", v);
 	// Shift released mid-drag: full speed from here, no jump.
@@ -153,7 +153,7 @@ fn void slider_shift_drags_slower() @test
 	h.end();
 	assert(math::abs(v - 65) < 0.01f, "v = %f", v);
 	// Shift pressed again mid-drag.
-	h.begin(x0 + w * 0.35f, 20, mods: glfw::MOD_SHIFT).slider("Tempo", &v, 0, 100);
+	h.begin(x0 + w * 0.35f, 20, mods: gfx::MOD_SHIFT).slider("Tempo", &v, 0, 100);
 	h.end();
 	assert(math::abs(v - 60) < 0.01f, "v = %f", v);
 	h.begin(x0 + w * 0.35f, 20, release: true).slider("Tempo", &v, 0, 100);
@@ -171,26 +171,26 @@ fn void modifier_state_is_tracked() @test
 	defer h.destroy();
 	UiInput* in = &h.u.in;
 	// X11 reports a Shift press without Shift in its own mods, and its release with it.
-	InputEvent[1] e1 = { { .kind = KEY, .key = glfw::KEY_LEFT_SHIFT, .action = (int)glfw::PRESS } };
+	InputEvent[1] e1 = { { .kind = KEY, .key = gfx::KEY_LEFT_SHIFT, .action = (int)gfx::PRESS } };
 	h.u.feed_events(&e1, 1, 0, 0);
-	assert(in.mods == glfw::MOD_SHIFT && h.u.fine_drag());
+	assert(in.mods == gfx::MOD_SHIFT && h.u.fine_drag());
 	InputEvent[2] e2 = {
-		{ .kind = KEY, .key = glfw::KEY_RIGHT_SHIFT, .action = (int)glfw::PRESS, .mods = glfw::MOD_SHIFT },
-		{ .kind = KEY, .key = glfw::KEY_LEFT_SHIFT, .action = (int)glfw::RELEASE, .mods = glfw::MOD_SHIFT },
+		{ .kind = KEY, .key = gfx::KEY_RIGHT_SHIFT, .action = (int)gfx::PRESS, .mods = gfx::MOD_SHIFT },
+		{ .kind = KEY, .key = gfx::KEY_LEFT_SHIFT, .action = (int)gfx::RELEASE, .mods = gfx::MOD_SHIFT },
 	};
 	h.u.feed_events(&e2, 1, 0, 0);
-	assert(in.mods == glfw::MOD_SHIFT, "right Shift still held");
-	InputEvent[1] e3 = { { .kind = KEY, .key = glfw::KEY_RIGHT_SHIFT, .action = (int)glfw::RELEASE, .mods = glfw::MOD_SHIFT } };
+	assert(in.mods == gfx::MOD_SHIFT, "right Shift still held");
+	InputEvent[1] e3 = { { .kind = KEY, .key = gfx::KEY_RIGHT_SHIFT, .action = (int)gfx::RELEASE, .mods = gfx::MOD_SHIFT } };
 	h.u.feed_events(&e3, 1, 0, 0);
 	assert(in.mods == 0);
 	assert(in.key_count == 0, "modifier releases are not key presses");
 	h.u.feed_events({}, 1, 0, 0);
 	assert(in.mods == 0, "state persists across frames without events");
 	// Other events carry the true state and resync it (e.g. a release missed while unfocused).
-	InputEvent[1] e4 = { { .kind = MOUSE_BUTTON, .key = glfw::MOUSE_BUTTON_LEFT, .action = (int)glfw::PRESS, .mods = glfw::MOD_CONTROL } };
+	InputEvent[1] e4 = { { .kind = MOUSE_BUTTON, .key = gfx::MOUSE_BUTTON_LEFT, .action = (int)gfx::PRESS, .mods = gfx::MOD_CONTROL } };
 	h.u.feed_events(&e4, 1, 0, 0);
-	assert(in.mods == glfw::MOD_CONTROL);
-	InputEvent[1] e5 = { { .kind = KEY, .key = glfw::KEY_A, .action = (int)glfw::PRESS } };
+	assert(in.mods == gfx::MOD_CONTROL);
+	InputEvent[1] e5 = { { .kind = KEY, .key = gfx::KEY_A, .action = (int)gfx::PRESS } };
 	h.u.feed_events(&e5, 1, 0, 0);
 	assert(in.mods == 0);
 }
@@ -212,13 +212,13 @@ fn void text_input_editing() @test
 	h.end();
 	assert(text.str_view() == "héx");
 	u = h.begin(500, 500);
-	h.key(glfw::KEY_BACKSPACE);
+	h.key(gfx::KEY_BACKSPACE);
 	u.text_input("Name", &text);
 	h.end();
 	assert(text.str_view() == "hé");
 	u = h.begin(500, 500);
-	h.key(glfw::KEY_LEFT);
-	h.key(glfw::KEY_BACKSPACE); // removes "h", caret was before "é"
+	h.key(gfx::KEY_LEFT);
+	h.key(gfx::KEY_BACKSPACE); // removes "h", caret was before "é"
 	u.text_input("Name", &text);
 	h.end();
 	assert(text.str_view() == "é", "got %s", text.str_view());
@@ -238,23 +238,23 @@ fn void events_are_scaled_to_logical_units() @test
 	h.init();
 	defer h.destroy();
 	InputEvent[5] evs = {
-		{ .kind = MOUSE_BUTTON, .key = glfw::MOUSE_BUTTON_LEFT, .action = (int)glfw::PRESS, .mods = glfw::MOD_SHIFT, .x = 200, .y = 100, .time = 1.0 },
+		{ .kind = MOUSE_BUTTON, .key = gfx::MOUSE_BUTTON_LEFT, .action = (int)gfx::PRESS, .mods = gfx::MOD_SHIFT, .x = 200, .y = 100, .time = 1.0 },
 		{ .kind = CHAR, .codepoint = 'a' },
-		{ .kind = KEY, .key = glfw::KEY_BACKSPACE, .action = (int)glfw::REPEAT, .mods = glfw::MOD_CONTROL | 0x10 /* caps lock */ },
+		{ .kind = KEY, .key = gfx::KEY_BACKSPACE, .action = (int)gfx::REPEAT, .mods = gfx::MOD_CONTROL | 0x10 /* caps lock */ },
 		{ .kind = SCROLL, .y = -2 },
-		{ .kind = MOUSE_BUTTON, .key = glfw::MOUSE_BUTTON_MIDDLE, .action = (int)glfw::PRESS, .x = 200, .y = 100 },
+		{ .kind = MOUSE_BUTTON, .key = gfx::MOUSE_BUTTON_MIDDLE, .action = (int)gfx::PRESS, .x = 200, .y = 100 },
 	};
 	h.u.feed_events(&evs, 2.0f, 200, 100);
 	UiInput* in = &h.u.in;
 	assert(in.mx == 100 && in.my == 50);
 	assert(in.pressed && in.down && !in.released);
-	assert(in.press_mods == glfw::MOD_SHIFT && in.clicks == 1);
+	assert(in.press_mods == gfx::MOD_SHIFT && in.clicks == 1);
 	assert(in.key_count == 2 && in.keys[0].key == 0 && in.keys[0].codepoint == 'a', "chars and keys keep their order");
-	assert(in.keys[1].key == glfw::KEY_BACKSPACE && in.keys[1].mods == glfw::MOD_CONTROL, "lock bits are masked");
-	assert(h.u.key_pressed(glfw::KEY_BACKSPACE, glfw::MOD_CONTROL) && !h.u.key_pressed(glfw::KEY_BACKSPACE));
+	assert(in.keys[1].key == gfx::KEY_BACKSPACE && in.keys[1].mods == gfx::MOD_CONTROL, "lock bits are masked");
+	assert(h.u.key_pressed(gfx::KEY_BACKSPACE, gfx::MOD_CONTROL) && !h.u.key_pressed(gfx::KEY_BACKSPACE));
 	assert(in.scroll == -2);
 	assert(in.middle_pressed);
-	InputEvent[1] up = { { .kind = MOUSE_BUTTON, .key = glfw::MOUSE_BUTTON_LEFT, .action = (int)glfw::RELEASE, .x = 200, .y = 100 } };
+	InputEvent[1] up = { { .kind = MOUSE_BUTTON, .key = gfx::MOUSE_BUTTON_LEFT, .action = (int)gfx::RELEASE, .x = 200, .y = 100 } };
 	h.u.feed_events(&up, 2.0f, 200, 100);
 	assert(!in.pressed && !in.down && in.released && in.key_count == 0 && !in.middle_pressed);
 }
@@ -264,7 +264,7 @@ fn void double_and_triple_clicks() @test
 	Harness h;
 	h.init();
 	defer h.destroy();
-	InputEvent press = { .kind = MOUSE_BUTTON, .key = glfw::MOUSE_BUTTON_LEFT, .action = (int)glfw::PRESS, .x = 10, .y = 10 };
+	InputEvent press = { .kind = MOUSE_BUTTON, .key = gfx::MOUSE_BUTTON_LEFT, .action = (int)gfx::PRESS, .x = 10, .y = 10 };
 	int[5] expect = { 1, 2, 3, 1, 2 };
 	foreach (i, want : expect)
 	{

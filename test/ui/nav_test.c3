@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::ui_test;
-import mtrain::ui, mtrain::gfx, glfw, std::math;
+import mtrain::ui, mtrain::gfx, std::math;
 
 <* Buttons One and Two, a full-width toggle, then a row of buttons L M R. Returns a bit per clicked button. *>
 fn int draw_stack(Ui* u, bool* toggle)
@@ -143,7 +143,7 @@ fn void text_field_enter_to_edit() @test
 	assert(h.focused("Name") && h.u.focus == 0 && text.len() == 0, "D101: moving onto a field only highlights it");
 	h.u.nav_confirm();
 	Ui* u = h.begin(2000, 2000);
-	h.key(glfw::KEY_ENTER); // the key that fired confirm is still in this frame's input
+	h.key(gfx::KEY_ENTER); // the key that fired confirm is still in this frame's input
 	u.button("Before");
 	u.text_input("Name", &text, "", &submitted);
 	u.button("After");
@@ -151,7 +151,7 @@ fn void text_field_enter_to_edit() @test
 	assert(h.u.focus == h.u.id("Name") && !submitted && text.len() == 0, "Enter starts editing, nothing else");
 	u = h.begin(2000, 2000);
 	h.type("hj");
-	h.key(glfw::KEY_B, glfw::MOD_CONTROL);  // Emacs: caret left
+	h.key(gfx::KEY_B, gfx::MOD_CONTROL);  // Emacs: caret left
 	h.type("x");
 	u.button("Before");
 	u.text_input("Name", &text, "", &submitted);
@@ -159,7 +159,7 @@ fn void text_field_enter_to_edit() @test
 	h.end();
 	assert(text.str_view() == "hxj", "letters type while editing: %s", text.str_view());
 	u = h.begin(2000, 2000);
-	h.key(glfw::KEY_TAB);
+	h.key(gfx::KEY_TAB);
 	u.button("Before");
 	u.text_input("Name", &text, "", &submitted);
 	u.button("After");
@@ -178,7 +178,7 @@ fn void text_field_enter_to_edit() @test
 	u.button("After");
 	h.end();
 	u = h.begin(2000, 2000);
-	h.key(glfw::KEY_ESCAPE);
+	h.key(gfx::KEY_ESCAPE);
 	u.button("Before");
 	u.text_input("Name", &text, "", &submitted);
 	u.button("After");
@@ -260,7 +260,7 @@ fn bool Harness.search_char(&self, String s)
 	return all;
 }
 
-fn bool Harness.search_key(&self, int key, int mods = 0) => self.search_feed({ .kind = KEY, .key = key, .action = (int)glfw::PRESS, .mods = mods });
+fn bool Harness.search_key(&self, int key, int mods = 0) => self.search_feed({ .kind = KEY, .key = key, .action = (int)gfx::PRESS, .mods = mods });
 
 fn int Harness.words_frame(&self)
 {
@@ -285,40 +285,40 @@ fn void incremental_search() @test
 	assert(h.search_char("al"));
 	h.words_frame();
 	assert(h.focused("Alpha") && !h.u.search_failed);
-	assert(h.search_key(glfw::KEY_S, glfw::MOD_CONTROL));
+	assert(h.search_key(gfx::KEY_S, gfx::MOD_CONTROL));
 	h.words_frame();
 	assert(h.focused("Alphabet"), "Ctrl+S: next match");
-	h.search_key(glfw::KEY_S, glfw::MOD_CONTROL);
+	h.search_key(gfx::KEY_S, gfx::MOD_CONTROL);
 	h.words_frame();
 	assert(h.focused("Alpha"), "wraps around");
-	h.search_key(glfw::KEY_R, glfw::MOD_CONTROL);
+	h.search_key(gfx::KEY_R, gfx::MOD_CONTROL);
 	h.words_frame();
 	assert(h.focused("Alphabet"), "Ctrl+R: previous match");
 	h.search_char("x");
 	h.words_frame();
 	assert(h.u.search_failed && h.focused("Alphabet"), "failing search keeps the focus");
-	assert(h.search_key(glfw::KEY_BACKSPACE));
+	assert(h.search_key(gfx::KEY_BACKSPACE));
 	h.words_frame();
 	assert(!h.u.search_failed && h.focused("Alphabet"), "the current match still matches");
-	assert(h.search_key(glfw::KEY_A), "printable keys belong to the search (their character follows)");
-	assert(h.search_key(glfw::KEY_ENTER));
+	assert(h.search_key(gfx::KEY_A), "printable keys belong to the search (their character follows)");
+	assert(h.search_key(gfx::KEY_ENTER));
 	assert(!h.u.search_active && h.u.focus == 0);
 	assert(h.words_frame() == 8, "Enter activates the match");
 	// An empty search repeats the last one; Esc ends; other keys end it and pass on.
 	h.u.search_again(true);
-	h.search_key(glfw::KEY_S, glfw::MOD_CONTROL);
+	h.search_key(gfx::KEY_S, gfx::MOD_CONTROL);
 	assert(h.u.search_text.str_view() == "al");
 	h.words_frame();
-	assert(h.search_key(glfw::KEY_ESCAPE) && !h.u.search_active);
+	assert(h.search_key(gfx::KEY_ESCAPE) && !h.u.search_active);
 	h.u.search_again(false);
-	assert(!h.search_key(glfw::KEY_DOWN) && !h.u.search_active, "an arrow ends the search and is not eaten");
+	assert(!h.search_key(gfx::KEY_DOWN) && !h.u.search_active, "an arrow ends the search and is not eaten");
 	// Searching for "gam" backwards from Alphabet.
 	h.u.search_again(false);
 	h.search_char("gam");
 	h.words_frame();
 	assert(h.focused("Gamma"));
 	// A widget can claim the search (the file browser searches its own entries).
-	h.search_key(glfw::KEY_S, glfw::MOD_CONTROL);
+	h.search_key(gfx::KEY_S, gfx::MOD_CONTROL);
 	Ui* u = h.begin(2000, 2000);
 	u.claim_search();
 	u.button("Gamma");

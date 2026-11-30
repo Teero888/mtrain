@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::ui_test;
-import mtrain::ui, mtrain::gfx, glfw, std::math;
+import mtrain::ui, mtrain::gfx, std::math;
 
 // The field sits at the top of the full-width layout: r = {0, 0, 1280, 40}, text starts at x = 12.
 const float TEXT_X = 12;
@@ -44,41 +44,41 @@ fn void keyboard_selection_clipboard_undo() @test
 	defer text.free();
 	text.append("hello world");
 	h.focus_field(&text);
-	h.keys(&text, { glfw::KEY_LEFT, glfw::KEY_LEFT, glfw::KEY_LEFT, glfw::KEY_LEFT, glfw::KEY_LEFT }, glfw::MOD_SHIFT);
+	h.keys(&text, { gfx::KEY_LEFT, gfx::KEY_LEFT, gfx::KEY_LEFT, gfx::KEY_LEFT, gfx::KEY_LEFT }, gfx::MOD_SHIFT);
 	assert(h.selection(&text) == "world", "got '%s'", h.selection(&text));
 	Ui* u = h.begin(1200, 300);
 	h.type("there");
 	u.text_input("Name", &text);
 	h.end();
 	assert(text.str_view() == "hello there", "typing replaces the selection");
-	h.keys(&text, { glfw::KEY_A, glfw::KEY_C }, glfw::MOD_CONTROL);
+	h.keys(&text, { gfx::KEY_A, gfx::KEY_C }, gfx::MOD_CONTROL);
 	assert(h.u.get_clipboard(false) == "hello there");
 	assert(h.u.get_clipboard(true) == "hello there", "Ctrl+A also sets the primary selection");
-	h.keys(&text, { glfw::KEY_END });
+	h.keys(&text, { gfx::KEY_END });
 	assert(!h.u.edit.has_selection(), "End collapses the selection");
-	h.keys(&text, { glfw::KEY_V }, glfw::MOD_CONTROL);
+	h.keys(&text, { gfx::KEY_V }, gfx::MOD_CONTROL);
 	assert(text.str_view() == "hello therehello there");
-	h.keys(&text, { glfw::KEY_Z }, glfw::MOD_CONTROL);
+	h.keys(&text, { gfx::KEY_Z }, gfx::MOD_CONTROL);
 	assert(text.str_view() == "hello there", "undo the paste: %s", text.str_view());
-	h.keys(&text, { glfw::KEY_Z }, glfw::MOD_CONTROL);
+	h.keys(&text, { gfx::KEY_Z }, gfx::MOD_CONTROL);
 	assert(text.str_view() == "hello world", "undo the typing burst: %s", text.str_view());
 	assert(h.selection(&text) == "world", "undo restores the selection");
-	h.keys(&text, { glfw::KEY_Z }, glfw::MOD_CONTROL | glfw::MOD_SHIFT);
+	h.keys(&text, { gfx::KEY_Z }, gfx::MOD_CONTROL | gfx::MOD_SHIFT);
 	assert(text.str_view() == "hello there");
-	h.keys(&text, { glfw::KEY_Y }, glfw::MOD_CONTROL);
+	h.keys(&text, { gfx::KEY_Y }, gfx::MOD_CONTROL);
 	assert(text.str_view() == "hello therehello there");
-	h.keys(&text, { glfw::KEY_Y }, glfw::MOD_CONTROL);
+	h.keys(&text, { gfx::KEY_Y }, gfx::MOD_CONTROL);
 	assert(text.str_view() == "hello therehello there", "nothing left to redo");
 	// Ctrl+X cuts, Shift+Insert pastes, Shift+Delete cuts, Ctrl+Insert copies.
-	h.keys(&text, { glfw::KEY_A, glfw::KEY_X }, glfw::MOD_CONTROL);
+	h.keys(&text, { gfx::KEY_A, gfx::KEY_X }, gfx::MOD_CONTROL);
 	assert(text.len() == 0 && h.u.get_clipboard(false) == "hello therehello there");
-	h.keys(&text, { glfw::KEY_INSERT }, glfw::MOD_SHIFT);
+	h.keys(&text, { gfx::KEY_INSERT }, gfx::MOD_SHIFT);
 	assert(text.str_view() == "hello therehello there");
-	h.keys(&text, { glfw::KEY_HOME, glfw::KEY_RIGHT });
-	h.keys(&text, { glfw::KEY_RIGHT }, glfw::MOD_SHIFT);
-	h.keys(&text, { glfw::KEY_INSERT }, glfw::MOD_CONTROL);
+	h.keys(&text, { gfx::KEY_HOME, gfx::KEY_RIGHT });
+	h.keys(&text, { gfx::KEY_RIGHT }, gfx::MOD_SHIFT);
+	h.keys(&text, { gfx::KEY_INSERT }, gfx::MOD_CONTROL);
 	assert(h.u.get_clipboard(false) == "e");
-	h.keys(&text, { glfw::KEY_DELETE }, glfw::MOD_SHIFT);
+	h.keys(&text, { gfx::KEY_DELETE }, gfx::MOD_SHIFT);
 	assert(text.str_view() == "hllo therehello there");
 }
 
@@ -92,21 +92,21 @@ fn void word_moves_and_deletes() @test
 	defer text.free();
 	text.append("/home/teero/midi file.mid");
 	h.focus_field(&text);
-	h.keys(&text, { glfw::KEY_HOME });
-	h.keys(&text, { glfw::KEY_RIGHT }, glfw::MOD_CONTROL);
+	h.keys(&text, { gfx::KEY_HOME });
+	h.keys(&text, { gfx::KEY_RIGHT }, gfx::MOD_CONTROL);
 	assert(h.u.edit.caret == 5, "after 'home': %d", h.u.edit.caret);
-	h.keys(&text, { glfw::KEY_RIGHT }, glfw::MOD_CONTROL);
+	h.keys(&text, { gfx::KEY_RIGHT }, gfx::MOD_CONTROL);
 	assert(h.u.edit.caret == 11);
-	h.keys(&text, { glfw::KEY_RIGHT }, glfw::MOD_CONTROL | glfw::MOD_SHIFT);
+	h.keys(&text, { gfx::KEY_RIGHT }, gfx::MOD_CONTROL | gfx::MOD_SHIFT);
 	assert(h.selection(&text) == "/midi");
-	h.keys(&text, { glfw::KEY_END });
-	h.keys(&text, { glfw::KEY_BACKSPACE }, glfw::MOD_CONTROL);
+	h.keys(&text, { gfx::KEY_END });
+	h.keys(&text, { gfx::KEY_BACKSPACE }, gfx::MOD_CONTROL);
 	assert(text.str_view() == "/home/teero/midi file.", "got %s", text.str_view());
-	h.keys(&text, { glfw::KEY_LEFT }, glfw::MOD_CONTROL);
+	h.keys(&text, { gfx::KEY_LEFT }, gfx::MOD_CONTROL);
 	assert(h.u.edit.caret == 17);
-	h.keys(&text, { glfw::KEY_DELETE }, glfw::MOD_CONTROL);
+	h.keys(&text, { gfx::KEY_DELETE }, gfx::MOD_CONTROL);
 	assert(text.str_view() == "/home/teero/midi .", "got %s", text.str_view());
-	h.keys(&text, { glfw::KEY_Z }, glfw::MOD_CONTROL);
+	h.keys(&text, { gfx::KEY_Z }, gfx::MOD_CONTROL);
 	assert(text.str_view() == "/home/teero/midi file.", "word deletes are separate undo steps");
 }
 
@@ -131,20 +131,20 @@ fn void undo_groups_by_typing_bursts() @test
 	h.type("d");
 	u.text_input("Name", &text);
 	h.end();
-	h.keys(&text, { glfw::KEY_BACKSPACE }); // deleting starts its own step
+	h.keys(&text, { gfx::KEY_BACKSPACE }); // deleting starts its own step
 	assert(text.str_view() == "abc");
-	h.keys(&text, { glfw::KEY_Z }, glfw::MOD_CONTROL);
+	h.keys(&text, { gfx::KEY_Z }, gfx::MOD_CONTROL);
 	assert(text.str_view() == "abcd");
-	h.keys(&text, { glfw::KEY_Z }, glfw::MOD_CONTROL);
+	h.keys(&text, { gfx::KEY_Z }, gfx::MOD_CONTROL);
 	assert(text.str_view() == "abc");
-	h.keys(&text, { glfw::KEY_Z }, glfw::MOD_CONTROL);
+	h.keys(&text, { gfx::KEY_Z }, gfx::MOD_CONTROL);
 	assert(text.str_view() == "", "abc was one step");
 	// The program replacing the text drops the history (undo must not resurrect old text).
-	h.keys(&text, { glfw::KEY_Y }, glfw::MOD_CONTROL);
+	h.keys(&text, { gfx::KEY_Y }, gfx::MOD_CONTROL);
 	assert(text.str_view() == "abc");
 	text.clear();
 	text.append("replaced");
-	h.keys(&text, { glfw::KEY_Z }, glfw::MOD_CONTROL);
+	h.keys(&text, { gfx::KEY_Z }, gfx::MOD_CONTROL);
 	assert(text.str_view() == "replaced");
 }
 
@@ -169,7 +169,7 @@ fn void mouse_selection() @test
 	h.end();
 	assert(h.u.get_clipboard(true) == "beta", "X11 primary selection");
 	// Shift+click extends from the anchor.
-	h.begin(1200, 20, press: true, mods: glfw::MOD_SHIFT).text_input("Name", &text);
+	h.begin(1200, 20, press: true, mods: gfx::MOD_SHIFT).text_input("Name", &text);
 	h.end();
 	h.begin(1200, 20, release: true).text_input("Name", &text);
 	h.end();
@@ -204,16 +204,16 @@ fn void paste_is_single_line_and_enter_submits() @test
 	defer text.free();
 	h.focus_field(&text);
 	h.u.set_clipboard(false, "a\nb\tc\x01\n");
-	h.keys(&text, { glfw::KEY_V }, glfw::MOD_CONTROL);
+	h.keys(&text, { gfx::KEY_V }, gfx::MOD_CONTROL);
 	assert(text.str_view() == "a b c", "got '%s'", text.str_view());
 	bool submitted;
 	Ui* u = h.begin(1200, 300);
-	h.key(glfw::KEY_ENTER);
+	h.key(gfx::KEY_ENTER);
 	u.text_input("Name", &text, "", &submitted, keep_focus: true);
 	h.end();
 	assert(submitted && h.u.focus != 0, "keep_focus fields stay focused after Enter");
 	u = h.begin(1200, 300);
-	h.key(glfw::KEY_KP_ENTER);
+	h.key(gfx::KEY_KP_ENTER);
 	u.text_input("Name", &text, "", &submitted);
 	h.end();
 	assert(submitted && h.u.focus == 0);
@@ -235,12 +235,12 @@ fn void long_text_scrolls_to_the_caret() @test
 	for (int i = 0; i < 30; i++) text.append("a long path segment/");
 	h.focus_field(&text);
 	assert(h.u.edit.scroll_x == 0 && h.u.edit.caret < text.len(), "the click put the caret where it was clicked");
-	h.keys(&text, { glfw::KEY_END });
+	h.keys(&text, { gfx::KEY_END });
 	assert(h.u.edit.scroll_x > 0, "caret at the end is visible");
 	float end_scroll = h.u.edit.scroll_x;
-	h.keys(&text, { glfw::KEY_HOME });
+	h.keys(&text, { gfx::KEY_HOME });
 	assert(h.u.edit.scroll_x == 0);
-	h.keys(&text, { glfw::KEY_END });
+	h.keys(&text, { gfx::KEY_END });
 	assert(h.u.edit.scroll_x == end_scroll);
 	// Clicking places the caret in the scrolled text: the field's left edge is end_scroll into the text.
 	h.begin(TEXT_X + 1, 20, press: true).text_input("Name", &text);

@@ -9,7 +9,7 @@
  Ctrl+S / Ctrl+R run an Emacs-style incremental search over the widgets' labels (D104, D105).
 *>
 module mtrain::ui;
-import mtrain::gfx, glfw;
+import mtrain::gfx;
 import std::math, std::core::string::conv;
 
 enum NavDir : char
@@ -271,28 +271,28 @@ fn bool Ui.search_feed(&self, InputEvent* ev)
 		return true;
 	}
 	if (ev.kind != KEY) return false;
-	if (ev.key >= glfw::KEY_LEFT_SHIFT && ev.key <= glfw::KEY_RIGHT_SUPER) return true;
-	if (ev.action == (int)glfw::RELEASE) return true;
+	if (ev.key >= gfx::KEY_LEFT_SHIFT && ev.key <= gfx::KEY_RIGHT_SUPER) return true;
+	if (ev.action == (int)gfx::RELEASE) return true;
 	int mods = ev.mods & MOD_MASK;
-	if (mods == glfw::MOD_CONTROL && (ev.key == glfw::KEY_S || ev.key == glfw::KEY_R))
+	if (mods == gfx::MOD_CONTROL && (ev.key == gfx::KEY_S || ev.key == gfx::KEY_R))
 	{
-		self.search_again(ev.key == glfw::KEY_S);
+		self.search_again(ev.key == gfx::KEY_S);
 		return true;
 	}
 	switch (ev.key)
 	{
-		case glfw::KEY_BACKSPACE:
+		case gfx::KEY_BACKSPACE:
 			if (mods != 0) break;
 			String s = self.search_text.str_view();
 			if (s.len) self.search_text.delete(prev_char_start(s, s.len), s.len - prev_char_start(s, s.len));
 			self.search_changed = true;
 			return true;
-		case glfw::KEY_ENTER:
-		case glfw::KEY_KP_ENTER:
+		case gfx::KEY_ENTER:
+		case gfx::KEY_KP_ENTER:
 			self.search_end();
 			self.nav_confirm(); // D104: Enter activates the match
 			return true;
-		case glfw::KEY_ESCAPE:
+		case gfx::KEY_ESCAPE:
 			self.search_end();
 			return true;
 		default:
@@ -306,9 +306,9 @@ fn bool Ui.search_feed(&self, InputEvent* ev)
 <* Whether the key also arrives as a typed character: a printable key without Ctrl/Alt/Super. *>
 fn bool types_text(int key, int mods)
 {
-	bool printable = (key >= glfw::KEY_SPACE && key <= glfw::KEY_GRAVE_ACCENT) || key == glfw::KEY_WORLD_1 ||
-	                 key == glfw::KEY_WORLD_2 || (key >= glfw::KEY_KP_0 && key <= glfw::KEY_KP_EQUAL && key != glfw::KEY_KP_ENTER);
-	return printable && (mods & MOD_MASK & ~glfw::MOD_SHIFT) == 0;
+	bool printable = (key >= gfx::KEY_SPACE && key <= gfx::KEY_GRAVE_ACCENT) || key == gfx::KEY_WORLD_1 ||
+	                 key == gfx::KEY_WORLD_2 || (key >= gfx::KEY_KP_0 && key <= gfx::KEY_KP_EQUAL && key != gfx::KEY_KP_ENTER);
+	return printable && (mods & MOD_MASK & ~gfx::MOD_SHIFT) == 0;
 }
 
 fn bool contains_nocase(String hay, String needle)

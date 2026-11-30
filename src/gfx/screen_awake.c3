@@ -1,80 +1,51 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 <*
- Keeps the monitor on while the piano is in use (D268). X only counts its own input (computer keyboard, mouse), and
- the MIDI keyboard is read straight from ALSA, so mtrain tells the X server itself: activity restarts the server's
- idle time (screensaver and DPMS), and a key on the piano also switches a sleeping monitor back on. Without activity
- the monitor sleeps as usual; no setting of the user's is changed.
-
- Its own X connection; without an X server nothing happens.
+ Keeps the monitor on while the piano is in use (D268, D330). The system only counts its own input (computer
+ keyboard, mouse), and the MIDI keyboard is read directly, so mtrain holds the screensaver off through SDL (X11,
+ Wayland's idle inhibit, Android) while MIDI input is recent or the music runs. Without either, the hold ends and
+ the monitor sleeps as usual. A monitor that is already off is not switched back on (D330).
 *>
-module mtrain::gfx @feat(LINUX);
-import mtrain::midi;
+module mtrain::gfx;
+import mtrain::gfx::sdl, mtrain::midi;
 
-alias XDisplay = void;
-extern fn XDisplay* x_open_display(ZString name) @cname("XOpenDisplay");
-extern fn CInt x_close_display(XDisplay* d) @cname("XCloseDisplay");
-extern fn CInt x_reset_screen_saver(XDisplay* d) @cname("XResetScreenSaver");
-extern fn CInt x_flush(XDisplay* d) @cname("XFlush");
-extern fn CInt dpms_query_extension(XDisplay* d, CInt* event_base, CInt* error_base) @cname("DPMSQueryExtension");
-extern fn CInt dpms_capable(XDisplay* d) @cname("DPMSCapable");
-extern fn CInt dpms_info(XDisplay* d, ushort* level, char* enabled) @cname("DPMSInfo");
-extern fn CInt dpms_force_level(XDisplay* d, ushort level) @cname("DPMSForceLevel");
-
-const ushort DPMS_ON = 0;
-const double AWAKE_EVERY = 1.0; // seconds: often enough for any timeout, and not a request per MIDI event
+const double AWAKE_HOLD = 5.0; // seconds the screen stays held after the last activity
 
 struct ScreenAwake
 {
-	XDisplay* display; // null: no X server
-	bool dpms;         // the server can switch the monitor off
-	double next_reset; // not before then (seconds)
-	double next_wake;
+	bool held;           // the screensaver is held off
+	double active_until; // hold until then (seconds, gfx::time)
 }
 
-fn void ScreenAwake.init(&self)
-{
-	*self = {};
-	self.display = x_open_display(null);
-	if (!self.display) return;
-	CInt event_base;
-	CInt error_base;
-	self.dpms = dpms_query_extension(self.display, &event_base, &error_base) != 0 && dpms_capable(self.display) != 0;
-}
+fn void ScreenAwake.init(&self) => *self = {};
 
 fn void ScreenAwake.destroy(&self)
 {
-	if (self.display) x_close_display(self.display);
+	if (self.held) sdl::enable_screen_saver();
 	*self = {};
 }
 
 <* MIDI that means somebody is at the instrument: everything but SysEx, which devices may send on their own. *>
 fn bool is_player_activity(midi::MidiKind kind) => kind != SYSEX;
 
-<* The piano was used: the monitor stays on, and comes back on if it is off. now: seconds (gfx::time). *>
-fn void ScreenAwake.player_active(&self, double now)
-{
-	if (!self.display || now < self.next_wake) return;
-	self.next_wake = now + AWAKE_EVERY;
-	if (self.dpms)
-	{
-		ushort level;
-		char enabled;
-		// Forcing a level is an X error while DPMS is switched off (xset -dpms).
-		if (dpms_info(self.display, &level, &enabled) != 0 && enabled != 0 && level != DPMS_ON)
-		{
-			dpms_force_level(self.display, DPMS_ON);
-		}
-	}
-	x_reset_screen_saver(self.display);
-	x_flush(self.display);
-}
+<* The piano was used. now: seconds (gfx::time). *>
+fn void ScreenAwake.player_active(&self, double now) => self.active_until = now + AWAKE_HOLD;
 
-<* Music is running: the monitor does not go to sleep (one switched off by hand stays off). *>
-fn void ScreenAwake.music_running(&self, double now)
+<* Music is running. *>
+fn void ScreenAwake.music_running(&self, double now) => self.active_until = now + AWAKE_HOLD;
+
+<* Once a frame: starts or ends the hold. *>
+fn void ScreenAwake.update(&self, double now)
 {
-	if (!self.display || now < self.next_reset) return;
-	self.next_reset = now + AWAKE_EVERY;
-	x_reset_screen_saver(self.display);
-	x_flush(self.display);
+	bool want = now < self.active_until;
+	if (want == self.held) return;
+	if (want)
+	{
+		sdl::disable_screen_saver();
+	}
+	else
+	{
+		sdl::enable_screen_saver();
+	}
+	self.held = want;
 }

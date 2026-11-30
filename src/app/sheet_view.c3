@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Teero888
 module mtrain::app;
 import mtrain::gfx, mtrain::ui, mtrain::engrave, mtrain::score, mtrain::importer, mtrain::library, mtrain::i18n;
-import glfw, std::io, std::math, std::time::clock;
+import std::io, std::math, std::time::clock;
 
 <*
  Draws an engraving (staff-space units) with its origin (x = 0, staff 1 top line) at screen (ox, oy), sp
@@ -246,7 +246,7 @@ fn void App.draw_sheet_test(&self)
 	{
 		if (u.in.scroll != 0)
 		{
-			if (u.in.mods & glfw::MOD_CONTROL)
+			if (u.in.mods & gfx::MOD_CONTROL)
 			{
 				float* z = &self.settings.sheet_zoom;
 				*z = math::clamp(*z * (u.in.scroll > 0 ? 1.1f : 1 / 1.1f), 0.4f, 3.0f);
@@ -277,8 +277,8 @@ fn void App.draw_sheet_test(&self)
 	}
 	if (u.nav_take(id, RIGHT)) st.target = next_measure_x(e, st.target, 1);
 	if (u.nav_take(id, LEFT)) st.target = next_measure_x(e, st.target, -1);
-	if (u.key_pressed(glfw::KEY_HOME)) st.target = 0;
-	if (u.key_pressed(glfw::KEY_END)) st.target = e.width;
+	if (u.key_pressed(gfx::KEY_HOME)) st.target = 0;
+	if (u.key_pressed(gfx::KEY_END)) st.target = e.width;
 	st.target = math::clamp(st.target, 0.0f, e.width);
 	float k = 1 - math::exp(-20 * u.dt);
 	st.scroll += (st.target - st.scroll) * k;

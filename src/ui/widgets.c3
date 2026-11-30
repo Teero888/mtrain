@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::ui;
-import mtrain::gfx, glfw;
+import mtrain::gfx;
 import std::math, std::collections::list;
 
 <* Fills the whole view with the theme's background gradient. *>

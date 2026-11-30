@@ -7,7 +7,7 @@
 *>
 module mtrain::app;
 import mtrain::gfx, mtrain::ui, mtrain::store::dirs, mtrain::importer, mtrain::score, mtrain::library, mtrain::i18n;
-import glfw, std::io, std::math, std::thread, std::collections::list, std::os::env;
+import std::io, std::math, std::thread, std::collections::list, std::os::env;
 
 const float BROWSER_ROW_H = 34;
 const String BROWSER_FILTER = "##browser-filter";
@@ -425,13 +425,13 @@ fn void FileBrowser.select_range(&self, int from, int to)
 fn void FileBrowser.click(&self, int vi, int mods)
 {
 	if (vi < 0 || vi >= self.visible.len()) return;
-	if (mods & glfw::MOD_CONTROL)
+	if (mods & gfx::MOD_CONTROL)
 	{
 		int idx = self.visible[vi];
 		self.selected[idx] = !self.selected[idx];
 		self.cursor = self.anchor = vi;
 	}
-	else if ((mods & glfw::MOD_SHIFT) && self.anchor >= 0 && self.anchor < self.visible.len())
+	else if ((mods & gfx::MOD_SHIFT) && self.anchor >= 0 && self.anchor < self.visible.len())
 	{
 		self.select_range(self.anchor, vi);
 		self.cursor = vi;
@@ -744,38 +744,38 @@ fn void App.draw_file_browser(&self)
 
 	// D91/D102 keys. Letters always go to the filter (bindings are off while the browser is open), so the
 	// browser maps its own fixed keys to navigation: arrows and Ctrl+N/P, Tab, Enter; Ctrl+S/R search files.
-	if (u.key_pressed(glfw::KEY_ESCAPE))
+	if (u.key_pressed(gfx::KEY_ESCAPE))
 	{
 		self.close_file_browser();
 		return;
 	}
 	ulong list_id = u.id(BROWSER_LIST_NAV);
-	if (u.key_pressed(glfw::KEY_H, glfw::MOD_CONTROL)) b.set_hidden(!b.show_hidden);
-	if (u.key_pressed(glfw::KEY_L, glfw::MOD_CONTROL)) u.focus_text(BROWSER_PATH, true);
+	if (u.key_pressed(gfx::KEY_H, gfx::MOD_CONTROL)) b.set_hidden(!b.show_hidden);
+	if (u.key_pressed(gfx::KEY_L, gfx::MOD_CONTROL)) u.focus_text(BROWSER_PATH, true);
 	if (u.focus != path_id && u.pending_focus != path_id)
 	{
 		bool on_list = u.nav_focus == list_id;
 		foreach (k : u.in.keys[:u.in.key_count])
 		{
-			bool shift = k.mods == glfw::MOD_SHIFT;
-			bool ctrl = k.mods == glfw::MOD_CONTROL;
+			bool shift = k.mods == gfx::MOD_SHIFT;
+			bool ctrl = k.mods == gfx::MOD_CONTROL;
 			switch (k.key)
 			{
-				case glfw::KEY_UP:
+				case gfx::KEY_UP:
 					if (shift && on_list) { b.move_cursor(-1, true); } else if (k.mods == 0 || shift) { u.nav(UP); }
-				case glfw::KEY_DOWN:
+				case gfx::KEY_DOWN:
 					if (shift && on_list) { b.move_cursor(1, true); } else if (k.mods == 0 || shift) { u.nav(DOWN); }
-				case glfw::KEY_P: if (ctrl) u.nav(UP);
-				case glfw::KEY_N: if (ctrl) u.nav(DOWN);
-				case glfw::KEY_PAGE_UP: if (on_list && (k.mods == 0 || shift)) b.move_cursor(-math::max(1, b.page_rows - 1), shift);
-				case glfw::KEY_PAGE_DOWN: if (on_list && (k.mods == 0 || shift)) b.move_cursor(math::max(1, b.page_rows - 1), shift);
-				case glfw::KEY_TAB: if (k.mods == 0) { u.nav(NEXT); } else if (shift) { u.nav(PREV); }
-				case glfw::KEY_ENTER:
-				case glfw::KEY_KP_ENTER: if (k.mods == 0) u.nav_confirm();
-				case glfw::KEY_S:
-				case glfw::KEY_R:
+				case gfx::KEY_P: if (ctrl) u.nav(UP);
+				case gfx::KEY_N: if (ctrl) u.nav(DOWN);
+				case gfx::KEY_PAGE_UP: if (on_list && (k.mods == 0 || shift)) b.move_cursor(-math::max(1, b.page_rows - 1), shift);
+				case gfx::KEY_PAGE_DOWN: if (on_list && (k.mods == 0 || shift)) b.move_cursor(math::max(1, b.page_rows - 1), shift);
+				case gfx::KEY_TAB: if (k.mods == 0) { u.nav(NEXT); } else if (shift) { u.nav(PREV); }
+				case gfx::KEY_ENTER:
+				case gfx::KEY_KP_ENTER: if (k.mods == 0) u.nav_confirm();
+				case gfx::KEY_S:
+				case gfx::KEY_R:
 					if (!ctrl) break;
-					u.search_again(k.key == glfw::KEY_S);
+					u.search_again(k.key == gfx::KEY_S);
 					u.nav_focus = list_id;
 				default: break;
 			}
@@ -804,7 +804,7 @@ fn void App.draw_file_browser(&self)
 		}
 	}
 	// Backspace in the empty filter goes up a folder (checked before the field consumes the key).
-	if (u.focus == filter_id && b.filter.len() == 0 && u.key_pressed(glfw::KEY_BACKSPACE)) b.command(GO_UP);
+	if (u.focus == filter_id && b.filter.len() == 0 && u.key_pressed(gfx::KEY_BACKSPACE)) b.command(GO_UP);
 	if (u.focus != path_id && u.pending_focus != path_id && b.path_text.str_view() != b.dir)
 	{
 		b.path_text.clear();

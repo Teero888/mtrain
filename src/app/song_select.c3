@@ -18,7 +18,7 @@
 *>
 module mtrain::app;
 import mtrain::gfx, mtrain::ui, mtrain::library, mtrain::score, mtrain::i18n, mtrain::play, mtrain::audio, mtrain::store, mtrain::store::paths, mtrain::stats;
-import glfw, std::io, std::math, std::sort, std::time, std::collections::list;
+import std::io, std::math, std::sort, std::time, std::collections::list;
 
 const String SONGS_SEARCH = "##songs-search";
 const String SONGS_LIST = "##songs-list";
@@ -897,7 +897,7 @@ fn void App.songs_keys(&self, ulong list_id)
 	if (ss.confirm_remove)
 	{
 		// The dialog: Enter removes (Pause/back cancels, songs_back).
-		if (u.key_pressed(glfw::KEY_ENTER) || u.key_pressed(glfw::KEY_KP_ENTER)) self.songs_remove();
+		if (u.key_pressed(gfx::KEY_ENTER) || u.key_pressed(gfx::KEY_KP_ENTER)) self.songs_remove();
 		return;
 	}
 	if (ss.editing) return; // the title and composer fields have the keys
@@ -927,19 +927,19 @@ fn void App.songs_keys(&self, ulong list_id)
 				continue;
 			}
 		}
-		bool ctrl = k.mods == glfw::MOD_CONTROL;
+		bool ctrl = k.mods == gfx::MOD_CONTROL;
 		switch (k.key)
 		{
-			case glfw::KEY_PAGE_UP: self.songs_move_group(-1);
-			case glfw::KEY_PAGE_DOWN: self.songs_move_group(1);
-			case glfw::KEY_D: if (ctrl) self.songs_toggle_favorite();
-			case glfw::KEY_TAB: if (k.mods == 0) { u.nav(NEXT); } else if (k.mods == glfw::MOD_SHIFT) { u.nav(PREV); }
-			case glfw::KEY_ENTER:
-			case glfw::KEY_KP_ENTER:
+			case gfx::KEY_PAGE_UP: self.songs_move_group(-1);
+			case gfx::KEY_PAGE_DOWN: self.songs_move_group(1);
+			case gfx::KEY_D: if (ctrl) self.songs_toggle_favorite();
+			case gfx::KEY_TAB: if (k.mods == 0) { u.nav(NEXT); } else if (k.mods == gfx::MOD_SHIFT) { u.nav(PREV); }
+			case gfx::KEY_ENTER:
+			case gfx::KEY_KP_ENTER:
 				if (k.mods != 0) break;
 				if (u.nav_focus == list_id || u.nav_focus == 0) { self.songs_confirm(); } else { u.nav_confirm(); }
 				return;
-			case glfw::KEY_DELETE:
+			case gfx::KEY_DELETE:
 				if (k.mods == 0 && ss.search.len() == 0 && ss.selected.len) ss.confirm_remove = true;
 			default: break;
 		}
