@@ -1,6 +1,5 @@
-# Builds mtrain for Linux (tarball + AppImage) and Android (APK) on every push and pull request and runs the unit
-# tests; when a GitHub release is published, each job attaches its files to it. No workflow artifacts are kept (the
-# account's Actions storage is full); release files don't count towards it.
+# Builds mtrain for Linux (tarball + AppImage) and Android (APK) on every push and pull request, runs the unit tests and
+# keeps the files as the run's artifacts; when a GitHub release is published, each job also attaches them to it.
 # Release signing (Android): secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS; without
 # them (pull requests from forks) the APK is signed with a throwaway debug key.
 name: build
@@ -67,6 +66,12 @@ jobs:
 
       - name: Package
         run: scripts/linux/package.sh "$VERSION"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: build/dist/*
+          if-no-files-found: error
 
       - name: Attach to the release
         if: github.event_name == 'release'
@@ -137,6 +142,12 @@ jobs:
           scripts/android/build.sh
           mkdir -p build/dist
           cp build/android/mtrain.apk "build/dist/mtrain-$VERSION.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: build/dist/*
+          if-no-files-found: error
 
       - name: Attach to the release
         if: github.event_name == 'release'
