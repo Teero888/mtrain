@@ -402,6 +402,7 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D337 | Android ABIs | **arm64-v8a only** |
 | D338 | Android test device | **The owner's phone/tablet over USB** (adb, USB debugging); no emulator |
 | D339 | Android screen edges (owner, first run on the phone: "there are borders on the side where system UI elements pop up, which shouldn't be there"; replaces PV283) | **The UI fills the whole screen**, also where the hidden system bars and the camera hole are; no safe-area inset |
+| D340 | Scrolling the piece list (owner: "right section on the play menu where you select your piece should be scrollable without selecting the pieces with the scroll wheel (or finger on android)"; changes the wheel moving the cursor) | **The wheel (touch: a finger drag, with a fling) moves only the view**, 1.5 cards per notch; the cursor and the selected piece stay. Moving the cursor (keys, MIDI, a click on a card) brings the view back to it. On touch screens a card acts on a tap, so a drag never picks one |
 
 ---
 
@@ -1104,6 +1105,8 @@ Owner: "next step in the android port. the android sdk/ndk installation. help me
 ### Round 78 (2026-11-30): first run on the phone
 Owner, seeing the app on their phone: "there are borders on the side where system UI elements pop up, which shouldn't be
 there" → D339 (no question asked; the owner stated it).
+Owner: "right section on the play menu where you select your piece should be scrollable without selecting the pieces with the
+scroll wheel (or finger on android)" → D340 (stated; the step per notch and the snap back are mine).
 
 ## 4. Pending proposals
 

@@ -27,6 +27,7 @@ const float CARD_H = 72;   // a piece's card
 const float GROUP_H = 50;  // D294: a group's card, lower and flat
 const float CARD_GAP = 10;
 const float PIECE_INDENT = 34; // pieces sit to the right of their group's card
+const float WHEEL_CARDS = 1.5f; // D340: cards the view moves per wheel notch
 
 <* D291: grouped by composer, the sort orders the groups and the pieces in them. *>
 enum SongSort : char (String key)
@@ -69,6 +70,13 @@ struct SongSelect
 	bool cursor_fav;
 	String cursor_name;    // owned
 	float scroll;          // carousel position in pixels: the cursor's card centre (glides to it)
+	// D340: the wheel (a finger on touch screens) moves only the view; moving the cursor brings it back.
+	bool free_view;        // the view is where the wheel / finger put it, not on the cursor
+	float view;            // where it glides to then
+	int view_cursor;       // the cursor's row when the view was set free
+	bool drag_armed;       // touch: a press in the carousel, not (yet) a drag
+	bool dragging;         // touch: the carousel follows the finger
+	float drag_press_y, drag_last_y, drag_vel;
 	bool entered;          // shown last frame
 	bool confirm_remove;
 	bool editing;          // D287: the title and composer being edited
@@ -963,14 +971,56 @@ fn void App.draw_song_carousel(&self, gfx::Rect area, ulong list_id)
 		u.text_in(&self.fonts.regular, msg, { area.x, area.y + area.h / 2 - 20, area.w, 40 }, size, u.theme.text_dim, 1);
 		return;
 	}
-	if (u.mouse_over(area) && u.in.scroll != 0 && !ss.confirm_remove) self.songs_move(u.in.scroll > 0 ? -1 : 1);
 	int cursor = self.songs_cursor_row();
 	int sel = self.songs_sel_row();
-	float target = self.songs_row_y(cursor);
-	float k = 1 - math::exp(-12 * u.dt);
-	ss.scroll += (target - ss.scroll) * k;
-	if (math::abs(target - ss.scroll) < 0.05f) ss.scroll = target;
 	float pitch = CARD_H + CARD_GAP;
+	// D340: the wheel and a finger move the view only; the cursor moving (keys, MIDI, a click) brings it back.
+	if (ss.free_view && cursor != ss.view_cursor) ss.free_view = false;
+	float lo = self.songs_row_y(0);
+	float hi = self.songs_row_y(n - 1);
+	if (u.mouse_over(area) && u.in.scroll != 0 && !ss.confirm_remove)
+	{
+		if (!ss.free_view) ss.view = ss.scroll;
+		ss.free_view = true;
+		ss.view_cursor = cursor;
+		ss.view = math::clamp(ss.view - u.in.scroll * pitch * WHEEL_CARDS, lo, hi);
+	}
+	bool tap = false; // touch: a press let go without dragging (cards act on it instead of the press)
+	if (u.touch && !ss.confirm_remove)
+	{
+		if (u.in.pressed && u.mouse_over(area))
+		{
+			ss.drag_armed = true;
+			ss.drag_press_y = ss.drag_last_y = u.in.my;
+			ss.drag_vel = 0;
+		}
+		if (ss.drag_armed && u.in.down && !ss.dragging && math::abs(u.in.my - ss.drag_press_y) > ui::TOUCH_SLOP)
+		{
+			ss.dragging = true;
+			if (!ss.free_view) ss.view = ss.scroll;
+			ss.free_view = true;
+			ss.view_cursor = cursor;
+		}
+		if (ss.dragging)
+		{
+			float dy = u.in.my - ss.drag_last_y;
+			ss.drag_last_y = u.in.my;
+			ss.view = ss.scroll = math::clamp(ss.view - dy, lo, hi);
+			if (u.dt > 0) ss.drag_vel += (dy / u.dt - ss.drag_vel) * 0.5f;
+		}
+		if (!u.in.down)
+		{
+			if (ss.dragging) ss.view = math::clamp(ss.view - ss.drag_vel * ui::FLING_TIME, lo, hi);
+			tap = ss.drag_armed && !ss.dragging && u.in.released;
+			ss.drag_armed = ss.dragging = false;
+		}
+	}
+	float target = ss.free_view ? ss.view : self.songs_row_y(cursor);
+	float k = 1 - math::exp(-12 * u.dt);
+	if (!ss.dragging) ss.scroll += (target - ss.scroll) * k;
+	if (math::abs(target - ss.scroll) < 0.05f) ss.scroll = target;
+	// A card acts on a press (touch: on a tap, so that dragging the list picks nothing).
+	bool act = u.touch ? tap : u.in.pressed;
 	float centre = area.y + area.h / 2;
 	self.r.push_clip(area);
 	float top = 0; // the card's top, from the carousel's top
@@ -1002,7 +1052,7 @@ fn void App.draw_song_carousel(&self, gfx::Rect area, ulong list_id)
 			u.text_in(&self.fonts.bold, name, { card.x + 46, card.y, card.w - 170, card.h }, 19, u.theme.text, 0);
 			String count = string::tformat(i18n::tr(g.count == 1 ? "songs.group_count_one" : "songs.group_count"), g.count);
 			u.text_in(&self.fonts.regular, count, { card.right() - 140, card.y, 120, card.h }, 15, u.theme.text_dim, 1);
-			if (over && u.in.pressed)
+			if (over && act)
 			{
 				self.songs_cursor_to_group(row.group);
 				self.songs_open_group(row.group, !self.songs_is_open(g));
@@ -1022,7 +1072,7 @@ fn void App.draw_song_carousel(&self, gfx::Rect area, ulong list_id)
 		u.text_in(&self.fonts.regular, song_sub(e, g.favorites), { card.x + 22, card.y + 40, card.w - 40, 22 }, 15,
 		          u.theme.text_dim);
 		if (e.favorite) u.text_in(&self.fonts.regular, "★", { card.right() - 18 - star_w, card.y + 10, star_w, 28 }, 20, u.theme.accent, 1);
-		if (over && u.in.pressed)
+		if (over && act)
 		{
 			if (at)
 			{
