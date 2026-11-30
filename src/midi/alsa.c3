@@ -132,9 +132,6 @@ const char EV_PORT_START = 63;
 const char EV_PORT_EXIT = 64;
 const char EV_PORT_CHANGE = 65;
 
-faultdef SEQ_OPEN_FAILED, SEQ_PORT_FAILED, SEQ_CONNECT_FAILED, THREAD_FAILED;
-
-alias SourceFilter = fn bool(void* user, MidiPort* port);
 
 // ---------------------------------------------------------------------------------------------
 
@@ -376,23 +373,9 @@ fn bool Midi.sysex_chunk(&self, SeqEvent* ev, MidiEvent* out)
 	return true;
 }
 
-fn bool Midi.note_blocked(&self, MidiEvent* ev)
-{
-	if (ev.kind != NOTE_ON && ev.kind != NOTE_OFF) return false;
-	int bit = ev.channel * 128 + ev.data1;
-	return (self.blocked_notes[bit / 64].load(RELAXED) >> (bit % 64)) & 1 != 0;
-}
-
-<* Notes bound to actions (bit = channel * 128 + note); set from the main thread whenever bindings change. *>
-fn void Midi.set_blocked_notes(&self, ulong[32]* bits)
-{
-	for (int i = 0; i < 32; i++) self.blocked_notes[i].store((*bits)[i], RELAXED);
-}
 
 fn int le_int(char[] b) @private => (int)((uint)b[0] | (uint)b[1] << 8 | (uint)b[2] << 16 | (uint)b[3] << 24);
 
-<* Pops the next event for the main thread. *>
-fn bool Midi.poll_event(&self, MidiEvent* out) => self.to_main.pop(out);
 
 // ---------------------------------------------------------------------------------------------
 // Ports
@@ -496,15 +479,6 @@ fn void Midi.set_connected(&self, MidiPort* p, bool on)
 	if (try self.subscribe(p.client, p.port, on)) p.connected = on;
 }
 
-<* Finds the source a received event came from (null if unknown). *>
-fn MidiPort* Midi.port_of(&self, MidiEvent* ev)
-{
-	foreach (&p : self.sources)
-	{
-		if (p.client == ev.src_client && p.port == ev.src_port) return p;
-	}
-	return null;
-}
 
 // ---------------------------------------------------------------------------------------------
 // Output ("mtrain out", D03)

@@ -103,6 +103,13 @@
       "linked-libraries": [
         "opengl32"
       ]
+    },
+    "android-aarch64": {
+      "link-args": [],
+      "dependencies": [],
+      "linked-libraries": [
+        "GLESv3"
+      ]
     }
   }
 }

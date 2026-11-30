@@ -16,6 +16,8 @@ const float BAR_THIN = 4;
 const float BAR_WIDE = 10;
 const float MIN_THUMB = 30;
 const float SCROLL_PAD = 8;      // content inset on the left and top, so focus rings (7 units out) are not clipped
+const float TOUCH_SLOP = 10;     // a press moving this far up or down starts scrolling (touch screens)
+const float FLING_TIME = 0.35f;  // seconds of the finger's speed added at release (touch screens)
 
 struct ScrollState
 {
@@ -143,6 +145,7 @@ fn void Ui.begin_scroll(&self, String label, gfx::Rect r)
 			}
 		}
 	}
+	if (self.touch) self.touch_scroll(id, st, r, max_off);
 	// D94: glide towards the target.
 	float k = 1 - math::exp(-SCROLL_SPEED * self.dt);
 	st.offset += (st.target - st.offset) * k;
@@ -158,6 +161,52 @@ fn void Ui.begin_scroll(&self, String label, gfx::Rect r)
 	l.y += SCROLL_PAD;
 	l.scroll_id = id;
 	l.content_bottom = r.y - st.offset;
+}
+
+<*
+ Touch screens: a press in the area arms it (the innermost scrollable one wins, its begin_scroll comes last); once the
+ finger moves TOUCH_SLOP up or down (more than sideways, so sliders keep their drags) the area follows it and takes the
+ press from the widget below, which then isn't clicked; at release it glides on with the finger's speed.
+*>
+fn void Ui.touch_scroll(&self, ulong id, ScrollState* st, gfx::Rect r, float max_off)
+{
+	if (self.in.pressed && max_off > 0 && self.mouse_over(r))
+	{
+		self.touch_candidate = id;
+		self.touch_press_x = self.in.mx;
+		self.touch_press_y = self.in.my;
+		st.last_my = self.in.my;
+		self.touch_vel = 0;
+	}
+	if (self.touch_scrolling == id)
+	{
+		if (!self.in.down)
+		{
+			self.touch_scrolling = 0;
+			st.target = math::clamp(st.offset - self.touch_vel * FLING_TIME, 0.0f, max_off);
+			return;
+		}
+		float dy = self.in.my - st.last_my;
+		st.last_my = self.in.my;
+		st.offset = st.target = math::clamp(st.offset - dy, 0.0f, max_off);
+		if (self.dt > 0) self.touch_vel += (dy / self.dt - self.touch_vel) * 0.5f;
+		return;
+	}
+	if (self.touch_candidate != id) return;
+	if (!self.in.down)
+	{
+		self.touch_candidate = 0;
+		return;
+	}
+	float dy = math::abs(self.in.my - self.touch_press_y);
+	float dx = math::abs(self.in.mx - self.touch_press_x);
+	if (dy > TOUCH_SLOP && dy > dx)
+	{
+		self.touch_scrolling = id;
+		self.touch_candidate = 0;
+		self.active = id; // the press no longer belongs to the widget under it
+		st.last_my = self.in.my;
+	}
 }
 
 fn void Ui.end_scroll(&self, gfx::Rect r)

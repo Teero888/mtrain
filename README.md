@@ -25,6 +25,26 @@ c3c build mtrain
 
 mtrain is built with [C3](https://c3-lang.org/) 0.8.6.
 
+## Android
+
+mtrain also runs on Android phones and tablets (Android 10 and newer, 64-bit ARM, USB and Bluetooth MIDI keyboards).
+You need the Android SDK and NDK, CMake and Ninja; on Arch:
+
+```sh
+paru -S android-ndk android-sdk-cmdline-tools-latest android-sdk-build-tools android-sdk-platform-tools android-platform
+sudo pacman -S cmake ninja jdk-openjdk android-udev
+```
+
+Then build the APK (the first build also downloads and builds SDL3 and FluidSynth):
+
+```sh
+scripts/android/build.sh           # build/android/mtrain.apk
+scripts/android/build.sh --run     # build, install over USB and start it
+adb logcat -s mtrain               # mtrain's messages
+```
+
+No SoundFont comes with mtrain: pick an `.sf2` file in mtrain (main menu or Settings) to hear the piano.
+
 ## Licence
 
 [AGPL-3.0-only](LICENSE). Bundled libraries and fonts keep their own licences.

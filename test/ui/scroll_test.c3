@@ -137,3 +137,53 @@ fn void shift_drags_the_thumb_slower() @test
 	assert(math::abs(st.offset - st.offset_for_thumb(2)) < 0.01f, "%f", st.offset);
 	h.scroll_frame(mx: 395, my: 170, release: true);
 }
+
+<* One frame of the list with a button on its first row; returns whether the button was clicked. *>
+fn bool Harness.touch_frame(&self, float my, bool press = false, bool release = false, float mx = 100)
+{
+	Ui* u = self.begin(mx, my, press: press, release: release);
+	u.begin_scroll("list", AREA);
+	bool clicked = u.button("Row 0");
+	for (int i = 1; i < 20; i++) u.next_rect(0, 40);
+	u.end_scroll(AREA);
+	self.end();
+	return clicked;
+}
+
+fn void touch_drag_scrolls_and_cancels_the_tap() @test
+{
+	Harness h;
+	h.init();
+	defer h.destroy();
+	h.u.touch = true;
+	h.touch_frame(30);
+	ScrollState* st = h.list_state();
+	// A tap without moving still clicks.
+	h.touch_frame(30, press: true);
+	assert(h.touch_frame(30, release: true), "a tap is a click");
+	// Small wobble below the slop: still a click.
+	h.touch_frame(30, press: true);
+	h.touch_frame(36);
+	assert(h.touch_frame(36, release: true) && st.offset == 0, "a wobble is still a tap");
+	// Dragging up by 100 scrolls the content with the finger, and the press is no longer a click.
+	h.touch_frame(150, press: true);
+	h.touch_frame(130); // past the slop: scrolling starts here
+	h.touch_frame(50);
+	assert(math::abs(st.offset - 80) < 0.01f, "follows the finger: %f", st.offset);
+	float before = st.offset;
+	assert(!h.touch_frame(30, release: true), "the drag doesn't click the row it started on");
+	assert(st.target > before, "flings on in the drag's direction (%f > %f)", st.target, before);
+	// Sideways drags are left to the widgets (sliders).
+	for (int i = 0; i < 60; i++) h.touch_frame(100);
+	float settled = st.offset;
+	h.touch_frame(100, press: true, mx: 50);
+	h.touch_frame(105, mx: 150);
+	h.touch_frame(105, release: true, mx: 150);
+	assert(st.offset == settled, "a sideways drag doesn't scroll");
+	// Without touch (desktop), a drag does nothing to the list.
+	h.u.touch = false;
+	h.touch_frame(150, press: true);
+	h.touch_frame(50);
+	h.touch_frame(50, release: true);
+	assert(st.offset == settled);
+}

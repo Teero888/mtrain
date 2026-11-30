@@ -63,6 +63,7 @@ struct PlayScreen
 	int key_hi;
 	// The run's bar (D229)
 	float bar_open;      // the run's bar: 0 hidden .. 1 shown (animated)
+	bool bar_touch;      // touch screens: a tap at the top edge opened it; it stays until a tap below it
 	double bar_until;    // stays open until then (seconds, UI clock)
 	bool bar_keys;       // D212: opened with Enter: stays open, its controls take the menu keys, until Esc (D215)
 	bool retry_held;     // D234: R went down during the run ...
@@ -370,6 +371,7 @@ fn void App.play_start_run(&self)
 	p.bar_keys = false;
 	p.bar_until = 0;
 	p.bar_open = 0;
+	p.bar_touch = false;
 	p.retry_held = false;
 	self.ui.nav_focus = 0;
 	self.play_save_options(); // the setup is remembered for next time (D137)
@@ -1101,8 +1103,15 @@ fn void App.draw_run_bar(&self, float w)
 	float bar_h = self.play_run_bar_height();
 	double t = gfx::time();
 	bool near = u.in.my < BAR_TRIGGER || (p.bar_open > 0.5f && u.in.my < bar_h + 16);
+	if (u.touch)
+	{
+		// No hovering on a touch screen: a tap at the top edge opens the bar, a tap below it closes it.
+		if (u.in.pressed && u.in.my < BAR_TRIGGER) p.bar_touch = true;
+		if (u.in.pressed && u.in.my > bar_h) p.bar_touch = false;
+		near = false;
+	}
 	if (near) p.bar_until = t + BAR_LINGER;
-	bool want = p.bar_keys || t < p.bar_until;
+	bool want = p.bar_keys || p.bar_touch || t < p.bar_until;
 	p.bar_open += ((want ? 1.0f : 0.0f) - p.bar_open) * (1 - math::exp(-14 * u.dt));
 	if (p.bar_open < 0.01f)
 	{

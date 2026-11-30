@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::app;
-import mtrain::gfx, mtrain::ui, mtrain::library, mtrain::score, mtrain::i18n;
-import std::io, std::math;
+import mtrain::gfx, mtrain::ui, mtrain::library, mtrain::score, mtrain::i18n, mtrain::audio, mtrain::store::paths;
+import std::io, std::math, std::io::file, libc;
 
 <* Importing pieces into the library (the file browser, or files dropped onto the window). *>
 fn void App.import_path(&self, String p)
@@ -23,17 +23,52 @@ fn void App.import_path(&self, String p)
 	self.songs_imported(hash, status, false);
 }
 
-<* D15: files dropped onto the window are imported into the library. *>
+<* D15: files dropped onto the window (or picked with the system's picker) are imported into the library. *>
 fn void App.handle_dropped_files(&self)
 {
 	if (self.win.dropped.len() == 0) return;
 	String[] paths = self.win.take_dropped(tmem);
+	bool pieces = false;
 	foreach (p : paths)
 	{
+		defer free(p);
+		if (gfx::SYSTEM_PICKER && audio::is_soundfont(p))
+		{
+			self.install_soundfont(p);
+			continue;
+		}
 		self.import_path(p);
-		free(p);
+		pieces = true;
+		// The picker's copy in the app's cache has served its purpose (the library keeps its own).
+		if (gfx::SYSTEM_PICKER) (void)file::delete(p);
 	}
-	self.screen = SONGS;
+	if (pieces) self.screen = SONGS;
+}
+
+<*
+ Android: a SoundFont picked with the system's picker moves into <data>/soundfonts and becomes the one mtrain plays
+ (settings: soundfont), loaded right away. D57: mtrain ships none.
+*>
+fn void App.install_soundfont(&self, String p)
+{
+	@pool()
+	{
+		String dir = paths::join(tmem, self.data_dir, "soundfonts");
+		(void)paths::ensure_dir(dir);
+		sz slash = p.rindex_of_char('/') ?? -1;
+		String target = paths::join(tmem, dir, p[(usz)(slash + 1)..]);
+		if (libc::rename(p.zstr_tcopy(), target.zstr_tcopy()) != 0)
+		{
+			self.set_status(string::tformat(i18n::tr("settings.soundfont_failed"), p[(usz)(slash + 1)..]), true);
+			return;
+		}
+		free(self.settings.soundfont);
+		self.settings.soundfont = target.copy(mem);
+		if (self.audio) self.audio.synth.reload_async(target);
+		(void)self.settings.save(self.config_dir, self.profile_dir);
+		self.set_status(string::tformat(i18n::tr("settings.soundfont_installed"), p[(usz)(slash + 1)..]));
+		self.screen = SETTINGS;
+	};
 }
 
 fn String midi_name(int n)

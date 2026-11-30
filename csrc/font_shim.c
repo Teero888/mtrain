@@ -2,11 +2,12 @@
 // Copyright (C) 2026 Teero888
 // Thin wrapper around stb_truetype so the C3 side never has to mirror stbtt_fontinfo's layout.
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include "stb_truetype.h"
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
 #include <fontconfig/fontconfig.h>
 #endif
 
@@ -204,7 +205,7 @@ void mt_font_free_bitmap(unsigned char* bitmap) { free(bitmap); }
 // regular upright sans-serif; skips colour (bitmap emoji) fonts and formats stb_truetype can't read.
 // Returns 1 and the file + face index, or 0.
 
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
 int mt_fc_find(unsigned int codepoint, char* path, int path_len, int* index)
 {
 	static int ready = 0;
@@ -248,6 +249,77 @@ int mt_fc_find(unsigned int codepoint, char* path, int path_len, int* index)
 	FcCharSetDestroy(cs);
 	FcPatternDestroy(pat);
 	return found;
+}
+#elif defined(__ANDROID__)
+// Android has no fontconfig: look through /system/fonts, the sans-serif families (Roboto, Noto Sans) first.
+#include <dirent.h>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static int android_font_has(const char* file, unsigned int codepoint, int* index)
+{
+	int fd = open(file, O_RDONLY);
+	if (fd < 0) return 0;
+	struct stat st;
+	int found = 0;
+	if (fstat(fd, &st) == 0 && st.st_size > 0)
+	{
+		unsigned char* data = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+		if (data != MAP_FAILED)
+		{
+			int faces = stbtt_GetNumberOfFonts(data);
+			for (int i = 0; i < (faces > 0 ? faces : 1) && !found; i++)
+			{
+				int off = stbtt_GetFontOffsetForIndex(data, i);
+				stbtt_fontinfo info;
+				if (off >= 0 && stbtt_InitFont(&info, data, off) && stbtt_FindGlyphIndex(&info, (int)codepoint))
+				{
+					*index = i;
+					found = 1;
+				}
+			}
+			munmap(data, (size_t)st.st_size);
+		}
+	}
+	close(fd);
+	return found;
+}
+
+static int android_font_ok(const char* name, int preferred)
+{
+	const char* ext = strrchr(name, '.');
+	if (!ext || (strcasecmp(ext, ".ttf") && strcasecmp(ext, ".otf") && strcasecmp(ext, ".ttc"))) return 0;
+	if (strstr(name, "Emoji") || strstr(name, "Mono") || strstr(name, "Serif")) return 0; // colour bitmaps, styles
+	int sans = strncmp(name, "Roboto", 6) == 0 || strncmp(name, "NotoSans", 8) == 0;
+	return preferred ? sans : !sans;
+}
+
+int mt_fc_find(unsigned int codepoint, char* path, int path_len, int* index)
+{
+	static const char* dir = "/system/fonts";
+	for (int pass = 1; pass >= 0; pass--)
+	{
+		DIR* d = opendir(dir);
+		if (!d) return 0;
+		struct dirent* e;
+		while ((e = readdir(d)))
+		{
+			if (!android_font_ok(e->d_name, pass)) continue;
+			char file[512];
+			snprintf(file, sizeof(file), "%s/%s", dir, e->d_name);
+			if ((int)strlen(file) + 1 > path_len) continue;
+			if (android_font_has(file, codepoint, index))
+			{
+				strcpy(path, file);
+				closedir(d);
+				return 1;
+			}
+		}
+		closedir(d);
+	}
+	return 0;
 }
 #else
 int mt_fc_find(unsigned int codepoint, char* path, int path_len, int* index)

@@ -1235,3 +1235,58 @@ parts of PV177-PV179 no longer apply.)
 - **PV270 Screen hold (D330):** SDL holds the screensaver off from MIDI input or moving music until 5 s after the last
   of either; mtrain re-enables the screensaver right after SDL starts (SDL's default is to keep it off while running).
 - **PV271 Debug overlay:** (removed by D331.) `lib/glfw.c3l` and the GLFW backend files were removed.
+
+## The Android port (D323–D338; 2026-11-30, owner away: "work on the engine and make everything including the UI work on android")
+
+Built without a phone: everything below compiles into `build/android/mtrain.apk` and the shared code is tested on
+desktop, but **none of it has run on a device yet**. `scripts/android/build.sh`, `android/`, `src/gfx/platform.c3`,
+`src/midi/android.c3`, `csrc/android_midi.c`, `csrc/android_glue.c`.
+- **PV272 Dependencies:** SDL3 3.4.20 and FluidSynth 2.6.3 (the desktop's versions) are downloaded by the build script
+  from their release tarballs (checked SHA-256) and built with the NDK into `build/android/prefix`, **not committed to
+  `lib/`** as D31 says for third-party code (SDL's source is 15 MB). FluidSynth without glib (`osal=cpp11`), its audio
+  drivers, libsndfile (so **no .sf3** SoundFonts on Android), OpenMP, LADSPA, network, DLS and signalsmith.
+- **PV273 The app:** id `io.github.teero888.mtrain`, version 0.1.0 (code 1), landscape (either way round), immersive
+  full screen, launcher icon: Leland's treble clef in the accent pink on the background gradient
+  (`android/res/mipmap-xxxhdpi/ic_launcher.png`). Signed with the standard debug key (`~/.android/debug.keystore`,
+  created by the script if missing).
+- **PV274 Building:** c3c builds a static library (`mtrain-android` target, C files at -O2), the NDK's clang links
+  `libmain.so` (`-z defs`, 16 KB pages): c3c's own Android link of a shared library used the executable's start file
+  and no compiler-rt. `libmain.so`, `libSDL3.so`, `libfluidsynth.so`, `libc++_shared.so` go uncompressed into the APK.
+  `lib/opengl.c3l/manifest.json` got an `android-aarch64` entry (GLESv3).
+- **PV275 Storage:** everything in the app's internal storage: `config/`, `data/`, `cache/` (`paths::set_root`), and
+  `resources/`, unpacked from the APK's assets on the first start and again when the APK's `files.txt` (with a build
+  stamp) changes. Uninstalling the app deletes it all.
+- **PV276 OpenGL ES 3.0:** the same shaders under `#version 300 es` + highp. `MTRAIN_GLES=1` makes the desktop build
+  use OpenGL ES too: all self-test screens pass that way and look the same as with OpenGL 3.3 (Mesa).
+- **PV277 MIDI (D325):** up to 32 devices (slots = the "client" numbers) with up to 16 output ports each; the reader
+  thread polls the open ports every 1 ms (AMidi can't wait); every device is auto-connected like on Linux. Bluetooth
+  MIDI devices appear once connected in the system's settings (mtrain doesn't pair them). The MIDI monitor's test
+  note goes to input port 0 of every device that has one. Raw bytes are parsed by `MidiParser` (midi.c3, tested).
+- **PV278 Importing:** Import (main menu, song select) opens the system's file picker (several files, any type); the
+  picked files are copied into the app's cache under their own names, imported as if dropped on the window, then
+  deleted. mtrain's own file browser (D87) isn't used on Android.
+- **PV279 SoundFonts (D57: none bundled):** a picked `.sf2` moves into `data/soundfonts/`, becomes the SoundFont and
+  loads at once (the old one is unloaded). With "auto", the first SoundFont in that folder is used. While none is
+  installed, the main menu says the piano is silent and offers "Choose a SoundFont…" (also in Settings → Audio).
+- **PV280 Touch:** a vertical drag of 10+ units that starts in a scroll area scrolls it (the tap underneath isn't a
+  click), with a fling of 0.35 s of the finger's speed at release; sideways drags stay with the widgets (sliders). A
+  finger held still for 0.5 s is the right button (right click; held on: right drag, e.g. marking bars, D170). The
+  last touch position stays the hover point, so hover-only things (chart details, the profile dropdown) still show.
+  The run's bar (D229) opens with a tap at the top edge and closes with a tap below it. `MTRAIN_TOUCH=1` turns the
+  touch behaviour on in the desktop build (with the mouse as the finger).
+- **PV281 On-screen keyboard:** shown while a text field the player tapped (or one mtrain focuses for them, like a
+  rename) has the keys; fields that only hold the keys (song select's search, D104) don't bring it up.
+- **PV282 Size:** on a touch screen the system's scale is capped so the UI has at least 1280 × 720 units, the size
+  every screen is laid out for: a phone gets about 1.5× (text and buttons are small; Settings → UI scale enlarges).
+- **PV283 Cutouts:** ~~the UI is drawn inside the system's safe area~~ replaced by D339: the UI fills the whole screen.
+- **PV284 Background:** mtrain keeps running there (SDL_ANDROID_BLOCK_ON_PAUSE = 0) but draws nothing; going there
+  pauses a run (pause menu), pauses song select's preview, stops all notes and saves the settings and bindings. The
+  audio stream keeps running (silent): stopping it would disturb the audio clock.
+- **PV285 Back button:** it is Esc (D58 back); on the main menu it does nothing.
+- **PV286 Log:** stdout and stderr go to the system log under the tag `mtrain` (`adb logcat -s mtrain`).
+- **PV287 Hidden on Android:** the borderless fullscreen switch (always full screen), opening folders (the folder
+  paths in Settings are plain text). Quit stays.
+- **PV288 Fallback fonts (D117):** instead of fontconfig, `/system/fonts`, Roboto and Noto Sans first, no emoji,
+  serif or mono fonts.
+- **PV289 Unchanged on Android:** vsync off and the FPS cap (D30), the language (English until changed), the
+  sample rate (48 kHz) and the low-latency audio profile.

@@ -250,3 +250,36 @@ fn void long_text_scrolls_to_the_caret() @test
 	float caret_x = h.font.measure(text.str_view()[:h.u.edit.caret], h.u.theme.text_size);
 	assert(math::abs(caret_x - end_scroll) < 15, "caret %f vs scroll %f", caret_x, end_scroll);
 }
+
+fn void keyboard_only_for_chosen_fields() @test
+{
+	Harness h;
+	h.init();
+	defer h.destroy();
+	DString text;
+	text.init(mem);
+	defer text.free();
+	// A field that is given the focus by the screen (song select's search) holds the keys but wants no keyboard.
+	h.u.focus = h.u.id("Search");
+	h.begin(600, 600).text_input("Search", &text);
+	h.end();
+	assert(h.u.focus == h.u.id("Search") && !h.u.wants_keyboard());
+	// Tapping it does.
+	h.begin(20, 20, press: true).text_input("Search", &text);
+	h.end();
+	h.begin(20, 20, release: true).text_input("Search", &text);
+	h.end();
+	assert(h.u.wants_keyboard());
+	// A tap elsewhere puts it away, even when the screen gives the field the focus again.
+	h.begin(600, 600, press: true).text_input("Search", &text);
+	h.end();
+	h.u.focus = h.u.id("Search");
+	h.begin(600, 600, release: true).text_input("Search", &text);
+	h.end();
+	assert(!h.u.wants_keyboard());
+	// focus_text (e.g. renaming a profile) counts as chosen.
+	h.u.focus_text("Search");
+	h.begin(600, 600).text_input("Search", &text);
+	h.end();
+	assert(h.u.wants_keyboard());
+}

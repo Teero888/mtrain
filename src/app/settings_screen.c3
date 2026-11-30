@@ -168,7 +168,7 @@ fn void App.draw_settings(&self)
 	u.toggle(i18n::tr("settings.show_fingering"), &s.show_fingering);
 	if (u.toggle(i18n::tr("settings.vsync"), &s.vsync)) changed = true;
 	bool borderless = self.win.borderless;
-	if (u.toggle(i18n::tr("settings.borderless"), &borderless))
+	if (gfx::WINDOWED && u.toggle(i18n::tr("settings.borderless"), &borderless))
 	{
 		self.win.set_borderless(borderless);
 		s.window_mode = borderless ? BORDERLESS : WINDOWED;
@@ -181,6 +181,8 @@ fn void App.draw_settings(&self)
 	if (u.slider(i18n::tr("settings.piano_volume"), &s.piano_volume, 0, 1.5f, "%.2f", 0.05f)) changed = true;
 	if (u.slider(i18n::tr("settings.metronome_volume"), &s.metronome_volume, 0, 1.5f, "%.2f", 0.05f)) changed = true;
 	u.label(string::tformat(i18n::tr("settings.audio_info"), s.audio_backend, s.soundfont), u.theme.text_dim, 14);
+	// Android: no SoundFont comes with mtrain (D57) and none is installed; the player picks one.
+	if (gfx::SYSTEM_PICKER && u.button(i18n::tr("settings.choose_soundfont"), 0)) gfx::pick_files();
 	u.label(i18n::tr("settings.restart_note"), u.theme.text_dim, 14);
 	u.space(8);
 	u.label(i18n::tr("settings.timing"), u.theme.text_dim, 15);
@@ -275,7 +277,7 @@ fn void App.folder_row(&self, String name, String path)
 	Ui* u = &self.ui;
 	gfx::Rect r = u.next_rect(0, 26);
 	ulong id = u.id(string::tformat("##folder-%s", name));
-	if (u.clickable(id, r, string::tformat("%s %s", name, path)))
+	if (gfx::CAN_OPEN_FOLDERS && u.clickable(id, r, string::tformat("%s %s", name, path)))
 	{
 		if (self.open_folder(path)) self.set_status(string::tformat(i18n::tr("settings.opening"), path));
 	}

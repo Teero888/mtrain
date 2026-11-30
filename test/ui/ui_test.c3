@@ -309,3 +309,54 @@ fn void layout_rows_and_columns() @test
 	assert(ui::display_text("Play##3") == "Play" && ui::display_text("Stop") == "Stop");
 	assert(u.id("a##1") != u.id("a##2"));
 }
+
+<* One frame from real input events at time t (seconds), with a button at the top left; returns whether it clicked. *>
+fn bool Harness.event_frame(&self, InputEvent[] evs, double t, float x, float y)
+{
+	self.u.feed_events(evs, 1, x, y);
+	self.r.begin_frame(1280, 720, 1, gfx::rgba(0, 0, 0));
+	self.u.begin_frame(t, 1.0f / 60);
+	self.u.push_layout({ 0, 0, 300, 300 });
+	bool clicked = self.u.button("Hold me");
+	self.u.pop_layout();
+	self.u.end_frame();
+	self.r.end_frame();
+	return clicked;
+}
+
+fn void long_press_is_a_right_click() @test
+{
+	Harness h;
+	h.init();
+	defer h.destroy();
+	h.u.touch = true;
+	InputEvent down = { .kind = MOUSE_BUTTON, .key = gfx::MOUSE_BUTTON_LEFT, .action = (int)gfx::PRESS, .x = 20, .y = 10, .time = 10.0 };
+	InputEvent up = { .kind = MOUSE_BUTTON, .key = gfx::MOUSE_BUTTON_LEFT, .action = (int)gfx::RELEASE, .x = 20, .y = 10, .time = 10.8 };
+	// A quick tap clicks.
+	h.event_frame({ down }, 10.0, 20, 10);
+	assert(h.event_frame({ up }, 10.1, 20, 10), "a tap clicks");
+	// Held still: after LONG_PRESS it turns into the right button, and the button isn't clicked.
+	down.time = 11.0;
+	h.event_frame({ down }, 11.0, 20, 10);
+	h.event_frame({}, 11.2, 20, 10);
+	assert(!h.u.in.right_pressed, "not yet");
+	h.event_frame({}, 11.6, 20, 10);
+	assert(h.u.in.right_pressed && h.u.in.right_down && !h.u.in.down, "a right press now");
+	h.event_frame({}, 11.7, 20, 10);
+	assert(!h.u.in.right_pressed && h.u.in.right_down, "held: a right drag");
+	assert(!h.event_frame({ up }, 11.8, 20, 10), "lifting doesn't click the button");
+	assert(h.u.in.right_released && !h.u.in.right_down);
+	// A press that moves isn't a long press.
+	down.time = 13.0;
+	h.event_frame({ down }, 13.0, 20, 10);
+	h.event_frame({}, 13.2, 60, 10);
+	h.event_frame({}, 13.8, 60, 10);
+	assert(!h.u.in.right_pressed && h.u.in.down);
+	// Desktop: no long presses.
+	h.event_frame({ up }, 13.9, 60, 10);
+	h.u.touch = false;
+	down.time = 15.0;
+	h.event_frame({ down }, 15.0, 20, 10);
+	h.event_frame({}, 16.0, 20, 10);
+	assert(!h.u.in.right_pressed && h.u.in.down);
+}

@@ -7,3 +7,20 @@ fn int main(String[] args)
 {
 	return app::run(args);
 }
+
+module mtrain @feat(ANDROID);
+import mtrain::app;
+
+<* Android: SDL's Java activity loads libmain.so and calls SDL_main on its own thread, which (unlike a program's
+   main thread) gets no temp allocator by itself. *>
+fn CInt sdl_main(CInt argc, ZString* argv) @export("SDL_main")
+{
+	CInt result;
+	@pool_init(mem, 4 * 1024 * 1024)
+	{
+		String[] args = mem::temp_array(String, (usz)argc);
+		for (int i = 0; i < argc; i++) args[i] = argv[i].str_view();
+		result = (CInt)app::run(args);
+	};
+	return result;
+}

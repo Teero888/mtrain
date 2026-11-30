@@ -100,12 +100,16 @@ fn TextHistory* Ui.history(&self, ulong id, String text)
 	return h;
 }
 
-<* Focuses the text field with this label the next time it is drawn; select_all selects its text. *>
+<* Focuses the text field with this label the next time it is drawn; select_all selects its text. It counts as chosen
+   by the player (Ui.wants_keyboard). *>
 fn void Ui.focus_text(&self, String label, bool select_all = false)
 {
 	self.pending_focus = self.id(label);
 	self.pending_select_all = select_all;
 }
+
+<* A text field the player chose has the keys: a touch screen shows its keyboard. *>
+fn bool Ui.wants_keyboard(&self) => self.focus != 0 && self.focus == self.edit.id && self.focus == self.keyboard_for;
 
 fn void Ui.start_edit(&self, ulong id, DString* text)
 {
@@ -413,6 +417,7 @@ fn bool Ui.text_input(&self, String label, DString* text, String placeholder = "
 	{
 		self.pending_focus = 0;
 		self.start_edit(id, text);
+		self.keyboard_for = id;
 		if (self.pending_select_all) self.edit.anchor = 0;
 	}
 	TextEdit* e = &self.edit;
@@ -423,6 +428,7 @@ fn bool Ui.text_input(&self, String label, DString* text, String placeholder = "
 		if (self.nav_activated(id) && self.focus != id)
 		{
 			self.start_edit(id, text);
+			self.keyboard_for = id;
 			skip_keys = true; // the Enter/Space that confirmed must not type or submit
 		}
 	}
@@ -430,6 +436,7 @@ fn bool Ui.text_input(&self, String label, DString* text, String placeholder = "
 	if (over && self.in.pressed)
 	{
 		self.focus_candidate = id;
+		self.keyboard_for = id;
 		bool was_focused = self.focus == id;
 		if (!was_focused) self.start_edit(id, text);
 		sz hit = self.font.index_at(text.str_view(), size, self.in.mx - inner.x + e.scroll_x);

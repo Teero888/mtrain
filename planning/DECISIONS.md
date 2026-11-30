@@ -38,7 +38,7 @@ It was written for future AI agents (and humans) starting without any chat histo
    D264–D267 (built); keeping the monitor on is D268 (built); the chart's tempo colour
    and axis D269 (built); what a Wait run times and how it plays is D272–D274 (built);
    playtime and attempts are D275–D280 (built); the German translation is
-   D281–D285 (built). The Android port (D323–D330) starts by moving desktop from GLFW to SDL3 behind mtrain's own layer.
+   D281–D285 (built). The Android port (D323–D338): desktop moved from GLFW to SDL3 behind mtrain's own layer (built); the Android build (scripts/android/build.sh) and its choices are PV272–PV289; it runs on the owner's phone (round 78, D339).
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -397,6 +397,11 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D332 | The mtrain-debug build | **Removed:** one build target |
 | D333 | Developer test screens (owner: "we can remove the \"developer\" test screens. they are no longer necessary"; changes D60, D124) | **Removed:** the hub, its Developer button, the Renderer, Text & music font, UI widgets and Library & import screens. The Sheet music screen stays for self-tests only (`--selftest sheet --sheet <file>`, the engraving screenshots); no menu reaches it. The import code moved to src/app/import.c3 |
 | D334 | .gitattributes | **LF line endings** (`* text=auto eol=lf`), **lib/ vendored** for GitHub's language bar, **binaries marked** (fonts, png, sf2, .a/.lib), **C3 language** for .c3/.c3i |
+| D335 | Android SDK/NDK install | **AUR packages in /opt:** android-ndk (r30), android-sdk-cmdline-tools-latest, android-sdk-build-tools, android-sdk-platform-tools, android-platform → /opt/android-sdk, /opt/android-ndk; android-udev for USB access |
+| D336 | Android API levels | **minSdk 29** (Android 10, D325's AMidi) · **compile and target API 37** |
+| D337 | Android ABIs | **arm64-v8a only** |
+| D338 | Android test device | **The owner's phone/tablet over USB** (adb, USB debugging); no emulator |
+| D339 | Android screen edges (owner, first run on the phone: "there are borders on the side where system UI elements pop up, which shouldn't be there"; replaces PV283) | **The UI fills the whole screen**, also where the hidden system bars and the camera hole are; no safe-area inset |
 
 ---
 
@@ -1087,6 +1092,18 @@ Owner: "we can remove the \"developer\" test screens. they are no longer necessa
 - **Sheet test:** **Keep it for self-tests only (rec)** · Remove it too.
 Owner: "also add a gitattributes file" → D334.
 - **What it does:** **lib/ vendored (rec)**, **LF line endings (rec)**, **binaries**, **C3 language hint** (all picked).
+
+### Round 77 (2026-11-30): Android SDK and NDK
+Owner: "next step in the android port. the android sdk/ndk installation. help me with that". The root disk had 5.7 GB free
+(98 % full); clearing the pacman cache (paccache -rk1, about 20 GB) was suggested first.
+- **D335 Install:** **AUR packages in /opt (rec)** · Google's sdkmanager in ~/Android.
+- **D336 Target API:** **API 37, the newest (rec)** · Same as the phone.
+- **D337 ABIs:** **arm64-v8a only (rec)** · arm64-v8a + x86_64.
+- **D338 Device:** **Phone/tablet over USB (rec)** · Emulator · Both.
+
+### Round 78 (2026-11-30): first run on the phone
+Owner, seeing the app on their phone: "there are borders on the side where system UI elements pop up, which shouldn't be
+there" → D339 (no question asked; the owner stated it).
 
 ## 4. Pending proposals
 

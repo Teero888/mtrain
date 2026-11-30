@@ -215,6 +215,7 @@ fn int key_from_scancode(uint sc)
 		case 229: return KEY_RIGHT_SHIFT;
 		case 230: return KEY_RIGHT_ALT;
 		case 231: return KEY_RIGHT_SUPER;
+		case 282: return KEY_ESCAPE; // Android's back button (AC Back)
 		default: return KEY_UNKNOWN;
 	}
 }

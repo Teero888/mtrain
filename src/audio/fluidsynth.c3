@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Teero888
 <* libfluidsynth bindings (D03: built-in FluidSynth) and a synth that loads its SoundFont in the background. *>
 module mtrain::audio;
-import std::io, std::atomic, std::thread, std::io::file;
+import std::io, std::atomic, std::thread, std::io::file, std::io::path;
 
 alias FluidSettings = void;
 alias FluidSynth = void;
@@ -15,6 +15,7 @@ extern fn CInt fluid_settings_setnum(FluidSettings* s, ZString name, double val)
 extern fn FluidSynth* new_fluid_synth(FluidSettings* s);
 extern fn void delete_fluid_synth(FluidSynth* synth);
 extern fn CInt fluid_synth_sfload(FluidSynth* synth, ZString filename, CInt reset_presets);
+extern fn CInt fluid_synth_sfunload(FluidSynth* synth, CInt id, CInt reset_presets);
 extern fn CInt fluid_synth_noteon(FluidSynth* synth, CInt chan, CInt key, CInt vel);
 extern fn CInt fluid_synth_noteoff(FluidSynth* synth, CInt chan, CInt key);
 extern fn CInt fluid_synth_cc(FluidSynth* synth, CInt chan, CInt ctrl, CInt val);
@@ -40,13 +41,39 @@ const String[3] SOUNDFONT_CANDIDATES = {
 	"/usr/share/soundfonts/freepats-general-midi.sf2",
 };
 
-fn String default_soundfont()
+<* The first SoundFont of the D57 list that exists, else the first one in <own_dir> (Android keeps the SoundFonts
+   the player picked in <data>/soundfonts), else "". *>
+fn String default_soundfont(String own_dir = "", bool system = true)
 {
-	foreach (p : SOUNDFONT_CANDIDATES)
+	if (system)
 	{
-		if (file::is_file(p)) return p;
+		foreach (p : SOUNDFONT_CANDIDATES)
+		{
+			if (file::is_file(p)) return p;
+		}
 	}
-	return "";
+	if (own_dir.len == 0) return "";
+	if (!file::is_dir(own_dir)) return "";
+	PathList? files = path::ls(tmem, path::tnew(own_dir)!!);
+	if (catch files) return "";
+	String best = "";
+	foreach (f : files)
+	{
+		String name = (String)f;
+		if (!is_soundfont(name)) continue;
+		if (best.len == 0 || name.compare_to(best) < 0) best = name;
+	}
+	return best.len ? string::tformat("%s/%s", own_dir, best) : "";
+}
+
+<* A SoundFont file by its name (.sf2, .sf3). *>
+fn bool is_soundfont(String name)
+{
+	@pool()
+	{
+		String lower = name.to_lower_tcopy();
+		return lower.ends_with(".sf2") || lower.ends_with(".sf3");
+	};
 }
 
 enum SynthState : char
@@ -69,6 +96,8 @@ struct Synth
 	String soundfont;
 	Thread loader;
 	bool loader_started;
+	CInt sf_id;          // the loaded SoundFont's id (-1: none)
+	CInt old_sf_id;      // the one a reload replaces, unloaded once the new one is in
 	float sample_rate;
 }
 
@@ -91,7 +120,20 @@ fn void? Synth.init(&self, float sample_rate)
 	self.synth = new_fluid_synth(self.settings);
 	if (!self.synth) return io::GENERAL_ERROR~;
 	fluid_synth_set_gain(self.synth, DEFAULT_GAIN);
+	self.sf_id = -1;
+	self.old_sf_id = -1;
 	self.state.store(SynthState.NOT_LOADED.ordinal);
+}
+
+<* Swaps in another SoundFont (in the background); the old one is unloaded once the new one has loaded. *>
+fn void Synth.reload_async(&self, String path)
+{
+	if (self.loader_started) (void)self.loader.join();
+	self.loader_started = false;
+	if (self.soundfont.len) free(self.soundfont);
+	self.soundfont = {};
+	self.old_sf_id = self.sf_id;
+	self.load_async(path);
 }
 
 <* Starts loading a SoundFont in the background. *>
@@ -123,6 +165,12 @@ fn int loader_thread(void* arg) @private
 	defer free(path);
 	CInt id = fluid_synth_sfload(s.synth, path, 1);
 	if (id < 0) io::eprintfn("could not load SoundFont %s", s.soundfont);
+	if (id >= 0)
+	{
+		if (s.old_sf_id >= 0) fluid_synth_sfunload(s.synth, s.old_sf_id, 1);
+		s.old_sf_id = -1;
+		s.sf_id = id;
+	}
 	s.state.store(id >= 0 ? SynthState.READY.ordinal : SynthState.FAILED.ordinal);
 	return 0;
 }

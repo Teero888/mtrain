@@ -25,10 +25,15 @@ const CInt GL_CONTEXT_MINOR_VERSION = 18;
 const CInt GL_CONTEXT_FLAGS = 19;
 const CInt GL_CONTEXT_PROFILE_MASK = 20;
 const CInt GL_CONTEXT_PROFILE_CORE = 0x1;
+const CInt GL_CONTEXT_PROFILE_ES = 0x4;
 const CInt GL_CONTEXT_FORWARD_COMPATIBLE_FLAG = 0x2;
 
 // SDL_EventType
 const uint EVENT_QUIT = 0x100;
+const uint EVENT_TERMINATING = 0x101;
+const uint EVENT_WILL_ENTER_BACKGROUND = 0x103;
+const uint EVENT_DID_ENTER_BACKGROUND = 0x104;
+const uint EVENT_DID_ENTER_FOREGROUND = 0x106;
 const uint EVENT_WINDOW_CLOSE_REQUESTED = 0x210;
 const uint EVENT_KEY_DOWN = 0x300;
 const uint EVENT_KEY_UP = 0x301;
@@ -48,6 +53,7 @@ const ushort KMOD_NUM = 0x1000;
 const ushort KMOD_CAPS = 0x2000;
 
 const uint MOUSEWHEEL_FLIPPED = 1;
+const uint TOUCH_MOUSEID = 0xFFFFFFFF; // mouse events made from touches
 
 <* SDL_Event: a 128-byte union; the fields below are read through the typed views. *>
 struct Event
@@ -132,6 +138,11 @@ struct DropEvent
 	ZString data;
 }
 
+struct SdlRect
+{
+	CInt x, y, w, h;
+}
+
 struct DisplayMode
 {
 	DisplayId display_id;
@@ -171,6 +182,7 @@ extern fn DisplayId get_display_for_window(SdlWindow* window) @cname("SDL_GetDis
 extern fn DisplayMode* get_current_display_mode(DisplayId display) @cname("SDL_GetCurrentDisplayMode");
 extern fn bool show_window(SdlWindow* window) @cname("SDL_ShowWindow");
 extern fn bool start_text_input(SdlWindow* window) @cname("SDL_StartTextInput");
+extern fn bool get_window_safe_area(SdlWindow* window, SdlRect* rect) @cname("SDL_GetWindowSafeArea");
 
 extern fn bool poll_event(Event* event) @cname("SDL_PollEvent");
 extern fn ushort get_mod_state() @cname("SDL_GetModState");
@@ -179,6 +191,12 @@ extern fn ZString get_clipboard_text() @cname("SDL_GetClipboardText");
 extern fn bool set_clipboard_text(ZString text) @cname("SDL_SetClipboardText");
 extern fn ZString get_primary_selection_text() @cname("SDL_GetPrimarySelectionText");
 extern fn bool set_primary_selection_text(ZString text) @cname("SDL_SetPrimarySelectionText");
+
+extern fn void* load_file(ZString file, usz* size) @cname("SDL_LoadFile");
+extern fn bool set_hint(ZString name, ZString value) @cname("SDL_SetHint");
+extern fn bool stop_text_input(SdlWindow* window) @cname("SDL_StopTextInput");
+extern fn bool text_input_active(SdlWindow* window) @cname("SDL_TextInputActive");
+extern fn ZString get_android_internal_storage_path() @cname("SDL_GetAndroidInternalStoragePath");
 
 extern fn bool disable_screen_saver() @cname("SDL_DisableScreenSaver");
 extern fn bool enable_screen_saver() @cname("SDL_EnableScreenSaver");

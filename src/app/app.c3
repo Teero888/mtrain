@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Teero888
 module mtrain::app;
 import mtrain::gfx, mtrain::gfx::png, mtrain::store, mtrain::store::paths, mtrain::store::dirs, mtrain::ui, mtrain::midi, mtrain::audio, mtrain::i18n, mtrain::bind, mtrain::library, mtrain::play, mtrain::stats;
-import std::io, std::math;
+import std::io, std::math, std::thread, std::os::env;
 
 <* Command-line options (PV10). *>
 struct Options
@@ -173,6 +173,12 @@ fn int run(String[] args)
 
 fn void? App.init(&self)
 {
+	$if env::ANDROID:
+		// Everything lives in the app's internal storage; fonts and translations come from the APK.
+		String storage = gfx::app_storage_dir(tmem)!;
+		paths::set_root(storage);
+		gfx::unpack_resources(string::tformat("%s/resources", storage), "bundled/")!;
+	$endif
 	self.config_dir = paths::dir(mem, CONFIG)!;
 	self.data_dir = paths::dir(mem, DATA)!;
 	self.resource_dir = paths::resource_dir(mem)!;
@@ -194,6 +200,8 @@ fn void? App.init(&self)
 	self.fonts.load()!;
 	self.ui.init(&self.r, &self.fonts.regular, &self.fonts.semibold, &self.fonts.bold);
 	self.ui.clipboard_window = self.win;
+	// Touch behaviour (drag to scroll, long press): Android; on desktop with MTRAIN_TOUCH=1 to try it with the mouse.
+	self.ui.touch = gfx::TOUCH || (env::tget_var("MTRAIN_TOUCH") ?? "") == "1";
 	self.apply_language();
 	self.bindings.context = MENU; // D100: no play modes yet, so menus are always active
 	self.midi = mem::new(Midi);
@@ -225,7 +233,8 @@ fn void? App.init(&self)
 	{
 		io::printfn("audio: %s, %s, %d Hz, %d x %d frames (%.1f ms)", self.audio.backend_name(), self.audio.device_name(),
 		            self.audio.sample_rate, self.audio.period, self.audio.periods, self.audio.buffer_latency_ms());
-		String sf = self.settings.soundfont == "auto" ? audio::default_soundfont() : self.settings.soundfont;
+		String sf = self.settings.soundfont == "auto" ? audio::default_soundfont(paths::join(tmem, self.data_dir, "soundfonts"))
+		                                              : self.settings.soundfont;
 		if (sf.len > 0) self.audio.synth.load_async(sf);
 		self.apply_audio_settings();
 		if (self.midi)
@@ -362,13 +371,34 @@ fn void App.destroy(&self)
 	free(self.resource_dir);
 }
 
-fn float App.scale(&self) => self.win.content_scale * self.ui_scale_mult;
+<*
+ Logical units -> pixels. On a touch screen the system's scale is capped so the window is at least 1280 x 720 units,
+ the size every screen is laid out for (a phone in landscape would otherwise get about 900 x 400).
+*>
+fn float App.scale(&self)
+{
+	float s = self.win.content_scale;
+	if (gfx::TOUCH && self.win.fb_w > 0 && self.win.fb_h > 0)
+	{
+		s = math::min(s, math::min((float)self.win.fb_w / 1280.0f, (float)self.win.fb_h / 720.0f));
+	}
+	return s * self.ui_scale_mult;
+}
 
 fn void App.main_loop(&self)
 {
 	while (!self.win.should_close())
 	{
 		self.win.poll();
+		if (self.win.went_background) self.enter_background();
+		if (self.win.background)
+		{
+			// Android: nothing is visible; keep MIDI flowing (connections stay open) but draw nothing.
+			self.update_midi();
+			thread::sleep_ms(50);
+			continue;
+		}
+		if (self.win.came_back) self.last_time = gfx::time();
 		double now = gfx::time();
 		self.dt = (float)math::clamp(now - self.last_time, 0.0, 0.25);
 		self.last_time = now;
@@ -383,11 +413,14 @@ fn void App.main_loop(&self)
 		self.handle_dropped_files();
 		float scale = self.scale();
 		self.ui.feed_events(self.win.events.array_view(), scale, (float)self.win.mouse_x, (float)self.win.mouse_y);
+		// Android: the on-screen keyboard is up while a text field has focus.
+		self.win.set_text_input(self.ui.wants_keyboard());
 
 		bool last;
 		// Everything allocated with the temp allocator during a frame is released at its end.
 		@pool()
 		{
+			self.r.set_area(self.win.full_w, self.win.full_h, self.win.safe_x, self.win.safe_y, self.win.fb_w, self.win.fb_h);
 			self.r.begin_frame(self.win.fb_w, self.win.fb_h, scale, self.ui.theme.bg_bottom);
 			self.ui.begin_frame(now, self.dt);
 			self.draw_screen();
@@ -405,6 +438,19 @@ fn void App.main_loop(&self)
 		if (last) break;
 		self.limiter.wait();
 	}
+}
+
+<*
+ Android is putting mtrain in the background (or ending it): a run pauses (its pause menu waits), song select's preview
+ stops where it is, and the settings and bindings are saved, since the system may end the app without asking.
+*>
+fn void App.enter_background(&self)
+{
+	if (self.screen == PLAY && self.play_screen.has_session && self.play_screen.panel == NONE) self.play_pause_menu();
+	if (self.screen == SONGS && !self.songs.preview_paused) self.songs_toggle_preview();
+	if (self.audio) self.audio.all_notes_off();
+	if (catch err = self.settings.save(self.config_dir, self.profile_dir)) io::eprintfn("saving settings failed: %s", err);
+	if (catch err = self.bindings.save(self.config_dir)) io::eprintfn("saving bindings failed: %s", err);
 }
 
 <*
@@ -630,10 +676,23 @@ fn void App.draw_screen(&self)
 	}
 	// D240: in song select the setup's play actions stay available (D214's rule: the menu wins a shared trigger).
 	if (self.screen != PLAY && !(self.screen == SIGHT && self.sight.running())) self.set_binding_context(MENU, self.screen == SONGS);
-	if (self.screen != PLAY && self.screen != MENU) // on the play screen Esc pauses
+	if (self.screen != PLAY && self.screen != MENU && !self.ui.touch) // on the play screen Esc pauses
 	{
 		self.r.text(&self.fonts.regular, i18n::tr("common.back_hint"), self.r.view_w - 170, self.r.view_h - 30, 15,
 		            self.ui.theme.text_dim);
+	}
+	else if (self.screen != PLAY && self.screen != MENU && !modal)
+	{
+		// Touch: the hint becomes a button, as fullscreen Android hides the system back button behind a swipe.
+		Ui* u = &self.ui;
+		String label = i18n::tr("common.back_button");
+		float w = u.font.measure(label, 17) + 36;
+		gfx::Rect r = { self.r.view_w - w - 20, self.r.view_h - 50, w, 40 };
+		ulong id = u.id("##touch_back");
+		if (u.clickable(id, r, label)) self.bindings.fired.push(PAUSE_BACK);
+		bool over = u.mouse_over(r);
+		self.r.rounded_rect(r, 20, u.theme.panel_hover.with_alpha(over ? 0.9f : 0.6f));
+		u.text_in(u.font, label, r, 17, u.theme.text, 0.5f);
 	}
 	if (modal)
 	{

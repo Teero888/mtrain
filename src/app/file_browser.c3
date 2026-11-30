@@ -582,6 +582,12 @@ fn List{String} App.recent_import_folders(&self, Allocator allocator)
 
 fn void App.open_file_browser(&self)
 {
+	// Android: the system's picker instead (scoped storage); the files arrive as dropped files.
+	if (gfx::SYSTEM_PICKER)
+	{
+		gfx::pick_files();
+		return;
+	}
 	@pool()
 	{
 		String start = self.settings.last_folder;

@@ -29,8 +29,11 @@ $assert(Vertex::size == 40);
 const int MAX_VERTS = MAX_QUADS * 4;
 const int MAX_CLIP_DEPTH = 32;
 
-const String VERTEX_SHADER = `#version 330 core
-layout(location = 0) in vec2 a_pos;
+// OpenGL 3.3 core on desktop (D05), OpenGL ES 3.0 on Android (gfx::gles): the same shaders under another header.
+const String GLSL_CORE = "#version 330 core\n";
+const String GLSL_ES = "#version 300 es\nprecision highp float;\nprecision highp int;\n";
+
+const String VERTEX_SHADER = `layout(location = 0) in vec2 a_pos;
 layout(location = 1) in vec2 a_uv;
 layout(location = 2) in vec4 a_color;
 layout(location = 3) in vec4 a_shape;
@@ -50,8 +53,7 @@ void main()
 }
 `;
 
-const String FRAGMENT_SHADER = `#version 330 core
-in vec2 v_uv;
+const String FRAGMENT_SHADER = `in vec2 v_uv;
 in vec4 v_color;
 in vec4 v_shape;
 flat in int v_kind;
@@ -101,7 +103,9 @@ struct Renderer
 	int vcount;
 	uint cur_tex;
 	float scale;          // framebuffer pixels per logical unit (D61)
-	int fb_w, fb_h;
+	int fb_w, fb_h;       // the area drawn into, in pixels
+	int origin_x, origin_y; // where that area sits in the framebuffer (OpenGL: from the bottom left)
+	int full_w, full_h;   // the whole framebuffer (0: the same as the area)
 	float view_w, view_h; // viewport in logical units
 	Rect[MAX_CLIP_DEPTH] clip_stack;
 	int clip_depth;
@@ -157,7 +161,8 @@ fn void? Renderer.init(&self)
 	self.scale = 1;
 	self.verts = mem::new_array(Vertex, MAX_VERTS);
 	if (headless) return;
-	self.program = link_program(VERTEX_SHADER, FRAGMENT_SHADER)!;
+	String header = gles ? GLSL_ES : GLSL_CORE;
+	self.program = link_program(string::tformat("%s%s", header, VERTEX_SHADER), string::tformat("%s%s", header, FRAGMENT_SHADER))!;
 	self.u_viewport = gl::getUniformLocation(self.program, "u_viewport");
 	self.u_tex = gl::getUniformLocation(self.program, "u_tex");
 
@@ -255,6 +260,16 @@ fn void delete_texture(uint tex)
 	if (!headless) gl::deleteTextures(1, &tex);
 }
 
+<* Draws into part of the framebuffer from now on: x, y_top from its top left, in pixels (Android: the safe area,
+   clear of the camera cutout). The default is all of it. *>
+fn void Renderer.set_area(&self, int full_w, int full_h, int x, int y_top, int w, int h)
+{
+	self.full_w = full_w;
+	self.full_h = full_h;
+	self.origin_x = x;
+	self.origin_y = full_h - (y_top + h);
+}
+
 <* Starts a frame: sets the viewport, clears it and resets per-frame stats. *>
 fn void Renderer.begin_frame(&self, int fb_w, int fb_h, float scale, Color clear)
 {
@@ -269,10 +284,10 @@ fn void Renderer.begin_frame(&self, int fb_w, int fb_h, float scale, Color clear
 	self.quads = 0;
 	self.cur_tex = self.white_tex;
 	if (headless) return;
-	gl::viewport(0, 0, fb_w, fb_h);
 	gl::disable(GL_SCISSOR_TEST);
 	gl::clearColor(clear.r / 255.0f, clear.g / 255.0f, clear.b / 255.0f, clear.a / 255.0f);
-	gl::clear(GL_COLOR_BUFFER_BIT);
+	gl::clear(GL_COLOR_BUFFER_BIT); // the whole framebuffer, also outside the area (a phone's cutout)
+	gl::viewport(self.origin_x, self.origin_y, fb_w, fb_h);
 	gl::enable(GL_BLEND);
 	gl::blendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 }
@@ -295,7 +310,9 @@ fn void Renderer.flush(&self)
 	gl::bindTexture(GL_TEXTURE_2D, self.cur_tex);
 	gl::bindVertexArray(self.vao);
 	gl::bindBuffer(GL_ARRAY_BUFFER, self.vbo);
-	gl::bufferSubData(GL_ARRAY_BUFFER, 0, Vertex::size * self.vcount, self.verts);
+	// A new store each flush, just as big as needed: rewriting the one the GPU still draws from made mobile drivers
+	// (Adreno) copy the whole 2.6 MB buffer on every flush, about 9 fps on a phone.
+	gl::bufferData(GL_ARRAY_BUFFER, Vertex::size * self.vcount, self.verts, GL_STREAM_DRAW);
 	gl::drawElements(GL_TRIANGLES, self.vcount / 4 * 6, GL_UNSIGNED_INT, null);
 	gl::bindVertexArray(0);
 	self.draw_calls++;
@@ -505,7 +522,7 @@ fn void Renderer.apply_clip(&self)
 	int w = (int)math::ceil(r.w * self.scale);
 	int h = (int)math::ceil(r.h * self.scale);
 	gl::enable(GL_SCISSOR_TEST);
-	gl::scissor(x, self.fb_h - (y + h), math::max(w, 0), math::max(h, 0));
+	gl::scissor(self.origin_x + x, self.origin_y + self.fb_h - (y + h), math::max(w, 0), math::max(h, 0));
 }
 
 <* Reads the current back buffer as top-down RGBA8 (after flushing). *>

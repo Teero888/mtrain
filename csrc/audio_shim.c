@@ -54,6 +54,8 @@ MtAudio* mt_audio_open(unsigned int sample_rate, unsigned int period_frames, uns
 	cfg.periodSizeInFrames = period_frames;
 	cfg.periods = periods;
 	cfg.performanceProfile = ma_performance_profile_low_latency;
+	// Without this AAudio keeps its default buffer (1536 frames, about 50 ms behind the keys on a test phone).
+	cfg.aaudio.allowSetBufferCapacity = MA_TRUE;
 	cfg.noPreSilencedOutputBuffer = MA_FALSE;
 	cfg.dataCallback = data_callback;
 	cfg.pUserData = a;

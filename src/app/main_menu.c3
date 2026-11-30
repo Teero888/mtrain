@@ -4,8 +4,7 @@
  The main menu (D124, D174): who is playing at the top left (D314: the profiles slide open under it), the logo on top
  and six big buttons below
  it: Play (song select), Sight-reading (D295), Import (the file browser), Settings (with Diagnostics: MIDI monitor,
- audio test), Bindings, Quit. Debug builds add a small
- Developer button for the test screens. Navigable by keyboard and MIDI like every menu (D98-D100).
+ audio test), Bindings, Quit. Navigable by keyboard and MIDI like every menu (D98-D100).
 *>
 module mtrain::app;
 import mtrain::gfx, mtrain::ui, mtrain::engrave, mtrain::i18n;
@@ -19,9 +18,13 @@ fn void App.draw_main_menu(&self)
 	float h = self.r.view_h;
 	float bw = math::min(w - 80, 440.0f);
 	float bh = math::round(u.theme.widget_h * 1.45f);
-	int buttons = 6;
+	// Android: no SoundFont is installed until the player picks one (D57); say so under the buttons.
+	bool no_soundfont = gfx::SYSTEM_PICKER && self.audio && self.audio.synth.soundfont.len == 0;
 	float logo_h = 150;
-	float total = logo_h + 40 + (bh + u.theme.spacing * 1.5f) * (float)buttons;
+	float extra = no_soundfont ? 2 * (u.theme.widget_h + u.theme.spacing * 1.5f) : 0; // the hint and its button
+	// The big buttons get smaller when they would not fit (a phone's screen is only 720 units high).
+	bh = math::max(u.theme.widget_h, math::min(bh, math::floor((h - 48 - logo_h - 40 - extra) / 6 - u.theme.spacing * 1.5f)));
+	float total = logo_h + 40 + (bh + u.theme.spacing * 1.5f) * 6 + extra;
 	float y = math::max(24.0f, (h - total) / 2);
 	// Logo: a treble clef (a little taller than the name) and the name
 	float size = 78;
@@ -57,6 +60,13 @@ fn void App.draw_main_menu(&self)
 	if (u.button(i18n::tr("menu.bindings"))) self.screen = BINDINGS;
 	u.space(u.theme.spacing * 0.5f);
 	if (u.button(i18n::tr("menu.quit"))) self.win.request_close();
+	u.theme = saved;
+	if (no_soundfont)
+	{
+		u.space(u.theme.spacing * 2);
+		u.label(i18n::tr("menu.no_soundfont"), u.theme.text_dim);
+		if (u.button(i18n::tr("settings.choose_soundfont"))) gfx::pick_files();
+	}
 	u.pop_layout();
 	u.theme = saved;
 	if (under) u.resume_input(saved_in);

@@ -5,7 +5,7 @@
  SDL: the rest of mtrain sees InputEvent with mtrain's own key codes (keys.c3, D328).
 *>
 module mtrain::gfx;
-import mtrain::gfx::sdl, opengl, std::io, std::collections::list, std::math;
+import mtrain::gfx::sdl, opengl, std::io, std::collections::list, std::math, std::os::env;
 
 faultdef SDL_INIT_FAILED, WINDOW_CREATE_FAILED, GL_LOAD_FAILED;
 
@@ -37,10 +37,17 @@ struct Window
 	void* handle;        // the SDL window; opaque outside src/gfx
 	void* gl_context;
 	int win_w, win_h;    // window size in screen coordinates
-	int fb_w, fb_h;      // framebuffer size in pixels
+	int fb_w, fb_h;      // size of the safe area in pixels (the whole framebuffer on desktop), which mtrain draws in
+	int full_w, full_h;  // the whole framebuffer in pixels
+	int safe_x, safe_y;  // the safe area's top left in the framebuffer (Android: clear of camera cutouts)
 	float content_scale; // display scale (HiDPI)
 	bool borderless;     // borderless fullscreen active (D50)
 	bool close_requested;
+	// Android: the app is in the background (not visible); went_background / came_back are true for one poll.
+	bool background;
+	bool went_background;
+	bool came_back;
+	bool text_input;     // the on-screen keyboard is wanted (Android shows it while this is on)
 	double mouse_x, mouse_y;
 	List{InputEvent} events;
 	List{String} dropped; // file paths dropped onto the window since the last take_dropped()
@@ -48,6 +55,10 @@ struct Window
 
 <* Seconds since SDL's start (monotonic). *>
 fn double time() => (double)sdl::get_ticks_ns() / 1e9;
+
+<* OpenGL ES 3.0 instead of OpenGL 3.3 core: always on Android; on desktop with MTRAIN_GLES=1 (to test the Android
+   rendering path). *>
+bool gles;
 
 DString clipboard_text @private;
 bool clipboard_ready @private;
@@ -84,10 +95,14 @@ fn void set_clipboard(Window* w, bool primary, String text)
 	};
 }
 
-<* Create the main window with an OpenGL 3.3 core context (D05), vsync off (D30). *>
+<* Create the main window with an OpenGL 3.3 core context (D05; OpenGL ES 3.0 on Android), vsync off (D30). *>
 fn Window*? create(String title, int width, int height, bool visible = true)
 {
 	sdl::set_app_metadata("mtrain", "0.1.0", "mtrain"); // window class / app id
+	// Android: keep the main loop running in the background, so mtrain sees it go there and can save and pause; it
+	// draws nothing while there (App.main_loop).
+	sdl::set_hint("SDL_ANDROID_BLOCK_ON_PAUSE", "0");
+	sdl::set_hint("SDL_ANDROID_TRAP_BACK_BUTTON", "1"); // the back button arrives as a key (Esc, D58 back)
 	if (!sdl::init(sdl::INIT_VIDEO))
 	{
 		io::eprintfn("SDL: %s", sdl::get_error());
@@ -95,10 +110,20 @@ fn Window*? create(String title, int width, int height, bool visible = true)
 	}
 	// SDL keeps the screensaver off by default; mtrain only holds it off while the piano is in use (D330).
 	sdl::enable_screen_saver();
-	sdl::gl_set_attribute(sdl::GL_CONTEXT_MAJOR_VERSION, 3);
-	sdl::gl_set_attribute(sdl::GL_CONTEXT_MINOR_VERSION, 3);
-	sdl::gl_set_attribute(sdl::GL_CONTEXT_PROFILE_MASK, sdl::GL_CONTEXT_PROFILE_CORE);
-	sdl::gl_set_attribute(sdl::GL_CONTEXT_FLAGS, sdl::GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+	gles = env::ANDROID || (env::tget_var("MTRAIN_GLES") ?? "") == "1";
+	if (gles)
+	{
+		sdl::gl_set_attribute(sdl::GL_CONTEXT_MAJOR_VERSION, 3);
+		sdl::gl_set_attribute(sdl::GL_CONTEXT_MINOR_VERSION, 0);
+		sdl::gl_set_attribute(sdl::GL_CONTEXT_PROFILE_MASK, sdl::GL_CONTEXT_PROFILE_ES);
+	}
+	else
+	{
+		sdl::gl_set_attribute(sdl::GL_CONTEXT_MAJOR_VERSION, 3);
+		sdl::gl_set_attribute(sdl::GL_CONTEXT_MINOR_VERSION, 3);
+		sdl::gl_set_attribute(sdl::GL_CONTEXT_PROFILE_MASK, sdl::GL_CONTEXT_PROFILE_CORE);
+		sdl::gl_set_attribute(sdl::GL_CONTEXT_FLAGS, sdl::GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+	}
 	sdl::gl_set_attribute(sdl::GL_DOUBLEBUFFER, 1);
 	ulong flags = sdl::WINDOW_OPENGL | sdl::WINDOW_RESIZABLE | sdl::WINDOW_HIGH_PIXEL_DENSITY | sdl::WINDOW_HIDDEN;
 	sdl::SdlWindow* h = sdl::create_window(title.zstr_tcopy(), width, height, flags);
@@ -110,7 +135,7 @@ fn Window*? create(String title, int width, int height, bool visible = true)
 	}
 	// The size is meant at 100 %: scale it to the display (where the system doesn't already, as Wayland does).
 	float extra = sdl::get_window_display_scale(h) / sdl::get_window_pixel_density(h);
-	if (extra > 0 && math::abs(extra - 1) > 0.01f)
+	if (!env::ANDROID && extra > 0 && math::abs(extra - 1) > 0.01f)
 	{
 		sdl::set_window_size(h, (CInt)(width * extra), (CInt)(height * extra));
 	}
@@ -131,13 +156,21 @@ fn Window*? create(String title, int width, int height, bool visible = true)
 		sdl::quit();
 		return GL_LOAD_FAILED~;
 	}
-	sdl::start_text_input(h);
+	// Desktop: text input stays on (keys type into whatever field has focus). Android: only while a text field has
+	// focus (set_text_input), since it brings up the on-screen keyboard.
+	if (!env::ANDROID) sdl::start_text_input(h);
 	if (visible) sdl::show_window(h);
 	Window* win = mem::new(Window);
 	win.handle = h;
 	win.gl_context = ctx;
 	win.events.init(mem);
 	win.dropped.init(mem);
+	if (env::ANDROID)
+	{
+		// Full screen without the system bars (immersive); the window can't leave it there (D50 is desktop only).
+		sdl::set_window_fullscreen(h, true);
+		win.borderless = true;
+	}
 	win.update_sizes();
 	return win;
 }
@@ -156,7 +189,12 @@ fn void Window.destroy(&self)
 fn void Window.update_sizes(&self)
 {
 	sdl::get_window_size(self.handle, &self.win_w, &self.win_h);
-	sdl::get_window_size_in_pixels(self.handle, &self.fb_w, &self.fb_h);
+	sdl::get_window_size_in_pixels(self.handle, &self.full_w, &self.full_h);
+	self.fb_w = self.full_w;
+	self.fb_h = self.full_h;
+	// The whole screen, also on Android: the owner wants no borders where the (hidden) system bars and the camera
+	// hole are. safe_x/safe_y stay for a later inset, if one is ever wanted.
+	self.safe_x = self.safe_y = 0;
 	self.content_scale = sdl::get_window_display_scale(self.handle);
 	if (self.content_scale <= 0) self.content_scale = 1;
 }
@@ -175,20 +213,23 @@ fn void Window.push(&self, InputEvent ev)
 	self.events.push(ev);
 }
 
-<* Screen coordinates -> framebuffer pixels. *>
+<* Screen coordinates -> pixels in the safe area. *>
 fn void Window.set_mouse(&self, float x, float y)
 {
-	double sx = self.win_w > 0 ? (double)self.fb_w / self.win_w : 1.0;
-	double sy = self.win_h > 0 ? (double)self.fb_h / self.win_h : 1.0;
-	self.mouse_x = x * sx;
-	self.mouse_y = y * sy;
+	double sx = self.win_w > 0 ? (double)self.full_w / self.win_w : 1.0;
+	double sy = self.win_h > 0 ? (double)self.full_h / self.win_h : 1.0;
+	self.mouse_x = x * sx - self.safe_x;
+	self.mouse_y = y * sy - self.safe_y;
 }
 
 <* Clears last frame's events, then polls new ones. *>
 fn void Window.poll(&self)
 {
 	self.events.clear();
+	self.went_background = false;
+	self.came_back = false;
 	self.update_sizes();
+	self.take_picked();
 	sdl::Event e;
 	while (sdl::poll_event(&e))
 	{
@@ -197,6 +238,16 @@ fn void Window.poll(&self)
 			case sdl::EVENT_QUIT:
 			case sdl::EVENT_WINDOW_CLOSE_REQUESTED:
 				self.close_requested = true;
+			case sdl::EVENT_TERMINATING:
+				self.went_background = true; // save now: Android ends the app
+				self.close_requested = true;
+			case sdl::EVENT_WILL_ENTER_BACKGROUND:
+			case sdl::EVENT_DID_ENTER_BACKGROUND:
+				if (!self.background) self.went_background = true;
+				self.background = true;
+			case sdl::EVENT_DID_ENTER_FOREGROUND:
+				if (self.background) self.came_back = true;
+				self.background = false;
 			case sdl::EVENT_KEY_DOWN:
 			case sdl::EVENT_KEY_UP:
 				sdl::KeyboardEvent* k = (sdl::KeyboardEvent*)&e;
@@ -259,6 +310,21 @@ fn void Window.request_close(&self) => self.close_requested = true;
 fn void Window.swap(&self) => sdl::gl_swap_window(self.handle);
 fn void Window.set_vsync(&self, bool on) => sdl::gl_set_swap_interval(on ? 1 : 0);
 
+<* Android: shows the on-screen keyboard while a text field wants typing. Desktop keeps text input on throughout. *>
+fn void Window.set_text_input(&self, bool on)
+{
+	if (!env::ANDROID || on == self.text_input) return;
+	self.text_input = on;
+	if (on)
+	{
+		sdl::start_text_input(self.handle);
+	}
+	else
+	{
+		sdl::stop_text_input(self.handle);
+	}
+}
+
 <* Refresh rate of the display the window is on (60 if unknown). *>
 fn int Window.refresh_rate(&self)
 {
@@ -270,7 +336,7 @@ fn int Window.refresh_rate(&self)
 <* Borderless fullscreen on the current display, or back to the window as it was (D50). *>
 fn void Window.set_borderless(&self, bool on)
 {
-	if (on == self.borderless) return;
+	if (on == self.borderless || env::ANDROID) return;
 	sdl::set_window_fullscreen(self.handle, on);
 	self.borderless = on;
 	self.update_sizes();

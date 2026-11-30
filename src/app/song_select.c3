@@ -958,8 +958,9 @@ fn void App.draw_song_carousel(&self, gfx::Rect area, ulong list_id)
 	int n = (int)ss.rows.len();
 	if (n == 0)
 	{
-		String msg = self.library.entries.len() ? i18n::tr("songs.no_match") : i18n::tr("songs.empty");
-		u.text_in(&self.fonts.regular, msg, { area.x, area.y + area.h / 2 - 20, area.w, 40 }, 18, u.theme.text_dim, 1);
+		String msg = i18n::tr(self.library.entries.len() ? "songs.no_match" : u.touch ? "songs.empty_touch" : "songs.empty");
+		float size = math::min(18.0f, 18 * (area.w - 16) / math::max(1.0f, self.fonts.regular.measure(msg, 18)));
+		u.text_in(&self.fonts.regular, msg, { area.x, area.y + area.h / 2 - 20, area.w, 40 }, size, u.theme.text_dim, 1);
 		return;
 	}
 	if (u.mouse_over(area) && u.in.scroll != 0 && !ss.confirm_remove) self.songs_move(u.in.scroll > 0 ? -1 : 1);

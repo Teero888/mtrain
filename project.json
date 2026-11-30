@@ -16,6 +16,16 @@
     "mtrain": {
       "type": "executable",
       "opt": "O2"
+    },
+    "mtrain-android": {
+      "type": "static-lib",
+      "name": "mtrain-android",
+      "opt": "O2",
+      "target": "android-aarch64",
+      "c-include-dirs-override": [ "lib/miniaudio", "lib/stb", "build/android/prefix/include" ],
+      "cflags": "-O2",
+      "linker-search-paths": [ "build/android/prefix/lib" ],
+      "linked-libraries-override": [ "SDL3", "fluidsynth", "amidi", "android", "log", "m", "dl" ]
     }
   },
   "cpu": "generic",

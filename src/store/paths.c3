@@ -5,6 +5,8 @@
    config: $XDG_CONFIG_HOME/mtrain  (default ~/.config/mtrain)  settings, bindings
    data:   $XDG_DATA_HOME/mtrain    (default ~/.local/share/mtrain)  library (songs/), profiles (D310: history and the rest per person)
    cache:  $XDG_CACHE_HOME/mtrain   (default ~/.cache/mtrain)  glyph atlas cache (D78)
+ With a root set (Android: the app's internal storage), they are <root>/config, <root>/data, <root>/cache and the
+ resources <root>/resources.
 *>
 module mtrain::store::paths;
 import std::io, std::os::env, std::io::path;
@@ -18,11 +20,23 @@ enum Dir : char
 
 faultdef NO_HOME;
 
+String root @private;
+
+<* Keeps everything under one directory instead of the XDG ones (Android). *>
+fn void set_root(String dir) => root = dir.copy(mem);
+
 <* Returns the mtrain directory of the given kind (allocated), creating it if missing. *>
 fn String? dir(Allocator allocator, Dir kind)
 {
 	@pool()
 	{
+		if (root.len)
+		{
+			String sub = kind == CONFIG ? "config" : (kind == DATA ? "data" : "cache");
+			String result = string::format(allocator, "%s/%s", root, sub);
+			ensure_dir(result)!;
+			return result;
+		}
 		String env_name;
 		String fallback;
 		switch (kind)
@@ -63,6 +77,7 @@ fn String? resource_dir(Allocator allocator)
 {
 	@pool()
 	{
+		if (root.len) return string::format(allocator, "%s/resources", root);
 		String env_dir = env::tget_var("MTRAIN_RESOURCES") ?? "";
 		if (env_dir.len > 0 && file::is_dir(env_dir)) return env_dir.copy(allocator);
 		String exe = env::executable_path() ?? "";

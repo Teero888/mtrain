@@ -123,6 +123,16 @@ struct Ui
 	Theme theme;
 	UiInput in;
 	ulong active;        // widget being pressed/dragged
+	// Touch screens (gfx::TOUCH): a vertical drag that starts in a scroll area scrolls it and cancels the press.
+	bool touch;
+	ulong touch_candidate;  // innermost scrollable area under the press
+	ulong touch_scrolling;  // the area following the finger
+	float touch_press_x, touch_press_y;
+	float touch_vel;        // logical units per second, for the fling at release
+	// A long press is a right click (held: a right drag) on a touch screen.
+	double long_press_time;
+	float long_press_x, long_press_y;
+	bool long_press;        // the finger held still long enough: it is the right button now, until it lifts
 	ulong focus;         // widget receiving text input
 	ulong focus_candidate; // widget clicked this frame that wants focus
 	double time;
@@ -142,6 +152,8 @@ struct Ui
 	TextEdit edit;
 	HashMap{ulong, TextHistory} histories; // undo/redo per text field id
 	ulong pending_focus;       // text field to focus when it is next drawn
+	ulong keyboard_for;        // the text field the player chose (tapped, or focused for them): wants the on-screen
+	                           // keyboard; fields that just hold the keys (song select's search) don't
 	bool pending_select_all;
 	// Clipboard: the window's clipboard / X11 primary selection, or in-memory buffers without a window (tests).
 	gfx::Window* clipboard_window;
@@ -294,9 +306,20 @@ fn void Ui.feed_events(&self, InputEvent[] events, float scale, float mouse_x_px
 					in.pressed = true;
 					in.press_mods = ev.mods & MOD_MASK;
 					in.clicks = self.count_click(ev.time, in.mx, in.my);
+					self.long_press_time = ev.time;
+					self.long_press_x = in.mx;
+					self.long_press_y = in.my;
 				}
 				else if (ev.action == (int)gfx::RELEASE)
 				{
+					if (self.long_press)
+					{
+						// The finger of a long press lifts: the right button comes up.
+						self.long_press = false;
+						in.right_down = false;
+						in.right_released = true;
+						break;
+					}
 					in.down = false;
 					in.released = true;
 				}
@@ -408,6 +431,7 @@ fn void Ui.begin_frame(&self, double time, float dt)
 	self.layouts.clear();
 	self.ids.clear();
 	self.layouts.push({ .area = { 0, 0, self.r.view_w, self.r.view_h }, .x = 0, .y = 0 });
+	if (self.touch) self.check_long_press();
 	// Clicking empty space drops text focus; the mouse hides the keyboard focus ring (D103) and ends a search.
 	if (self.in.pressed)
 	{
@@ -430,7 +454,11 @@ fn void Ui.end_frame(&self)
 	self.draw_search_box();
 	self.search_changed = false;
 	self.search_step = 0;
-	if (self.in.pressed && self.focus_candidate == 0) self.focus = 0;
+	if (self.in.pressed && self.focus_candidate == 0)
+	{
+		self.focus = 0;
+		self.keyboard_for = 0; // a tap elsewhere puts the on-screen keyboard away
+	}
 	if (!self.in.down) self.active = 0;
 	if (self.focus != self.edit.id) self.edit = {}; // the focused field went away or lost focus
 }
@@ -570,6 +598,29 @@ fn bool Ui.clickable(&self, ulong id, gfx::Rect r, String label = "")
 		return over;
 	}
 	return false;
+}
+
+const double LONG_PRESS = 0.5; // seconds a finger holds still for a right click (touch screens)
+const float LONG_PRESS_SLOP = 10;
+
+<* Touch screens: a finger held still for LONG_PRESS becomes the right button (pressed now, released when it lifts);
+   the widget under it loses the press, so it isn't clicked. *>
+fn void Ui.check_long_press(&self)
+{
+	UiInput* in = &self.in;
+	if (!in.down || self.long_press || self.touch_scrolling != 0) return;
+	if (self.time - self.long_press_time < LONG_PRESS) return;
+	if (math::abs(in.mx - self.long_press_x) > LONG_PRESS_SLOP || math::abs(in.my - self.long_press_y) > LONG_PRESS_SLOP)
+	{
+		self.long_press_time = double::max; // it moved: not a long press any more
+		return;
+	}
+	self.long_press = true;
+	self.active = 0;
+	self.touch_candidate = 0;
+	in.down = false;
+	in.right_down = true;
+	in.right_pressed = true;
 }
 
 <* Smoothly animates a per-widget value towards target (exponential approach) and returns it. *>
