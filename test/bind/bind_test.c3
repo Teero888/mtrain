@@ -303,3 +303,24 @@ fn void sysex_triggers() @test
 	r.load(dir);
 	assert(r.triggers[Action.RESTART.ordinal][0].same(t));
 }
+
+<* D320: the mouse's side buttons as triggers: "mouse:4", with modifiers; left, right and middle can't be bound. *>
+fn void mouse_side_buttons() @test
+{
+	Trigger t = bind::parse_trigger("mouse:Ctrl+5")!!;
+	assert(t.kind == MOUSE && t.key == glfw::MOUSE_BUTTON_5 && t.mods == glfw::MOD_CONTROL && t.to_string() == "mouse:Ctrl+5");
+	assert(bind::parse_trigger("mouse:4")!!.to_string() == "mouse:4");
+	foreach (s : (String[3]){ "mouse:1", "mouse:3", "mouse:9" }) assert(@catch(bind::parse_trigger(s)), "should reject %s", s);
+	Bindings b;
+	b.init();
+	defer b.free();
+	b.add(PAUSE_BACK, { .kind = MOUSE, .key = glfw::MOUSE_BUTTON_4 });
+	assert(!b.handle_mouse(glfw::MOUSE_BUTTON_1, (int)glfw::PRESS, 0), "the left button is the UI's");
+	assert(!b.handle_mouse(glfw::MOUSE_BUTTON_4, (int)glfw::PRESS, glfw::MOD_SHIFT), "modifiers match exactly");
+	assert(b.handle_mouse(glfw::MOUSE_BUTTON_4, (int)glfw::PRESS, 0) && b.fired.len() == 1 && b.fired[0] == PAUSE_BACK);
+	assert(b.held[Action.PAUSE_BACK.ordinal]);
+	b.handle_mouse(glfw::MOUSE_BUTTON_4, (int)glfw::RELEASE, 0);
+	assert(!b.held[Action.PAUSE_BACK.ordinal]);
+	Trigger m = { .kind = MIDI_NOTE, .number = glfw::MOUSE_BUTTON_4 + 0, .channel = -1 };
+	assert(!m.same(&b.triggers[Action.PAUSE_BACK.ordinal][^1]), "a MIDI note is no mouse button");
+}

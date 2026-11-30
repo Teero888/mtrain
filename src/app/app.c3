@@ -460,6 +460,20 @@ fn void App.handle_global_keys(&self)
 			ev.consumed = true;
 			continue;
 		}
+		// D320: the mouse's side buttons go to the bindings (also while a text field has the keys).
+		if (ev.kind == MOUSE_BUTTON && ev.key >= bind::FIRST_MOUSE_BUTTON && ev.key <= bind::LAST_MOUSE_BUTTON)
+		{
+			if (self.bindings_screen.capturing >= 0)
+			{
+				if (ev.action == (int)glfw::PRESS) self.capture_mouse(ev);
+			}
+			else if (!self.browser.is_open)
+			{
+				self.bindings.handle_mouse(ev.key, ev.action, ev.mods);
+			}
+			ev.consumed = true;
+			continue;
+		}
 		if (ev.kind != KEY) continue;
 		if (self.bindings_screen.capturing >= 0)
 		{

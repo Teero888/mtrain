@@ -37,6 +37,15 @@ fn void App.capture_key(&self, InputEvent* ev)
 	self.update_blocked_notes();
 }
 
+<* D320: a side mouse button pressed while capturing. *>
+fn void App.capture_mouse(&self, InputEvent* ev)
+{
+	BindingsScreenState* st = &self.bindings_screen;
+	Trigger t = { .kind = MOUSE, .key = ev.key, .mods = ev.mods & bind::MOD_MASK };
+	self.bindings.add((Action)st.capturing, t);
+	st.capturing = -1;
+}
+
 fn void App.capture_midi(&self, MidiEvent* ev, String device)
 {
 	BindingsScreenState* st = &self.bindings_screen;

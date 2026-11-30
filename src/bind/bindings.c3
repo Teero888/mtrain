@@ -21,13 +21,18 @@ enum TriggerKind : char
 	MIDI_CC,
 	MIDI_PROGRAM,
 	MIDI_SYSEX, // D118: one exact SysEx message
+	MOUSE,      // D320: a mouse button past the first three (side buttons), with modifiers
 }
+
+<* D320: the mouse buttons that can be bound (GLFW numbering from 0): from the fourth on; left, right and middle stay the UI's. *>
+const int FIRST_MOUSE_BUTTON = 3;
+const int LAST_MOUSE_BUTTON = 7;
 
 struct Trigger
 {
 	TriggerKind kind;
-	int key;       // KEY: GLFW key code
-	int mods;      // KEY: GLFW modifier bits (MOD_MASK subset)
+	int key;       // KEY: GLFW key code; MOUSE: GLFW button (3-7)
+	int mods;      // KEY, MOUSE: GLFW modifier bits (MOD_MASK subset)
 	String device; // MIDI: full "client:port" name, "" = any device (owned)
 	int channel;   // MIDI: 0-15, -1 = any (always -1 for SysEx)
 	int number;    // MIDI: note / controller / program
@@ -53,7 +58,7 @@ fn Trigger Trigger.copy(&self)
 fn bool Trigger.same(&self, Trigger* o)
 {
 	if (self.kind != o.kind) return false;
-	if (self.kind == KEY) return self.key == o.key && self.mods == o.mods;
+	if (self.kind == KEY || self.kind == MOUSE) return self.key == o.key && self.mods == o.mods;
 	if (self.kind == MIDI_SYSEX) return self.device == o.device && (String)self.sysex == (String)o.sysex;
 	return self.device == o.device && self.channel == o.channel && self.number == o.number;
 }
@@ -105,18 +110,23 @@ fn int? hex_digit(char c) @private
 	return BAD_TRIGGER~;
 }
 
-<* "key:Shift+Left", "midi:\"dev\":ch1:note:60", "midi:*:*:cc:64" (temp memory). *>
+<* "key:Shift+Left", "mouse:Ctrl+4" (D320: buttons counted from 1), "midi:\"dev\":ch1:note:60", "midi:*:*:cc:64" (temp memory). *>
 fn String Trigger.to_string(&self)
 {
-	if (self.kind == KEY)
+	if (self.kind == KEY || self.kind == MOUSE)
 	{
 		DString s;
 		s.tinit();
-		s.append("key:");
+		s.append(self.kind == KEY ? "key:" : "mouse:");
 		if (self.mods & glfw::MOD_SHIFT) s.append("Shift+");
 		if (self.mods & glfw::MOD_CONTROL) s.append("Ctrl+");
 		if (self.mods & glfw::MOD_ALT) s.append("Alt+");
 		if (self.mods & glfw::MOD_SUPER) s.append("Super+");
+		if (self.kind == MOUSE)
+		{
+			s.appendf("%d", self.key + 1);
+			return s.str_view();
+		}
 		String name = key_to_name(self.key);
 		s.append(name.len ? name : string::tformat("#%d", self.key));
 		return s.str_view();
@@ -139,6 +149,7 @@ fn String Trigger.to_string(&self)
 fn String Trigger.describe(&self)
 {
 	if (self.kind == KEY) return describe_key(self.key, self.mods);
+	if (self.kind == MOUSE) return describe_key(-1 - self.key, self.mods);
 	String ch = self.channel >= 0 ? string::tformat("ch%d", self.channel + 1) : i18n::tr_or("bind.any_channel", "any ch");
 	String dev = self.device.len ? self.device : i18n::tr_or("bind.any_device", "any device");
 	if (try colon = dev.rindex_of_char(':')) dev = dev[colon + 1..];
@@ -167,6 +178,12 @@ fn String describe_key(int key, int mods) @private
 	{
 		if (mods & bit) s.appendf("%s+", i18n::tr_or(string::tformat("key.%s", NAMES[i]), NAMES[i]));
 	}
+	if (key < 0)
+	{
+		// D320: a mouse button (-1 - its GLFW number): "Mouse 4" (back), "Mouse 5" (forward).
+		s.append(string::tformat(i18n::tr_or("bind.mouse", "Mouse %d"), -key));
+		return s.str_view();
+	}
 	String name = key_to_name(key);
 	s.append(name.len ? i18n::tr_or(string::tformat("key.%s", name), name) : string::tformat("#%d", key));
 	return s.str_view();
@@ -178,10 +195,11 @@ faultdef BAD_TRIGGER;
 fn Trigger? parse_trigger(String s)
 {
 	s = s.trim();
-	if (s.starts_with("key:"))
+	bool mouse = s.starts_with("mouse:");
+	if (s.starts_with("key:") || mouse)
 	{
-		Trigger t = { .kind = KEY };
-		String rest = s[4..];
+		Trigger t = { .kind = mouse ? MOUSE : KEY };
+		String rest = s[mouse ? 6 : 4..];
 		while (true)
 		{
 			sz plus = rest.index_of_char('+') ?? sz::max;
@@ -196,7 +214,12 @@ fn Trigger? parse_trigger(String s)
 			}
 			rest = rest[plus + 1..];
 		}
-		if (rest.len > 1 && rest[0] == '#')
+		if (mouse)
+		{
+			t.key = rest.to_int()! - 1;
+			if (t.key < FIRST_MOUSE_BUTTON || t.key > LAST_MOUSE_BUTTON) return BAD_TRIGGER~;
+		}
+		else if (rest.len > 1 && rest[0] == '#')
 		{
 			t.key = rest[1..].to_int()!;
 		}
@@ -401,7 +424,7 @@ fn void? Bindings.save(&self, String config_dir)
 	IniDoc doc;
 	doc.init();
 	defer doc.free();
-	doc.set_comment("bindings", "Triggers: key:[Shift+][Ctrl+][Alt+][Super+]Name   midi:\"device\"|*:chN|*:note|cc|program:number\nSeveral triggers are separated by commas; an empty value means unbound.");
+	doc.set_comment("bindings", "Triggers: key:[Shift+][Ctrl+][Alt+][Super+]Name   mouse:[mods+]4-8 (side buttons)   midi:\"device\"|*:chN|*:note|cc|program:number\nSeveral triggers are separated by commas; an empty value means unbound.");
 	@pool()
 	{
 		foreach (a : Action::values)
@@ -499,6 +522,34 @@ fn bool Bindings.handle_key(&self, int key, int action, int mods)
 	return matched;
 }
 
+<* D320: a mouse button event (GLFW button, PRESS / RELEASE, mods); like handle_key. True if it matched a binding. *>
+fn bool Bindings.handle_mouse(&self, int button, int action, int mods)
+{
+	if (button < FIRST_MOUSE_BUTTON || button > LAST_MOUSE_BUTTON) return false;
+	if (action == (int)glfw::RELEASE)
+	{
+		foreach (a : Action::values)
+		{
+			foreach (&t : self.triggers[a.ordinal]) if (t.kind == MOUSE && t.key == button) self.held[a.ordinal] = false;
+		}
+		return false;
+	}
+	if (action != (int)glfw::PRESS) return false;
+	mods &= MOD_MASK;
+	bool matched = false;
+	foreach (a : Action::values)
+	{
+		foreach (&t : self.triggers[a.ordinal])
+		{
+			if (t.kind != MOUSE || t.key != button || t.mods != mods || !self.live(a, t)) continue;
+			matched = true;
+			self.held[a.ordinal] = true;
+			self.fired.push(a);
+		}
+	}
+	return matched;
+}
+
 fn bool device_matches(Trigger* t, String device) @private => t.device.len == 0 || t.device == device;
 fn bool channel_matches(Trigger* t, int ch) @private => t.channel < 0 || t.channel == ch;
 
@@ -522,7 +573,7 @@ fn bool Bindings.handle_midi(&self, MidiEvent* ev, String device)
 	{
 		foreach (&t : self.triggers[a.ordinal])
 		{
-			if (t.kind == KEY || !device_matches(t, device) || !channel_matches(t, ev.channel)) continue;
+			if (t.kind == KEY || t.kind == MOUSE || !device_matches(t, device) || !channel_matches(t, ev.channel)) continue;
 			// Letting go always counts (the context may have changed since the press).
 			if (t.kind == MIDI_NOTE && ev.is_note_off() && ev.data1 == t.number) self.held[a.ordinal] = false;
 			if (t.kind == MIDI_CC && ev.kind == CONTROL && ev.data1 == t.number && ev.data2 < 64) self.held[a.ordinal] = false;
