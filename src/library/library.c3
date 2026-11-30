@@ -253,7 +253,7 @@ fn void refresh_meta(Entry* e, IniDoc* doc, String dir) @private
 }
 
 <* Writes some of a piece's piece.ini keys (the rest is kept). *>
-fn void Library.save_keys(&self, Entry* e, String[] keys, String[] values) @private
+fn void Library.save_keys(&self, Entry* e, String[] keys, String[] values)
 {
 	@pool()
 	{
