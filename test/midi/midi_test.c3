@@ -1,8 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
-// These tests use the real ALSA sequencer (/dev/snd/seq) with temporary clients.
+// These tests use the real ALSA sequencer (/dev/snd/seq) with temporary clients; where there is none (CI runners
+// have no sound devices) they are skipped.
 module mtrain::midi_test;
-import mtrain::midi, std::time::clock, std::thread;
+import mtrain::midi, std::time::clock, std::thread, std::io;
+
+fn bool no_sequencer()
+{
+	if (file::exists("/dev/snd/seq")) return false;
+	io::eprintn("(no /dev/snd/seq: ALSA sequencer test skipped)");
+	return true;
+}
 
 <* A temporary second sequencer client playing the role of a keyboard (or a synth). *>
 struct TestClient
@@ -86,6 +94,7 @@ fn MidiPort* find_port(Midi* m, String client_name)
 
 fn void receives_events_with_timestamps() @test
 {
+	if (no_sequencer()) return;
 	Midi* m = mem::new(Midi);
 	m.init("mtrain-test")!!;
 	defer { m.destroy(); free(m); }
@@ -120,6 +129,7 @@ fn void receives_events_with_timestamps() @test
 
 fn void hotplug_and_manual_disconnect() @test
 {
+	if (no_sequencer()) return;
 	Midi* m = mem::new(Midi);
 	m.init("mtrain-test")!!;
 	defer { m.destroy(); free(m); }
@@ -145,6 +155,7 @@ fn void hotplug_and_manual_disconnect() @test
 
 fn void output_port_reaches_subscribers() @test
 {
+	if (no_sequencer()) return;
 	Midi* m = mem::new(Midi);
 	m.init("mtrain-test")!!;
 	defer { m.destroy(); free(m); }
@@ -226,6 +237,7 @@ fn bool wait_sysex(Midi* m, MidiEvent* out)
 
 fn void receives_sysex_messages() @test
 {
+	if (no_sequencer()) return;
 	Midi* m = mem::new(Midi);
 	m.init("mtrain-test")!!;
 	defer { m.destroy(); free(m); }
