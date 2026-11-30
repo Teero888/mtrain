@@ -377,6 +377,10 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D312 | Switching | **Main menu + remember:** mtrain opens with the last profile used; the main menu shows "Playing as <name>", which leads to the Profiles screen (switch, new, rename, delete) |
 | D314 | The profile UI (owner: "we want a simple dropdown where i can either switch the account or select the last UI item of the dropdown to create a new profile and then you type directly into there the name"; "move it to the top left and make it slide open downwards when hovered"; "the element should be connected to the bottom element that slides out"; no square shapes) | **Dropdown at the main menu's top left:** the profile's name, one rounded shape that grows downwards while hovered (or after a click / Enter): the profiles (a click switches), last "+ New profile", which becomes a name field in place. No separate screen, no descriptions |
 | D315 | Rename and delete | **Right-click a profile** (F2 / Delete on it with the keyboard): Rename turns the row into a name field; Delete turns it into a field where the profile's exact name must be typed (strict confirmation). The only profile can't be deleted; deleting the one playing switches to another first |
+| D316 | Song select's piece panel (owner: "rework the left side play UI. it is not good from a UI/UX perspective"; took the proposal: "go with that") | **Reworked:** title with ☆ and ⋯ (Edit, Remove) at its right; one line of composer, bars, length, last played; three stat tiles (time played, tries and finished, last grades and the setup's best) that open the history; each hand one connected Wait / Play / Listen / Muted switch with its colour dot; tempo slider with quick picks (50 / 75 / 100 %); Metronome and Rubato; the segments as tabs above the sheet (Whole piece, saved ones, + to save the bars selected; right-click: Rename, Delete); the selection's label on the sheet (click: type the bars, ✕ clears); one big Play at the bottom right that says what it plays. No "Piece" heading, no note counts |
+| D317 | The sheet follows the preview (owner: "the sheet should also scroll"; picked "Follow the preview") | While the preview plays, the sheet glides along so its line stays in view; dragging or scrolling it by hand stops that until the preview starts again |
+| D318 | Pausing the preview (owner: "a small pause button so the music is not forced upon us when we select the piece. by default the music should play though") | A small round pause / play button on the sheet's top left; it plays by default; paused, it stays paused from piece to piece (until unpaused or song select is opened again with mtrain); playing goes on from where it was paused |
+| D319 | Click to skip (owner: "a click without moving the mouse should make the preview skip to the part you clicked") | A click on the sheet without moving the mouse plays the preview from there (paused: it goes on from there when unpaused); a drag still scrolls |
 | D313 | Existing data | **First profile, renamable:** everything there becomes profile 1, named after the system user ("Player 1" without one) |
 
 ---
@@ -1035,6 +1039,11 @@ wait/train mode in playing regular pieces so we can know if we are below or abov
 Owner on the first UI (a Profiles screen with explanations): "the UI is bad ... we want a simple dropdown" → D314.
 - **D315 Rename/delete:** Icons on each row (rec) · **Right-click a row** · Only on the current.
 - **D315 Strict confirmation:** **Type the name (rec)** · Confirm dialog · Hold to delete.
+
+### Round 73 (2026-11-30): song select's piece panel
+- **D316:** proposed a rework (critique: everything weighs the same; Remove beside History; three grey stat lines; 8 loose hand
+  buttons; a tiny tempo slider; four controls for the bars in three places; Play among the other buttons). Owner: "go with that".
+- **D317-D319** from the owner while it was being built (see the summary rows).
 
 ## 4. Pending proposals
 

@@ -1172,3 +1172,30 @@ parts of PV177-PV179 no longer apply.)
   settings (language and colours apply at once), history, sight-reading statistics, favourites and last played.
   Song select's open groups and search stay as they were.
 - **PV251 Removing a piece** deletes its file in every profile's pieces folder; its runs stay in the history files.
+
+## Song select's piece panel (D316; 2026-11-30)
+- **PV252 Header:** the title 24 px bold; ☆ (★ in the accent colour when a favourite) and ⋯ as round icon buttons at its
+  right. ⋯ opens a small menu under it: Edit, Remove (Remove still asks first). History moved onto the stat tiles.
+- **PV253 Meta line:** "<composer> · N bars · m:ss · played … ago"; the file format and the note counts per hand are gone.
+- **PV254 Stat tiles:** 50 px high, three equal tiles: time played ("–" when none) / "played"; "N tries" / "N finished";
+  the last three grades in their colours ("–" when none) / "best of this setup: B 85.9 %" or "last runs". The whole row
+  is one button that opens the piece's history.
+- **PV255 Setup:** labels 90 px wide (a 5 px dot in the hand's colour before Right / Left); each hand's switch up to
+  440 px, the mode picked an accent pill inside it; tempo: label, slider (no label column of its own), 50 / 75 / 100 %
+  picks; Metronome and Rubato on the next row.
+- **PV256 Bars:** tabs above the sheet: Whole piece, "N · name" per saved segment, + (only while bars are selected and
+  not saved). Right-click on a segment: Rename (the chip becomes a name field with the name selected; Enter keeps it,
+  Esc or a click elsewhere drops it), Delete (no confirmation; it can be saved again with +). A segment named after its
+  bars is saved without a name, so its label follows the language. On the sheet's top right a pill: "Type bars…" or the
+  bars selected with ✕; clicking it shows the from / to fields there until neither has the focus. The minimum sheet
+  height is 70 px.
+- **PV257 Play:** at the bottom right, 1.15 x the widget height, at least 220 px: "▶ Play", "▶ Play bars 3-12" or
+  "▶ Play <segment>".
+- **PV258 Following (D317):** the sheet glides (rate 6/s) to put the line a quarter from the left once it leaves the
+  middle 10-90 % of the view; not while bars are being marked or an edge dragged.
+- **PV259 Pause button (D318):** 0.9 x the bars' widget height, 8 px in from the sheet's top left, ❚❚ / ▶; the pause
+  state is not saved (mtrain starts playing previews again). A new piece selected while paused starts from its start
+  when unpaused.
+- **PV260 Click (D319):** "without moving" = less than 4 px; the second is the playback tick between the engraving's
+  columns around the click; outside the bars selected, the preview starts at the selection's start.
+
