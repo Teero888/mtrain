@@ -1246,7 +1246,7 @@ desktop, but **none of it has run on a device yet**. `scripts/android/build.sh`,
   `lib/`** as D31 says for third-party code (SDL's source is 15 MB). FluidSynth without glib (`osal=cpp11`), its audio
   drivers, libsndfile (so **no .sf3** SoundFonts on Android), OpenMP, LADSPA, network, DLS and signalsmith.
 - **PV273 The app:** id `io.github.teero888.mtrain`, version 0.1.0 (code 1), landscape (either way round), immersive
-  full screen, launcher icon: Leland's treble clef in the accent pink on the background gradient
+  full screen, launcher icon: an adaptive icon (the launcher's own shape, filled), Leland's treble clef in the default accent (#2961eb, D345) on the background gradient, drawn by scripts/android/make_icon.py
   (`android/res/mipmap-xxxhdpi/ic_launcher.png`). Signed with the standard debug key (`~/.android/debug.keystore`,
   created by the script if missing).
 - **PV274 Building:** c3c builds a static library (`mtrain-android` target, C files at -O2), the NDK's clang links

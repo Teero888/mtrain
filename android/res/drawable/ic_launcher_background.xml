@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The default theme's background gradient, top to bottom (as in scripts/android/make_icon.py). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="270" android:startColor="#FF241E3C" android:endColor="#FF0E0D16" />
+</shape>

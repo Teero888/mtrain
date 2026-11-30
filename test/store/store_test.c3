@@ -77,7 +77,7 @@ fn void settings_roundtrip_and_fallbacks() @test
 	assert(u.ui_scale == 1 && u.window_mode == WINDOWED);
 	assert(u.fps_cap == 2000, "clamped");
 	assert(u.ramp_min == 90 && u.ramp_max == 90, "max never below min");
-	assert(u.colors.accent.r == 255, "bad colour keeps default");
+	assert(u.colors.accent.pack() == store::default_colors().accent.pack(), "bad colour keeps default");
 }
 
 fn void csv_quoting_and_partial_lines() @test

@@ -132,7 +132,7 @@ fn ThemeColors default_colors()
 			.bg_bottom = gfx::rgba(14, 13, 22),
 			.panel = gfx::rgba(34, 31, 50, 235),
 			.panel_hover = gfx::rgba(52, 47, 76, 240),
-			.accent = gfx::rgba(255, 102, 170),
+			.accent = gfx::rgba(41, 97, 235), // D345: #2961eb
 			.accent2 = gfx::rgba(102, 204, 255),
 			.text = gfx::rgba(245, 245, 250),
 			.text_dim = gfx::rgba(160, 158, 180),
