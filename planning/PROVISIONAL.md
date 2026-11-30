@@ -1070,3 +1070,42 @@ parts of PV177-PV179 no longer apply.)
   the binding editor are translated (still by US layout position, as before). Numbers keep the decimal point. Names
   already saved (segments such as "bars 1-8") stay as written. Some German labels are shortened to fit: "Suchen",
   "Zuletzt", "Persönlich", "Versteckte (Strg+H)", "Nochmal".
+
+## Composers, groups and favorites (D287-D292; 2026-11-30)
+
+`src/score/composers.c3` (the list), `src/import/midimeta.c3` (title and composer of a MIDI file),
+`src/library/library.c3` (favorite, edited, meta), `src/app/song_select.c3` (groups, star, editing).
+- **PV231 The list:** 32 composers (those in the owner's library plus a few common ones: Czerny, Handel, Joplin, Satie,
+  Scarlatti, Scriabin); a name's first word that is a known surname or misspelling names the composer, compared without
+  case or accents (so "Frediric Chopin in der Bearbeitung von Godowsky" is Chopin). English spellings: Frédéric Chopin,
+  Pyotr Ilyich Tchaikovsky, Modest Mussorgsky, Sergei Rachmaninoff, Friedrich Burgmüller. Unknown names stay as written.
+- **PV232 Reading a MIDI file:** only the first track. Title: its first two track names when it has no notes (format 1)
+  or is the only track (format 0), the second left out when it is the same or names a hand. Composer: the first text
+  event unless the copyright line contains it (the sequencer), it starts with a tempo or character word (Allegro,
+  Andante, ... 31 words), or it is no short name (unknown names: at most 4 words, no digits or colon); else a known
+  composer's "Name: " in front of the title. A known composer's surname in front of the title is dropped ("Chopin
+  Prelude No. 6" → "Prelude No. 6"); runs of spaces become one, punctuation in front of a name goes (": Sonate in C"). MusicXML: its composer through the list.
+- **PV233 Reading again:** piece.ini `meta` (now 2; 2 also trims punctuation in front); pieces with an older one get title and composer read again when
+  the library is scanned (MIDI: meta events only, fast), unless `edited = true`; written back at once. On the owner's
+  library: 334 of 336 get a composer (2 files name none), duplicate titles fall from many to 4 (files that don't name
+  their movement).
+- **PV234 Editing:** Edit in the panel shows Title and Composer fields (focus in Title) with Save / Cancel; Enter in
+  either saves, Esc cancels; an empty title becomes the file name; the composer is kept as typed (not through the list).
+- **PV235 The carousel (D294):** a group's card is 50 px high (a piece's 72), corners 4 px (pieces 12), filled with
+  the accent colour mixed into the background (stronger under the mouse and for the cursor), a 5 px accent stripe on
+  the left, ▶ closed / ▼ open, the name in bold, "N pieces" at the right; pieces are indented 34 px more. Favorites
+  first, named "★ Favorites"; a favorite's card has a ★ at its right; inside Favorites a card's second line names the
+  composer, inside a composer's group not. Groups A–Z by surname (the name's last word), Unknown composer last.
+- **PV237 The cursor (D293):** the cursor is on a card; reaching a piece selects it (panel, preview), resting on a
+  group's card keeps the piece selected (marked by its stripe). Nav right on one of a group's pieces closes the group (the
+  cursor goes to its card); nav left goes to the panel (it never could before: the search field
+  keeps the keys), where the four directions navigate its widgets; all four follow the nav bindings, except keys that
+  type (h/j/k/l stay letters), and left / right only while the search is empty. Page Up / Page Down go to the previous / next group's card (from a piece,
+  Page Up goes to its own group's card first). A click on a group's card puts the cursor there and opens or closes it;
+  a click on a piece selects it, a second click plays. Open groups are remembered until the app closes (not saved);
+  a piece selected another way (on entering, after an import or removal) opens its group. While searching every group
+  is open and left / right move in the search text. Ctrl+D stars the piece in the panel, also with the cursor on a
+  group's card. When a group opens or closes, its card stays where it is on screen.
+- **PV236 Favorite star:** the panel's "★ Favorite" button, highlighted when on; a piece selected in Favorites that is
+  unstarred moves to its composer's group.
+

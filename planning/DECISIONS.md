@@ -350,6 +350,14 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D284 | Choosing the language | **A small list in Settings that switches at once**; English is the default |
 | D285 | MIDI monitor and audio test | **Translated too;** the developer test screens and the debug overlay stay English |
 | D286 | Song select's preview volume (changes D176; owner: "sound volume is not the same when listening to the song in the play UI as when you play it on listen") | **The same as Listen:** the file's velocities, no softening and no fade-in |
+| D287 | Composer names (owner: "is there more metadata info like the author of the piece that we could display? since there are some duplicate piece names") | **A built-in list plus editing:** known spellings map to one name ("Schubert", "Frans Liszt" → Franz Schubert, Franz Liszt); a piece's title and composer can be edited in song select, and edited ones are never read from the file again |
+| D288 | Title of a MIDI file with a work and a movement name | **Work – movement** ("Sonate KV 330 – 1. Satz"); the composer is read from the file's text events or a known "Composer: " in front of the title, which is then dropped; pieces already in the library are read again once |
+| D289 | Grouping in song select (owner: "group pieces in the play UI by writer/author ... similar to how osu groups songs") | **Expanding groups:** a card per composer, the selected piece's group open (osu!'s beatmap sets); pieces without a composer under "Unknown composer"; while searching every matching group is open |
+| D290 | Favorites (owner: "we also want to be able to favorite pieces") | **A star and a Favorites group:** a star button in the panel and Ctrl+D; starred pieces carry a star on their card and also appear in a Favorites group at the top |
+| D291 | Sorting with groups (changes D175) | **Groups and pieces:** Title sorts the groups A–Z and the pieces in them; Last played puts the group with the most recently played piece first and its pieces by last played; the Composer sort is gone |
+| D292 | Keys in the grouped carousel | **Up / down cross groups:** piece by piece, on into the next or previous group, which opens; Page Up / Page Down jump to the previous / next group (**changed by D293:** groups open only when asked) |
+| D293 | Opening and closing groups (owner: "i would like to open and close author groups with the right arrow button (or whatever is binded) or enter") | **Nav right or Enter on a group's card:** up / down move over every card, groups' and pieces', and a group opens only when asked; nav right (as bound: Right, Ctrl+F) or Enter on a group's card opens or closes it; any number can be open; nav left keeps moving to the panel (owner: "the left arrow key should work as normal and not interact with the groups ... right arrow should both open and close the groups") |
+| D294 | How groups look (owner: "the groups needs to be visually different from the pieces") | **A different kind of card:** lower, flat bands in the accent colour with an open / closed arrow and the count at the right; pieces stay the round dark cards, further right |
 
 ---
 
@@ -958,6 +966,25 @@ longer specific segments before starting. also the top minimap is unnesessary no
 
 ### Round 68 (2026-11-30): the preview's volume
 - **D286 Fade-in:** **Remove it too (rec)** · Keep the fade-in.
+
+### Round 69 (2026-11-30): composers, groups and favorites
+Owner: "is there more metadata info like the author of the piece that we could display? since there are some duplicate
+piece names. If that metadata exists, we want to group pieces in the play UI by writer/author. We also want to be able to
+favorite pieces. similar to how osu groups songs i guess." Found: all 336 pieces (piano-midi.de) had no composer, but the
+files name it in a text event (295) or in front of the title (41); duplicate titles came from the second track name
+(the movement) replacing the first (the work).
+- **D287 Names:** **Built-in list + edit (rec)** · Built-in list only · Match on surname.
+- **D288 Title:** **Work – movement (rec)** · Movement, work as subtitle.
+- **D289 Grouping:** **Expanding groups (rec)** · Headers, all open · Optional, a sort mode.
+- **D290 Favorites:** **Star + Favorites group (rec)** · Star + filter toggle · Star, sorted first.
+- **D291 Sorting:** **Sort groups + pieces (rec)** · Keep all three.
+- **D292 Fav key:** **Ctrl+D (rec)** · Ctrl+F · Button only. **Moving:** **Up/down cross groups (rec)** · Left/right for groups.
+
+Owner, while it was being built (no options offered): "i would like to open and close author groups with the right
+arrow button (or whatever is binded) or enter." and "also the groups needs to be visually different from the pieces"
+→ D293, D294. After trying it: "now i can't escape to the left side of the screen with my keyboard ... the left arrow
+key should work as normal and not interact with the groups." and "right arrow should both open and close the
+groups." → D293 amended: left no longer closes groups.
 
 ## 4. Pending proposals
 

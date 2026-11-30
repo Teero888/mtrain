@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 <*
- Song select (D80, D122, D175-D177): an osu!-style carousel of the library on the right (search, sort by title,
- composer or last played), the selected piece on the left in a panel half the screen wide (D244): what it is, Play
+ Song select (D80, D122, D175-D177): an osu!-style carousel of the library on the right, grouped by composer like
+ osu!'s beatmap sets (D289): a card per composer, opened and closed by the player (D293), a Favourites group first
+ (D290); search, sort by title or last played (D291). The selected piece on the left in a panel half the screen wide (D244): what it is, Play
  and Remove (with a confirm), and its setup for the run (D240, song_setup.c3: hands, tempo, metronome, rubato, the
  bars to play on a sheet music preview, saved segments). The selected piece is loaded in the background like the
  file browser's preview, into the play screen's state (so Play starts at once), and plays as a preview at the
  volume Listen has (D286): the marked bars, or from the start (D247).
 
  Keys (the search field always takes letters, so the screen handles its own keys like the file browser, D102):
- up / down (and Ctrl+P / Ctrl+N) pick a piece, Page Up / Page Down jump, Enter plays, Delete (with an empty search)
- removes, Esc clears the search or goes back to the main menu.
+ up / down (and Ctrl+P / Ctrl+N) move over the cards, groups' and pieces' (D293), Page Up / Page Down jump a group;
+ nav right (Right, Ctrl+F) opens or closes the cursor's group (from one of its pieces: closes it), so does Enter on a
+ group's card; nav left (Left, Ctrl+B) goes to the panel, where the menu directions navigate as on other screens;
+ on a piece Enter plays; Ctrl+D marks a favourite, Delete (with an empty search) removes, Esc clears the search or goes back
+ to the main menu.
 *>
 module mtrain::app;
 import mtrain::gfx, mtrain::ui, mtrain::library, mtrain::score, mtrain::i18n, mtrain::play, mtrain::audio, mtrain::store, mtrain::store::paths, mtrain::stats;
@@ -19,24 +23,54 @@ import glfw, std::io, std::math, std::sort, std::time, std::collections::list;
 const String SONGS_SEARCH = "##songs-search";
 const String SONGS_LIST = "##songs-list";
 const double PREVIEW_DELAY = 0.35;  // a selection must stay this long before its preview loads
-const float CARD_H = 72;
+const float CARD_H = 72;   // a piece's card
+const float GROUP_H = 50;  // D294: a group's card, lower and flat
+const float CARD_GAP = 10;
+const float PIECE_INDENT = 34; // pieces sit to the right of their group's card
 
+<* D291: grouped by composer, the sort orders the groups and the pieces in them. *>
 enum SongSort : char (String key)
 {
 	TITLE { "songs.sort_title" },
-	COMPOSER { "songs.sort_composer" },
 	LAST_PLAYED { "songs.sort_last_played" },
+}
+
+<* D289: a group of the carousel: a composer's pieces, or the favourites (D290). *>
+struct SongGroup
+{
+	String name;      // owned: the composer ("" = unknown; unused for the favourites)
+	bool favorites;
+	int first;        // into SongSelect.members
+	int count;
+	long last_played; // its most recently played piece's
+}
+
+<* A carousel card: a group's own card (entry < 0) or a piece in it. *>
+struct SongRow
+{
+	int group;
+	int entry; // index into Library.entries
 }
 
 struct SongSelect
 {
 	DString search;
 	SongSort sort;
-	List{int} shown;       // indices into Library.entries: filtered and sorted
+	List{SongGroup} groups;
+	List{int} members;     // indices into Library.entries, group after group
+	List{SongRow} rows;    // the carousel: every group's card, the open groups' pieces (every group's while searching)
+	List{String} open;     // D293: the open groups' keys (group_key), owned
 	String selected;       // hash ("" = none), owned
-	float scroll;          // carousel position in cards (glides to the selected one)
+	bool in_favorites;     // the selection is the one in the Favourites group (else in its composer's)
+	bool cursor_header;    // D293: the cursor is on a group's card (cursor_fav, cursor_name), else on the selected piece
+	bool cursor_fav;
+	String cursor_name;    // owned
+	float scroll;          // carousel position in pixels: the cursor's card centre (glides to it)
 	bool entered;          // shown last frame
 	bool confirm_remove;
+	bool editing;          // D287: the title and composer being edited
+	DString edit_title;
+	DString edit_composer;
 	String status;         // owned
 	bool status_bad;
 	// Loading the selected piece (into the play screen's state) and the D176 preview
@@ -52,7 +86,13 @@ fn void SongSelect.init(&self)
 {
 	*self = {};
 	self.search.init(mem);
-	self.shown.init(mem);
+	self.edit_title.init(mem);
+	self.edit_composer.init(mem);
+	self.groups.init(mem);
+	self.members.init(mem);
+	self.rows.init(mem);
+	self.open.init(mem);
+	self.cursor_name = "".copy(mem);
 	self.selected = "".copy(mem);
 	self.loading = "".copy(mem);
 	self.status = "".copy(mem);
@@ -69,8 +109,21 @@ fn void SongSelect.free(&self)
 	self.loader.stop();
 	self.drop_preview();
 	self.search.free();
-	self.shown.free();
-	foreach (s : (String[*]){ self.selected, self.loading, self.status }) free(s);
+	self.edit_title.free();
+	self.edit_composer.free();
+	self.free_groups();
+	self.groups.free();
+	self.members.free();
+	self.rows.free();
+	foreach (o : self.open) free(o);
+	self.open.free();
+	foreach (s : (String[*]){ self.selected, self.loading, self.status, self.cursor_name }) free(s);
+}
+
+fn void SongSelect.free_groups(&self)
+{
+	foreach (&g : self.groups) free(g.name);
+	self.groups.clear();
 }
 
 fn void SongSelect.set_status(&self, String s, bool bad)
@@ -88,7 +141,7 @@ fn void App.songs_imported(&self, String hash, String status, bool bad)
 	ss.search.clear();
 	self.songs_refresh();
 	self.songs_select(hash);
-	ss.scroll = (float)math::max(self.songs_index(), 0);
+	ss.scroll = self.songs_cursor_y();
 }
 
 <* Opens song select (the main menu's Play). *>
@@ -103,7 +156,7 @@ fn void App.songs_enter(&self)
 	SongSelect* ss = &self.songs;
 	ss.loader.start();
 	self.songs_refresh();
-	ss.scroll = (float)self.songs_index();
+	ss.scroll = self.songs_cursor_y();
 	self.ui.focus = self.ui.id(SONGS_SEARCH);
 	self.ui.nav_focus = self.ui.id(SONGS_LIST);
 	ss.changed_at = gfx::time() - PREVIEW_DELAY; // the preview starts at once
@@ -118,61 +171,145 @@ fn void App.songs_leave(&self)
 	self.songs_stop_preview();
 	if (self.play_screen.loaded) self.play_save_options();
 	ss.confirm_remove = false;
+	ss.editing = false;
 	if (self.ui.focus == self.ui.id(SONGS_SEARCH)) self.ui.focus = 0;
 }
 
-fn String song_sub(library::Entry* e)
+<* A piece card's second line; the composer only where the group isn't the composer's (Favourites). *>
+fn String song_sub(library::Entry* e, bool with_composer)
 {
 	int secs = (int)e.duration_s;
 	String fmt = e.format == "musicxml" ? "MusicXML" : "MIDI";
-	if (e.composer.len) return string::tformat("%s  ·  %s  ·  %d:%02d", e.composer, fmt, secs / 60, secs % 60);
+	if (with_composer && e.composer.len) return string::tformat("%s  ·  %s  ·  %d:%02d", e.composer, fmt, secs / 60, secs % 60);
 	return string::tformat("%s  ·  %d:%02d", fmt, secs / 60, secs % 60);
 }
 
-<* The carousel's pieces: those matching the search (title or composer), in the chosen order (D175). *>
+<*
+ The carousel's groups (D289-D291): the pieces matching the search (title or composer), a Favourites group first,
+ then one group per composer, in the chosen order. The selection stays where it is when still shown; else the
+ first piece is selected.
+*>
 fn void App.songs_refresh(&self)
 {
 	SongSelect* ss = &self.songs;
-	ss.shown.clear();
+	// The cursor's group card stays where it is on the screen (songs_rows).
+	library::Entry* cur = ss.selected.len ? self.library.find(ss.selected) : null;
+	bool anchor_fav = ss.cursor_header ? ss.cursor_fav : ss.in_favorites;
+	String anchor_name = ss.cursor_header ? ss.cursor_name.tcopy() : cur ? cur.composer.tcopy() : "";
+	float anchor_y = self.songs_header_y(anchor_fav, anchor_name);
+	ss.free_groups();
+	ss.members.clear();
+	ss.rows.clear();
+	library::Entry[] es = self.library.entries.array_view();
 	String q = ss.search.str_view().trim();
-	foreach (i, &e : self.library.entries)
+	List{int} found;
+	found.tinit();
+	foreach (i, &e : es)
 	{
 		if (q.len && !ui::contains_nocase(e.title, q) && !ui::contains_nocase(e.composer, q)) continue;
-		ss.shown.push((int)i);
+		found.push((int)i);
 	}
-	library::Entry[] es = self.library.entries.array_view();
-	// Insertion sort (libraries are small) with the entries at hand.
-	int[] v = ss.shown.array_view();
+	// D290: the favourites.
+	List{int} favs;
+	favs.tinit();
+	foreach (k : found) if (es[k].favorite) favs.push(k);
+	sort_pieces(favs.array_view(), es, ss.sort);
+	if (favs.len())
+	{
+		ss.groups.push({ .name = "".copy(mem), .favorites = true, .first = 0, .count = (int)favs.len() });
+		foreach (k : favs) ss.members.push(k);
+	}
+	// By composer, unknown last; the pieces in each in the sort's order.
+	int[] v = found.array_view();
 	for (sz a = 1; a < v.len; a++)
 	{
 		int x = v[a];
 		sz b = a;
-		while (b > 0 && song_before(&es[x], &es[v[b - 1]], ss.sort))
-		{
-			v[b] = v[b - 1];
-			b--;
-		}
+		while (b > 0 && composer_before(es[x].composer, es[v[b - 1]].composer)) { v[b] = v[b - 1]; b--; }
 		v[b] = x;
 	}
-	if (self.songs_index() < 0)
+	List{SongGroup} comps;
+	comps.tinit();
+	sz start = 0;
+	for (sz i = 1; i <= v.len; i++)
 	{
-		self.songs_select(v.len ? es[v[0]].hash : "");
+		if (i < v.len && es[v[i]].composer == es[v[start]].composer) continue;
+		sort_pieces(v[start:i - start], es, ss.sort);
+		long last = 0;
+		foreach (k : v[start:i - start]) last = math::max(last, es[k].last_played);
+		comps.push({ .name = es[v[start]].composer, .first = (int)start, .count = (int)(i - start), .last_played = last });
+		start = i;
+	}
+	// D291: by last played, the group with the most recently played piece first (stable: A-Z otherwise).
+	if (ss.sort == LAST_PLAYED)
+	{
+		SongGroup[] g = comps.array_view();
+		for (sz a = 1; a < g.len; a++)
+		{
+			SongGroup x = g[a];
+			sz b = a;
+			while (b > 0 && x.last_played > g[b - 1].last_played) { g[b] = g[b - 1]; b--; }
+			g[b] = x;
+		}
+	}
+	foreach (g : comps)
+	{
+		int first = (int)ss.members.len();
+		foreach (k : v[(sz)g.first:(sz)g.count]) ss.members.push(k);
+		ss.groups.push({ .name = g.name.copy(mem), .first = first, .count = g.count, .last_played = g.last_played });
+	}
+	// The selection: kept when still shown (in its composer's group when no longer a favourite).
+	if (cur && ss.in_favorites && !cur.favorite) ss.in_favorites = false;
+	if (ss.cursor_header && self.songs_group_of(ss.cursor_fav, ss.cursor_name) < 0) ss.cursor_header = false;
+	if (self.songs_sel_group() < 0 || self.songs_sel_index() < 0)
+	{
+		ss.in_favorites = false;
+		if (self.songs_sel_group() < 0 || self.songs_sel_index() < 0)
+		{
+			if (ss.groups.len())
+			{
+				SongGroup* g = &ss.groups[0];
+				self.songs_select(es[ss.members[(sz)(g.first)]].hash, g.favorites);
+			}
+			else
+			{
+				self.songs_select("", false);
+			}
+		}
+	}
+	self.songs_rows(anchor_fav, anchor_name, anchor_y);
+}
+
+<* Pieces in the sort's order (D175, D291). *>
+fn void sort_pieces(int[] v, library::Entry[] es, SongSort sort)
+{
+	for (sz a = 1; a < v.len; a++)
+	{
+		int x = v[a];
+		sz b = a;
+		while (b > 0 && song_before(&es[x], &es[v[b - 1]], sort)) { v[b] = v[b - 1]; b--; }
+		v[b] = x;
 	}
 }
 
 fn bool song_before(library::Entry* a, library::Entry* b, SongSort sort)
 {
-	switch (sort)
-	{
-		case COMPOSER:
-			int c = compare_nocase(a.composer, b.composer);
-			if (c != 0) return c < 0;
-		case LAST_PLAYED:
-			if (a.last_played != b.last_played) return a.last_played > b.last_played; // recent first, never last
-		default:
-			break;
-	}
+	if (sort == LAST_PLAYED && a.last_played != b.last_played) return a.last_played > b.last_played; // recent first, never last
 	return compare_nocase(a.title, b.title) < 0;
+}
+
+<* Composers A-Z by surname (the last word: "Ludwig van Beethoven" under B), unknown ("") last. *>
+fn bool composer_before(String a, String b)
+{
+	if (a.len == 0 || b.len == 0) return a.len > b.len;
+	int c = compare_nocase(surname(a), surname(b));
+	return c != 0 ? c < 0 : compare_nocase(a, b) < 0;
+}
+
+fn String surname(String name)
+{
+	if (try sp = name.rindex_of_char(' ')) return name[sp + 1..];
+	return name;
 }
 
 fn int compare_nocase(String a, String b)
@@ -186,36 +323,277 @@ fn int compare_nocase(String a, String b)
 	return (int)a.len - (int)b.len;
 }
 
-<* The selected piece's position in the carousel (-1 = not shown). *>
-fn int App.songs_index(&self)
+<* The group a piece is shown in: the Favourites (fav) or its composer's; -1 = none. *>
+fn int App.songs_group_of(&self, bool fav, String composer)
 {
-	SongSelect* ss = &self.songs;
-	foreach (i, k : ss.shown) if (self.library.entries[k].hash == ss.selected) return (int)i;
+	foreach (i, &g : self.songs.groups)
+	{
+		if (g.favorites == fav && (fav || g.name == composer)) return (int)i;
+	}
 	return -1;
 }
 
-fn void App.songs_select(&self, String hash)
+<* The selected piece's group (-1 = not shown). *>
+fn int App.songs_sel_group(&self)
 {
 	SongSelect* ss = &self.songs;
-	if (ss.selected == hash) return;
-	free(ss.selected);
-	ss.selected = hash.copy(mem);
-	ss.changed_at = gfx::time();
-	ss.confirm_remove = false;
-	// The preview of the old one stops at once; its setup is kept.
-	self.songs_stop_preview();
-	if (self.play_screen.loaded) self.play_save_options();
-	free(ss.loading);
-	ss.loading = "".copy(mem);
+	library::Entry* e = ss.selected.len ? self.library.find(ss.selected) : null;
+	return e ? self.songs_group_of(ss.in_favorites, e.composer) : -1;
 }
 
+<* The selected piece's position in its group (-1 = not in it). *>
+fn int App.songs_sel_index(&self)
+{
+	SongSelect* ss = &self.songs;
+	int gi = self.songs_sel_group();
+	if (gi < 0) return -1;
+	SongGroup* g = &ss.groups[gi];
+	for (int k = 0; k < g.count; k++)
+	{
+		if (self.library.entries[ss.members[(sz)(g.first + k)]].hash == ss.selected) return k;
+	}
+	return -1;
+}
+
+<* The selected piece's card in the carousel (-1 = not shown: its group is closed). *>
+fn int App.songs_sel_row(&self)
+{
+	SongSelect* ss = &self.songs;
+	int gi = self.songs_sel_group();
+	foreach (i, r : ss.rows)
+	{
+		if (r.group == gi && r.entry >= 0 && self.library.entries[r.entry].hash == ss.selected) return (int)i;
+	}
+	return -1;
+}
+
+<* A group's own card in the carousel as it is now (-1 = none). *>
+fn int App.songs_header_row(&self, bool fav, String composer)
+{
+	SongSelect* ss = &self.songs;
+	foreach (i, r : ss.rows)
+	{
+		if (r.entry >= 0 || r.group >= ss.groups.len()) continue;
+		SongGroup* g = &ss.groups[r.group];
+		if (g.favorites == fav && (fav || g.name == composer)) return (int)i;
+	}
+	return -1;
+}
+
+<* The card the cursor is on (D293): a group's, or the selected piece's (its group's when that is closed). *>
+fn int App.songs_cursor_row(&self)
+{
+	SongSelect* ss = &self.songs;
+	if (ss.cursor_header)
+	{
+		int r = self.songs_header_row(ss.cursor_fav, ss.cursor_name);
+		if (r >= 0) return r;
+	}
+	int r = self.songs_sel_row();
+	if (r >= 0) return r;
+	library::Entry* e = ss.selected.len ? self.library.find(ss.selected) : null;
+	if (e) r = self.songs_header_row(ss.in_favorites, e.composer);
+	return math::max(r, 0);
+}
+
+fn float row_height(SongRow r) => r.entry < 0 ? GROUP_H : CARD_H;
+
+<* The centre of a card, in pixels from the carousel's top (D294: group cards are lower than pieces'). *>
+fn float App.songs_row_y(&self, int row)
+{
+	SongSelect* ss = &self.songs;
+	float y = 0;
+	for (int i = 0; i < row && i < ss.rows.len(); i++) y += row_height(ss.rows[i]) + CARD_GAP;
+	return row < ss.rows.len() ? y + row_height(ss.rows[row]) / 2 : y;
+}
+
+fn float App.songs_cursor_y(&self) => self.songs.rows.len() ? self.songs_row_y(self.songs_cursor_row()) : 0;
+
+<* A group's card centre (-1 = not shown). *>
+fn float App.songs_header_y(&self, bool fav, String composer)
+{
+	int r = self.songs_header_row(fav, composer);
+	return r >= 0 ? self.songs_row_y(r) : -1;
+}
+
+<* The key a group is remembered open by: the composer, or "\x01" for the Favourites. *>
+fn String group_key(SongGroup* g) => g.favorites ? "\x01" : g.name;
+
+fn bool App.songs_is_open(&self, SongGroup* g)
+{
+	foreach (o : self.songs.open) if (o == group_key(g)) return true;
+	return false;
+}
+
+fn void App.songs_set_open(&self, SongGroup* g, bool on)
+{
+	SongSelect* ss = &self.songs;
+	String key = group_key(g);
+	foreach (i, o : ss.open)
+	{
+		if (o != key) continue;
+		if (on) return;
+		free(o);
+		ss.open.remove_at(i);
+		return;
+	}
+	if (on) ss.open.push(key.copy(mem));
+}
+
+<*
+ The cards: every group's own card, each open group's pieces after it (every group's while searching). The card of
+ the group named by the anchor (its centre was at anchor_y, -1 = none) keeps its place on the screen: a group opening
+ or closing above it doesn't make the carousel jump.
+*>
+fn void App.songs_rows(&self, bool anchor_fav, String anchor_name, float anchor_y)
+{
+	SongSelect* ss = &self.songs;
+	ss.rows.clear();
+	bool all = ss.search.str_view().trim().len > 0;
+	foreach (i, &g : ss.groups)
+	{
+		ss.rows.push({ (int)i, -1 });
+		if (!all && !self.songs_is_open(g)) continue;
+		for (int k = 0; k < g.count; k++) ss.rows.push({ (int)i, ss.members[(sz)(g.first + k)] });
+	}
+	float now = self.songs_header_y(anchor_fav, anchor_name);
+	if (anchor_y >= 0 && now >= 0) ss.scroll += now - anchor_y;
+}
+
+<* Selects a piece in the Favourites group (fav) or its composer's; its group opens and the cursor goes to it. *>
+fn void App.songs_select(&self, String hash, bool fav = false)
+{
+	SongSelect* ss = &self.songs;
+	library::Entry* e = hash.len ? self.library.find(hash) : null;
+	String composer = e ? e.composer.tcopy() : "";
+	float anchor = self.songs_header_y(fav, composer);
+	ss.cursor_header = false;
+	if (ss.selected != hash)
+	{
+		free(ss.selected);
+		ss.selected = hash.copy(mem);
+		ss.changed_at = gfx::time();
+		ss.confirm_remove = false;
+		ss.editing = false;
+		// The preview of the old one stops at once; its setup is kept.
+		self.songs_stop_preview();
+		if (self.play_screen.loaded) self.play_save_options();
+		free(ss.loading);
+		ss.loading = "".copy(mem);
+	}
+	ss.in_favorites = fav;
+	int gi = self.songs_group_of(fav, composer);
+	if (gi >= 0) self.songs_set_open(&ss.groups[gi], true);
+	self.songs_rows(fav, composer, anchor);
+}
+
+<* The cursor onto a group's card (the selection stays). *>
+fn void App.songs_cursor_to_group(&self, int gi)
+{
+	SongSelect* ss = &self.songs;
+	SongGroup* g = &ss.groups[gi];
+	ss.cursor_header = true;
+	ss.cursor_fav = g.favorites;
+	free(ss.cursor_name);
+	ss.cursor_name = g.name.copy(mem);
+}
+
+<* D293: up / down move over the cards, groups' and pieces'; a piece reached is selected. *>
 fn void App.songs_move(&self, int by)
 {
 	SongSelect* ss = &self.songs;
-	int n = (int)ss.shown.len();
-	if (n == 0) return;
-	int i = math::clamp(math::max(self.songs_index(), 0) + by, 0, n - 1);
-	self.songs_select(self.library.entries[ss.shown[i]].hash);
+	if (ss.rows.len() == 0) return;
+	int to = math::clamp(self.songs_cursor_row() + by, 0, (int)ss.rows.len() - 1);
+	SongRow r = ss.rows[to];
+	if (r.entry < 0)
+	{
+		self.songs_cursor_to_group(r.group);
+		return;
+	}
+	self.songs_select(self.library.entries[r.entry].hash, ss.groups[r.group].favorites);
+}
+
+<* D293: Page Up / Page Down: the previous / next group's card. *>
+fn void App.songs_move_group(&self, int by)
+{
+	SongSelect* ss = &self.songs;
+	if (ss.rows.len() == 0) return;
+	int cur = ss.rows[self.songs_cursor_row()].group;
+	int to = math::clamp(cur + by, 0, (int)ss.groups.len() - 1);
+	// From a piece, Page Up goes to its own group's card first.
+	if (by < 0 && !ss.cursor_header) to = cur;
+	self.songs_cursor_to_group(to);
+}
+
+<* D293: opens or closes a group; its card stays where it is. *>
+fn void App.songs_open_group(&self, int gi, bool on)
+{
+	SongSelect* ss = &self.songs;
+	SongGroup* g = &ss.groups[gi];
+	if (self.songs_is_open(g) == on) return;
+	String name = g.name.tcopy();
+	bool fav = g.favorites;
+	float anchor = self.songs_header_y(fav, name);
+	self.songs_set_open(g, on);
+	self.songs_rows(fav, name, anchor);
+}
+
+<* D293: nav right opens or closes the cursor's group; from one of its pieces it closes it (the cursor goes to its card). *>
+fn void App.songs_group_key(&self)
+{
+	SongSelect* ss = &self.songs;
+	if (ss.rows.len() == 0) return;
+	SongRow r = ss.rows[self.songs_cursor_row()];
+	if (r.entry >= 0) self.songs_cursor_to_group(r.group);
+	self.songs_open_group(r.group, r.entry >= 0 ? false : !self.songs_is_open(&ss.groups[r.group]));
+}
+
+<* Enter: a group's card opens or closes, a piece plays. *>
+fn void App.songs_confirm(&self)
+{
+	SongSelect* ss = &self.songs;
+	if (ss.rows.len() == 0) return;
+	SongRow r = ss.rows[self.songs_cursor_row()];
+	if (r.entry < 0)
+	{
+		self.songs_open_group(r.group, !self.songs_is_open(&ss.groups[r.group]));
+		return;
+	}
+	self.songs_play();
+}
+
+<* D290: the selected piece in or out of the favourites (Ctrl+D or the star). *>
+fn void App.songs_toggle_favorite(&self)
+{
+	SongSelect* ss = &self.songs;
+	library::Entry* e = ss.selected.len ? self.library.find(ss.selected) : null;
+	if (!e) return;
+	self.library.set_favorite(e.hash, !e.favorite);
+	self.songs_refresh();
+}
+
+<* D287: editing the selected piece's title and composer. *>
+fn void App.songs_start_edit(&self)
+{
+	SongSelect* ss = &self.songs;
+	library::Entry* e = ss.selected.len ? self.library.find(ss.selected) : null;
+	if (!e) return;
+	ss.edit_title.clear();
+	ss.edit_title.append(e.title);
+	ss.edit_composer.clear();
+	ss.edit_composer.append(e.composer);
+	ss.editing = true;
+	self.ui.focus = self.ui.id("##edit-title");
+}
+
+fn void App.songs_save_edit(&self)
+{
+	SongSelect* ss = &self.songs;
+	ss.editing = false;
+	self.ui.focus = 0;
+	if (!ss.selected.len) return;
+	self.library.set_meta(ss.selected, ss.edit_title.str_view(), ss.edit_composer.str_view());
+	self.songs_refresh();
 }
 
 <* Play: the run with the setup (D224, D240); the piece is read now if it isn't loaded yet. *>
@@ -240,7 +618,10 @@ fn void App.songs_remove(&self)
 	library::Entry* e = self.library.find(ss.selected);
 	ss.confirm_remove = false;
 	if (!e) return;
-	int at = self.songs_index();
+	// The next piece takes its place (in the same group while it has pieces left).
+	bool fav = ss.in_favorites;
+	String composer = e.composer.tcopy();
+	int at = self.songs_sel_index();
 	String title = e.title.tcopy();
 	self.songs_stop_preview();
 	if (self.songs_loaded()) self.play_screen.free(); // its folder goes
@@ -253,8 +634,12 @@ fn void App.songs_remove(&self)
 	free(ss.selected);
 	ss.selected = "".copy(mem);
 	self.songs_refresh();
-	// The next piece takes its place.
-	if (ss.shown.len()) self.songs_select(self.library.entries[ss.shown[math::clamp(at, 0, (int)ss.shown.len() - 1)]].hash);
+	int gi = self.songs_group_of(fav, composer);
+	if (gi >= 0)
+	{
+		SongGroup* g = &ss.groups[gi];
+		self.songs_select(self.library.entries[ss.members[(sz)(g.first + math::clamp(at, 0, g.count - 1))]].hash, fav);
+	}
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -402,7 +787,7 @@ fn void App.draw_song_select(&self)
 	u.push_layout({ right_x, 18, w - right_x - 40, u.theme.widget_h });
 	u.begin_row(u.theme.widget_h);
 	Layout* l = u.layout();
-	u.push_layout({ l.x, l.y, math::max(200.0f, l.area.w - 470), u.theme.widget_h });
+	u.push_layout({ l.x, l.y, math::max(200.0f, l.area.w - 300), u.theme.widget_h });
 	if (u.text_input(SONGS_SEARCH, &ss.search, i18n::tr("songs.search"), keep_focus: true, nav: false)) self.songs_refresh();
 	u.pop_layout();
 	foreach (srt : SongSort::values)
@@ -432,7 +817,7 @@ fn void App.draw_song_select(&self)
 	}
 }
 
-<* Pause/back: cancels the remove dialog, else stops editing a setup field (D101), else clears the search, else goes
+<* Pause/back: cancels the remove dialog, else the title / composer editing, else stops editing a setup field (D101), else clears the search, else goes
    to the main menu. *>
 fn void App.songs_back(&self)
 {
@@ -441,6 +826,11 @@ fn void App.songs_back(&self)
 	if (ss.confirm_remove)
 	{
 		ss.confirm_remove = false;
+	}
+	else if (ss.editing)
+	{
+		ss.editing = false;
+		u.focus = 0;
 	}
 	else if (u.focus != 0 && u.focus != u.id(SONGS_SEARCH))
 	{
@@ -471,22 +861,44 @@ fn void App.songs_keys(&self, ulong list_id)
 		if (u.key_pressed(glfw::KEY_ENTER) || u.key_pressed(glfw::KEY_KP_ENTER)) self.songs_remove();
 		return;
 	}
+	if (ss.editing) return; // the title and composer fields have the keys
 	foreach (k : u.in.keys[:u.in.key_count])
 	{
+		// The menu directions as bound (bindings are off while the search field has the keys), except keys that type
+		// into it; left / right only with an empty search (else they move in it). In the carousel up / down move over
+		// the cards and right opens or closes a group (D293); left goes to the panel, where all four navigate as on
+		// any other screen.
+		bool list = u.nav_focus == list_id || u.nav_focus == 0;
+		if (!ui::types_text(k.key, k.mods))
+		{
+			NavDir d = NONE;
+			if (self.bindings.key_matches(NAV_UP, k.key, k.mods)) d = UP;
+			if (self.bindings.key_matches(NAV_DOWN, k.key, k.mods)) d = DOWN;
+			if (ss.search.len() == 0 && self.bindings.key_matches(NAV_LEFT, k.key, k.mods)) d = LEFT;
+			if (ss.search.len() == 0 && self.bindings.key_matches(NAV_RIGHT, k.key, k.mods)) d = RIGHT;
+			if (d != NONE)
+			{
+				switch
+				{
+					case !list || d == LEFT: u.nav(d);
+					case d == UP: self.songs_move(-1);
+					case d == DOWN: self.songs_move(1);
+					default: self.songs_group_key();
+				}
+				continue;
+			}
+		}
 		bool ctrl = k.mods == glfw::MOD_CONTROL;
 		switch (k.key)
 		{
-			case glfw::KEY_UP: if (k.mods == 0) self.songs_move(-1);
-			case glfw::KEY_DOWN: if (k.mods == 0) self.songs_move(1);
-			case glfw::KEY_P: if (ctrl) self.songs_move(-1);
-			case glfw::KEY_N: if (ctrl) self.songs_move(1);
-			case glfw::KEY_PAGE_UP: self.songs_move(-6);
-			case glfw::KEY_PAGE_DOWN: self.songs_move(6);
+			case glfw::KEY_PAGE_UP: self.songs_move_group(-1);
+			case glfw::KEY_PAGE_DOWN: self.songs_move_group(1);
+			case glfw::KEY_D: if (ctrl) self.songs_toggle_favorite();
 			case glfw::KEY_TAB: if (k.mods == 0) { u.nav(NEXT); } else if (k.mods == glfw::MOD_SHIFT) { u.nav(PREV); }
 			case glfw::KEY_ENTER:
 			case glfw::KEY_KP_ENTER:
 				if (k.mods != 0) break;
-				if (u.nav_focus == list_id || u.nav_focus == 0) { self.songs_play(); } else { u.nav_confirm(); }
+				if (u.nav_focus == list_id || u.nav_focus == 0) { self.songs_confirm(); } else { u.nav_confirm(); }
 				return;
 			case glfw::KEY_DELETE:
 				if (k.mods == 0 && ss.search.len() == 0 && ss.selected.len) ss.confirm_remove = true;
@@ -502,8 +914,9 @@ fn void App.draw_song_carousel(&self, gfx::Rect area, ulong list_id)
 	u.nav_item(list_id, area);
 	if (u.nav_take(list_id, UP)) self.songs_move(-1);
 	if (u.nav_take(list_id, DOWN)) self.songs_move(1);
-	if (u.nav_activated(list_id)) self.songs_play();
-	int n = (int)ss.shown.len();
+	if (u.nav_take(list_id, RIGHT)) self.songs_group_key(); // D293 (left moves to the panel as before)
+	if (u.nav_activated(list_id)) self.songs_confirm();
+	int n = (int)ss.rows.len();
 	if (n == 0)
 	{
 		String msg = self.library.entries.len() ? i18n::tr("songs.no_match") : i18n::tr("songs.empty");
@@ -511,39 +924,73 @@ fn void App.draw_song_carousel(&self, gfx::Rect area, ulong list_id)
 		return;
 	}
 	if (u.mouse_over(area) && u.in.scroll != 0 && !ss.confirm_remove) self.songs_move(u.in.scroll > 0 ? -1 : 1);
-	int sel = math::max(self.songs_index(), 0);
+	int cursor = self.songs_cursor_row();
+	int sel = self.songs_sel_row();
+	float target = self.songs_row_y(cursor);
 	float k = 1 - math::exp(-12 * u.dt);
-	ss.scroll += ((float)sel - ss.scroll) * k;
-	if (math::abs((float)sel - ss.scroll) < 0.001f) ss.scroll = (float)sel;
-	float pitch = CARD_H + 10;
-	float centre = area.y + area.h / 2 - CARD_H / 2;
+	ss.scroll += (target - ss.scroll) * k;
+	if (math::abs(target - ss.scroll) < 0.05f) ss.scroll = target;
+	float pitch = CARD_H + CARD_GAP;
+	float centre = area.y + area.h / 2;
 	self.r.push_clip(area);
-	int first = math::max(0, (int)math::floor(ss.scroll - area.h / pitch / 2) - 1);
-	int last = math::min(n - 1, (int)math::ceil(ss.scroll + area.h / pitch / 2) + 1);
-	for (int i = first; i <= last; i++)
+	float top = 0; // the card's top, from the carousel's top
+	for (int i = 0; i < n; i++)
 	{
-		library::Entry* e = &self.library.entries[ss.shown[i]];
-		float d = (float)i - ss.scroll;
-		float y = centre + d * pitch;
-		// osu!-like: the selected card stands out to the left, the others curve away to the right.
+		SongRow row = ss.rows[i];
+		float h = row_height(row);
+		float y = centre + top - ss.scroll;
+		top += h + CARD_GAP;
+		if (y + h < area.y || y > area.bottom()) continue;
+		SongGroup* g = &ss.groups[row.group];
+		// osu!-like: the cursor's card stands out to the left, the others curve away to the right.
+		float d = (y + h / 2 - centre) / pitch;
 		float inset = 40 + math::min(math::abs(d), 5.0f) * math::min(math::abs(d), 5.0f) * 6;
-		bool selected = i == sel;
-		gfx::Rect card = { area.x + inset - (selected ? 30 : 0), y, area.w - inset + (selected ? 30 : 0), CARD_H };
+		bool at = i == cursor;
+		gfx::Rect card = { area.x + inset - (at ? 30 : 0), y, area.w - inset + (at ? 30 : 0), h };
 		bool over = u.mouse_over(card) && u.mouse_over(area) && !ss.confirm_remove;
-		Color bg = selected ? u.theme.accent.mix(u.theme.bg_top, 0.55f) : u.theme.panel.mix(u.theme.bg_top, over ? 0.0f : 0.25f);
+		if (row.entry < 0)
+		{
+			// D294: a group's card: lower, flat, a band of the accent colour with an open / closed arrow and the count
+			// at the right; pieces are rounder cards further right.
+			bool is_open = ss.search.len() > 0 || self.songs_is_open(g);
+			Color bg = u.theme.accent.mix(u.theme.bg_top, at ? 0.45f : over ? 0.7f : 0.82f);
+			self.r.rounded_rect(card, 4, bg);
+			self.r.rect({ card.x, card.y, 5, card.h }, u.theme.accent);
+			String name = g.favorites ? string::tformat("★ %s", i18n::tr("songs.favorites"))
+			                          : g.name.len ? g.name : i18n::tr("songs.unknown_composer");
+			u.text_in(&self.fonts.bold, is_open ? "▼" : "▶", { card.x + 18, card.y, 20, card.h }, 14, u.theme.accent, 0.5f);
+			u.text_in(&self.fonts.bold, name, { card.x + 46, card.y, card.w - 170, card.h }, 19, u.theme.text, 0);
+			String count = string::tformat(i18n::tr(g.count == 1 ? "songs.group_count_one" : "songs.group_count"), g.count);
+			u.text_in(&self.fonts.regular, count, { card.right() - 140, card.y, 120, card.h }, 15, u.theme.text_dim, 1);
+			if (over && u.in.pressed)
+			{
+				self.songs_cursor_to_group(row.group);
+				self.songs_open_group(row.group, !self.songs_is_open(g));
+				self.r.pop_clip();
+				return;
+			}
+			continue;
+		}
+		library::Entry* e = &self.library.entries[row.entry];
+		card.x += PIECE_INDENT;
+		card.w -= PIECE_INDENT;
+		Color bg = at ? u.theme.accent.mix(u.theme.bg_top, 0.55f) : u.theme.panel.mix(u.theme.bg_top, over ? 0.0f : 0.25f);
 		self.r.rounded_rect(card, 12, bg);
-		if (selected) self.r.rounded_rect({ card.x, card.y, 6, card.h }, 3, u.theme.accent);
-		u.text_in(&self.fonts.bold, e.title, { card.x + 22, card.y + 10, card.w - 40, 28 }, 20, u.theme.text);
-		u.text_in(&self.fonts.regular, song_sub(e), { card.x + 22, card.y + 40, card.w - 40, 22 }, 15, u.theme.text_dim);
+		if (i == sel) self.r.rounded_rect({ card.x, card.y, 6, card.h }, 3, u.theme.accent); // the piece in the panel
+		float star_w = e.favorite ? 34 : 0;
+		u.text_in(&self.fonts.bold, e.title, { card.x + 22, card.y + 10, card.w - 40 - star_w, 28 }, 20, u.theme.text);
+		u.text_in(&self.fonts.regular, song_sub(e, g.favorites), { card.x + 22, card.y + 40, card.w - 40, 22 }, 15,
+		          u.theme.text_dim);
+		if (e.favorite) u.text_in(&self.fonts.regular, "★", { card.right() - 18 - star_w, card.y + 10, star_w, 28 }, 20, u.theme.accent, 1);
 		if (over && u.in.pressed)
 		{
-			if (selected)
+			if (at)
 			{
 				self.songs_play();
 				self.r.pop_clip();
 				return;
 			}
-			self.songs_select(e.hash);
+			self.songs_select(e.hash, g.favorites);
 		}
 	}
 	self.r.pop_clip();
@@ -563,10 +1010,41 @@ fn void App.draw_song_details(&self, gfx::Rect area)
 		u.end_panel();
 		return;
 	}
-	u.label(e.title, u.theme.text, 24);
-	if (e.composer.len) u.label(e.composer, u.theme.text_dim, 17);
+	if (ss.editing)
+	{
+		// D287: the title and composer as the player wants them.
+		bool done;
+		bool done2;
+		u.label(i18n::tr("songs.title_field"), u.theme.text_dim, 14);
+		u.text_input("##edit-title", &ss.edit_title, e.original_name, &done);
+		u.label(i18n::tr("songs.composer_field"), u.theme.text_dim, 14);
+		u.text_input("##edit-composer", &ss.edit_composer, i18n::tr("songs.unknown_composer"), &done2);
+		u.begin_row(u.theme.widget_h);
+		if (u.button(i18n::tr("songs.save"), 160, true) || done || done2)
+		{
+			u.end_row();
+			self.songs_save_edit();
+			u.end_panel();
+			return;
+		}
+		if (u.button(i18n::tr("songs.cancel"), 0))
+		{
+			ss.editing = false;
+			u.focus = 0;
+		}
+		u.end_row();
+	}
+	else
+	{
+		u.label(e.title, u.theme.text, 24);
+		u.label(e.composer.len ? e.composer : i18n::tr("songs.unknown_composer"), u.theme.text_dim, 17);
+	}
 	u.begin_row(u.theme.widget_h);
 	if (u.button(i18n::tr("songs.play"), 160, true)) self.songs_play();
+	// D290: the star (Ctrl+D).
+	String star = string::tformat("★ %s##fav", i18n::tr("songs.favorite"));
+	if (u.button(star, 0, e.favorite)) self.songs_toggle_favorite();
+	if (!ss.editing && u.button(i18n::tr("songs.edit"), 0)) self.songs_start_edit();
 	if (self.songs_loaded() && u.button(i18n::tr("history.open"), 0)) self.history_open(SONGS); // D260
 	if (u.button(i18n::tr("songs.remove"), 0)) ss.confirm_remove = true;
 	u.end_row();

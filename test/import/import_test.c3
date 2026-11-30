@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::import_test;
-import mtrain::score, mtrain::importer, mtrain::library, mtrain::store::paths;
+import mtrain::score, mtrain::importer, mtrain::library, mtrain::store, mtrain::store::paths;
 import std::io, std::io::path, std::collections::list, std::compression::zip, std::math, std::os::env;
 
 fn String fresh_dir(String name)
@@ -521,4 +521,48 @@ fn void midi_title_and_composer() @test
 	importer::import_midi(&s, smf(1, { meta_track({ 3 }, { "Piano right" }), &PIANO_TRACK }))!!;
 	assert(s.title == "", "%s", s.title);
 	s.free();
+}
+
+<* D287, D288, D290: favourites and edits are kept; pieces imported before the metadata reading are read again. *>
+fn void library_favorites_edits_and_meta_refresh() @test
+{
+	String dir = fresh_dir("library-meta");
+	String midi_path = string::tformat("%s/mz.mid", dir);
+	File f = file::open(midi_path, "wb")!!;
+	f.write(smf(1, { meta_track({ 3, 3, 1 }, { "Sonate KV 330", "1. Satz", "Mozart" }, false), &PIANO_TRACK }))!!;
+	f.close()!!;
+	Library lib;
+	lib.init(dir)!!;
+	defer lib.free();
+	String hash = lib.add_file(midi_path)!!;
+	defer free(hash);
+	library::Entry* e = lib.find(hash);
+	assert(e.title == "Sonate KV 330 – 1. Satz" && e.composer == "Wolfgang Amadeus Mozart" && !e.favorite);
+	lib.set_favorite(hash, true);
+	// An old import: the title as it used to be read, no composer, no meta version.
+	String ini = string::tformat("%s/songs/%s/piece.ini", dir, hash);
+	IniDoc doc;
+	doc.load(ini)!!;
+	doc.set("piece", "title", "1. Satz");
+	doc.set("piece", "composer", "");
+	doc.set("piece", "meta", "0");
+	doc.save(ini)!!;
+	doc.free();
+	Library again;
+	again.init(dir)!!;
+	defer again.free();
+	e = again.find(hash);
+	assert(e.title == "Sonate KV 330 – 1. Satz" && e.composer == "Wolfgang Amadeus Mozart", "read again: %s", e.title);
+	assert(e.favorite, "favourite kept");
+	again.set_meta(hash, "  KV 330 first movement ", "W. A. Mozart");
+	// Edited: never read again from the file.
+	doc.load(ini)!!;
+	doc.set("piece", "meta", "0");
+	doc.save(ini)!!;
+	doc.free();
+	Library third;
+	third.init(dir)!!;
+	defer third.free();
+	e = third.find(hash);
+	assert(e.edited && e.title == "KV 330 first movement" && e.composer == "W. A. Mozart", "%s / %s", e.title, e.composer);
 }

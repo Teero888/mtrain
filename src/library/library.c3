@@ -5,6 +5,10 @@
    ~/.local/share/mtrain/songs/<sha256 of the content>/<original file name>
  next to a piece.ini with metadata. The hash keys all per-piece data (history, segments, overrides), so a
  piece imported twice is recognised. Only files that import successfully are added.
+
+ piece.ini also keeps whether the piece is a favourite (D290) and whether its title and composer were edited
+ (D287); `meta` is the version of the metadata reading it was imported with: older pieces are read again once
+ (D288), unless edited.
 *>
 module mtrain::library;
 import mtrain::score, mtrain::importer, mtrain::store, mtrain::store::paths;
@@ -29,7 +33,12 @@ struct Entry
 	int range_lo;
 	int range_hi;
 	double duration_s;
+	bool favorite;     // D290
+	bool edited;       // D287: title and composer set by hand (never read again from the file)
 }
+
+<* D288: the version of the title and composer reading; pieces imported with an older one are read again. *>
+const int META_VERSION = 2;
 
 fn void Entry.free(&self)
 {
@@ -120,8 +129,11 @@ fn void Library.scan(&self)
 				.range_lo = (int)(doc.get_int("piece", "range_lo") ?? 0),
 				.range_hi = (int)(doc.get_int("piece", "range_hi") ?? 0),
 				.duration_s = doc.get_float("piece", "duration_s") ?? 0,
+				.favorite = doc.get_bool("piece", "favorite") ?? false,
+				.edited = doc.get_bool("piece", "edited") ?? false,
 			};
 			e.file = paths::join(mem, dir, e.original_name);
+			if ((doc.get_int("piece", "meta") ?? 0) < META_VERSION) refresh_meta(&e, &doc, dir);
 			// Imported before MIDI text was converted: a title in Windows-1252 is repaired (and written back).
 			if (!score::is_utf8(e.title) || !score::is_utf8(e.composer))
 			{
@@ -186,6 +198,7 @@ fn String? Library.add_file(&self, String source_path)
 		String title = s.title.len ? s.title : name;
 		doc.set("piece", "title", title);
 		doc.set("piece", "composer", s.composer);
+		doc.set_int("piece", "meta", META_VERSION);
 		doc.set("piece", "format", s.source.name);
 		doc.set("piece", "original_name", name);
 		doc.set("piece", "original_path", source_path);
@@ -201,6 +214,83 @@ fn String? Library.add_file(&self, String source_path)
 	};
 	self.scan();
 	return hash;
+}
+
+<*
+ D288: a piece imported before the current metadata reading gets its title and composer read again from its file
+ (MIDI: the meta events only; MusicXML: the composer's name made canonical), unless they were edited by hand.
+*>
+fn void refresh_meta(Entry* e, IniDoc* doc, String dir) @private
+{
+	if (!e.edited)
+	{
+		String title = e.title;
+		String composer = score::canonical_composer(e.composer);
+		if (e.format == "midi")
+		{
+			if (try data = file::load(tmem, e.file))
+			{
+				uint format = data.len >= 10 ? (uint)data[8] << 8 | data[9] : 0;
+				importer::MidiMeta m = importer::midi_meta(data, format);
+				if (m.title.len) title = m.title;
+				composer = m.composer;
+			}
+		}
+		foreach (i, s : (String*[2]){ &e.title, &e.composer })
+		{
+			String v = i == 0 ? title : composer;
+			if (*s == v) continue;
+			String nv = v.copy(mem);
+			free(*s);
+			*s = nv;
+		}
+		doc.set("piece", "title", e.title);
+		doc.set("piece", "composer", e.composer);
+	}
+	doc.set_int("piece", "meta", META_VERSION);
+	String ini = paths::join(tmem, dir, "piece.ini");
+	if (catch err = store::write_atomic(ini, doc.to_string(tmem))) io::eprintfn("saving %s failed: %s", ini, err);
+}
+
+<* Writes some of a piece's piece.ini keys (the rest is kept). *>
+fn void Library.save_keys(&self, Entry* e, String[] keys, String[] values) @private
+{
+	@pool()
+	{
+		String path = paths::join(tmem, e.dir, "piece.ini");
+		IniDoc doc;
+		if (catch doc.load(path)) return;
+		defer doc.free();
+		foreach (i, k : keys) doc.set("piece", k, values[i]);
+		if (catch err = store::write_atomic(path, doc.to_string(tmem))) io::eprintfn("saving %s failed: %s", path, err);
+	};
+}
+
+<* D290: marks a piece as a favourite or not. *>
+fn void Library.set_favorite(&self, String hash, bool on)
+{
+	Entry* e = self.find(hash);
+	if (!e) return;
+	e.favorite = on;
+	self.save_keys(e, { "favorite" }, { on ? "true" : "false" });
+}
+
+<* D287: the title and composer as the player wrote them; the file's own are not read again. *>
+fn void Library.set_meta(&self, String hash, String title, String composer)
+{
+	Entry* e = self.find(hash);
+	if (!e) return;
+	title = title.trim();
+	composer = composer.trim();
+	if (title.len == 0) title = e.original_name;
+	String t = title.copy(mem);
+	String c = composer.copy(mem);
+	free(e.title);
+	free(e.composer);
+	e.title = t;
+	e.composer = c;
+	e.edited = true;
+	self.save_keys(e, { "title", "composer", "edited" }, { t, c, "true" });
 }
 
 <* Notes that a piece was opened to play now (D175: song select sorts by it). *>
