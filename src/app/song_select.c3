@@ -1037,13 +1037,12 @@ fn void App.draw_song_details(&self, gfx::Rect area)
 	else
 	{
 		u.label(e.title, u.theme.text, 24);
-		u.label(e.composer.len ? e.composer : i18n::tr("songs.unknown_composer"), u.theme.text_dim, 17);
+		if (e.composer.len) u.label(e.composer, u.theme.text_dim, 17);
 	}
 	u.begin_row(u.theme.widget_h);
 	if (u.button(i18n::tr("songs.play"), 160, true)) self.songs_play();
-	// D290: the star (Ctrl+D).
-	String star = string::tformat("★ %s##fav", i18n::tr("songs.favorite"));
-	if (u.button(star, 0, e.favorite)) self.songs_toggle_favorite();
+	// D290: the star (Ctrl+D), lit when on.
+	if (u.button("★##fav", u.theme.widget_h * 1.3f, e.favorite)) self.songs_toggle_favorite();
 	if (!ss.editing && u.button(i18n::tr("songs.edit"), 0)) self.songs_start_edit();
 	if (self.songs_loaded() && u.button(i18n::tr("history.open"), 0)) self.history_open(SONGS); // D260
 	if (u.button(i18n::tr("songs.remove"), 0)) ss.confirm_remove = true;

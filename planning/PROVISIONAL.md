@@ -1106,6 +1106,7 @@ parts of PV177-PV179 no longer apply.)
   a piece selected another way (on entering, after an import or removal) opens its group. While searching every group
   is open and left / right move in the search text. Ctrl+D stars the piece in the panel, also with the cursor on a
   group's card. When a group opens or closes, its card stays where it is on screen.
-- **PV236 Favorite star:** the panel's "★ Favorite" button, highlighted when on; a piece selected in Favorites that is
+- **PV236 Favorite star:** the panel's ★ button (just the star, so the row fits in German), highlighted when on; the
+  composer line shows only when there is a composer; a piece selected in Favorites that is
   unstarred moves to its composer's group.
 
