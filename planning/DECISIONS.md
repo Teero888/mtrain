@@ -372,6 +372,12 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D306 | Wrong keys on the staff (owner: "it should show the note on screen that you pressed in red if you miss just like in the wait/train mode ... so we can know if we are below or above the correct note") | **Red ghosts as in Wait mode (D131):** each wrong key as a fading red notehead at its pitch beside the prompt |
 | D307 | Sound | **Your playing, plus UI sounds:** the keys sound as everywhere; a soft click on a hit and the low blip on a wrong key (UI sounds setting) |
 | D308 | Composer groups under Title (owner: "groups are not correctly sorted by title/recent") | **By the name as shown:** A–Z by the full name as on the card ("Alexander Borodin" under A), no longer by surname; Unknown composer last |
+| D310 | What a profile keeps (owner: "multiple people use this program and want to track their progress individually, so we will need profiles") | **Progress + personal:** each profile has its run and practice history, sight-reading statistics, favorites, last played, each piece's setup and segments, and its personal settings (difficulty and tempo ramp, auto-save, sight-reading setup, song sort, language, theme colours); audio, MIDI, display, timing (calibration), file browser and key bindings stay shared |
+| D311 | The library | **Shared:** one library for everyone; favorites and last played are the profile's (profiles/<id>/pieces/<hash>.ini) |
+| D312 | Switching | **Main menu + remember:** mtrain opens with the last profile used; the main menu shows "Playing as <name>", which leads to the Profiles screen (switch, new, rename, delete) |
+| D314 | The profile UI (owner: "we want a simple dropdown where i can either switch the account or select the last UI item of the dropdown to create a new profile and then you type directly into there the name"; "move it to the top left and make it slide open downwards when hovered"; "the element should be connected to the bottom element that slides out"; no square shapes) | **Dropdown at the main menu's top left:** the profile's name, one rounded shape that grows downwards while hovered (or after a click / Enter): the profiles (a click switches), last "+ New profile", which becomes a name field in place. No separate screen, no descriptions |
+| D315 | Rename and delete | **Right-click a profile** (F2 / Delete on it with the keyboard): Rename turns the row into a name field; Delete turns it into a field where the profile's exact name must be typed (strict confirmation). The only profile can't be deleted; deleting the one playing switches to another first |
+| D313 | Existing data | **First profile, renamable:** everything there becomes profile 1, named after the system user ("Player 1" without one) |
 
 ---
 
@@ -1020,6 +1026,15 @@ wait/train mode in playing regular pieces so we can know if we are below or abov
 
 ### Round 71 (2026-11-30): composer group order
 - **D308 Title order of the groups:** **By name as shown** · Surname, shown first ("Bach, Johann Sebastian").
+
+### Round 72 (2026-11-30): profiles
+- **D310 Per profile:** **Progress + personal (rec)** · Progress only · Everything (settings and bindings too).
+- **D311 Library:** **Shared (rec)** · Per profile.
+- **D312 Switching:** **Main menu + remember (rec)** · Picker at start · Settings only.
+- **D313 Existing data:** **First profile, renamable (rec)** · Ask a name on start.
+Owner on the first UI (a Profiles screen with explanations): "the UI is bad ... we want a simple dropdown" → D314.
+- **D315 Rename/delete:** Icons on each row (rec) · **Right-click a row** · Only on the current.
+- **D315 Strict confirmation:** **Type the name (rec)** · Confirm dialog · Hold to delete.
 
 ## 4. Pending proposals
 

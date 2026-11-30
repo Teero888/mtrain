@@ -1149,3 +1149,26 @@ parts of PV177-PV179 no longer apply.)
 ## Song select sort in the config (D291; 2026-11-30)
 - **PV245 Kept sort:** `[songs] sort = title | last_played`, default title; changed by the sort buttons, read each time
   Song select opens, saved with the other settings when mtrain closes.
+
+## Profiles (D310-D313; 2026-11-30)
+- **PV246 Storage:** `~/.local/share/mtrain/profiles/<id>/` with `profile.ini` ([profile] name + the personal
+  sections [gameplay], [replays], [sight], [songs], [interface], [theme]), `runs.csv`, `practice.csv`, `sight.csv`,
+  `sight_notes.csv`, and `pieces/<hash>.ini` ([piece] favorite, last_played; [play]; [segment.N]). The id is a
+  number (1, 2, ...) that never changes; the name is free text. `settings.ini` keeps the shared sections and
+  `[profile] current`. Personal settings found in settings.ini (from before profiles) count until the profile saves
+  its own; a new profile starts with the defaults.
+- **PV247 Migration:** on the first start without a profiles folder: the four history files move into profile 1;
+  from every piece.ini, `favorite`, `last_played`, [play] and [segment.N] move into the profile's pieces file (the
+  rest stays). Once only.
+- **PV248 The dropdown (D314):** at (20, 20), 280 px wide; one rounded shape in the secondary buttons' colour with the name,
+  which grows downwards with a thin border when open (the name keeps its colour, a rounded highlight on hover);
+  it slides open in about 0.2 s (the list is clipped while it grows; the rows have no background of their own). Open while the mouse is over the name or the open list, after a click / Enter on
+  the name until a click elsewhere or Esc, while a field in it is being typed in, and while the right-click menu is
+  open. The profile playing is marked ✓ and highlighted. The main menu's buttons get no clicks under it.
+- **PV249 Fields and right-click menu (D315):** a small panel at the mouse with Rename and Delete (Delete greyed out for
+  the only profile). The field's hint: "Name", or "Type <name> to delete". Enter confirms; Esc, or a click elsewhere,
+  cancels. A new profile is switched to at once and the dropdown closes.
+- **PV250 Switching:** saves the settings and the open piece's setup to the profile leaving, then loads the other's
+  settings (language and colours apply at once), history, sight-reading statistics, favourites and last played.
+  Song select's open groups and search stay as they were.
+- **PV251 Removing a piece** deletes its file in every profile's pieces folder; its runs stay in the history files.
