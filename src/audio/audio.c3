@@ -26,7 +26,8 @@ const uint DEFAULT_SAMPLE_RATE = 48000;
 // D110: 2 x 128 frames = 256 (5.3 ms at 48 kHz), the smallest buffer PipeWire's PulseAudio layer actually runs
 // at (its minimum quantum for these streams is 256); smaller requests are granted but cannot lower the delay.
 // miniaudio's old default here was 3 x 256 = 768 frames (16 ms), still used if the device refuses ours.
-const uint DEFAULT_PERIOD = 128;
+// Android: 2 x 256 (10.7 ms); 128-frame blocks crackled in dense passages on a phone (FluidSynth missed deadlines).
+const uint DEFAULT_PERIOD = env::ANDROID ? 256 : 128;
 const uint DEFAULT_PERIODS = 2;
 const uint FALLBACK_PERIOD = 256;
 const uint FALLBACK_PERIODS = 3;

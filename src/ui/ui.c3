@@ -144,6 +144,8 @@ struct Ui
 	int mod_keys;        // held modifier keys, bit k = GLFW key LEFT_SHIFT + k (left/right shift, ctrl, alt, super)
 	float drag_last_x;   // slider drag (D95): mouse x last frame and the unclamped value
 	float drag_value;
+	bool slider_pending;  // touch: a slider pressed but not moved yet (a scroll of the list may still take it)
+	float slider_press_x, slider_press_y;
 	// Multi-click detection (D92 double/triple click).
 	double last_click_time;
 	float last_click_x, last_click_y;
@@ -459,7 +461,11 @@ fn void Ui.end_frame(&self)
 		self.focus = 0;
 		self.keyboard_for = 0; // a tap elsewhere puts the on-screen keyboard away
 	}
-	if (!self.in.down) self.active = 0;
+	if (!self.in.down)
+	{
+		self.active = 0;
+		self.slider_pending = false;
+	}
 	if (self.focus != self.edit.id) self.edit = {}; // the focused field went away or lost focus
 }
 

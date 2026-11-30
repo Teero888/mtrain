@@ -406,6 +406,7 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D341 | Linux release downloads | **Both:** an AppImage (SDL3, FluidSynth and the other libraries inside; built on Ubuntu 22.04 with linuxdeploy) and a tarball (bin/mtrain + resources, the system's libraries) |
 | D342 | Android release signing | **A release key in GitHub secrets** (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS), so releases update in place; versionCode = the workflow's run number |
 | D343 | When CI runs | **Every push and pull request** (Linux and Android builds, unit tests) **and published releases** (each job attaches its files to the release); every run keeps the files as artifacts (the owner freed the Actions storage: "we want the artifacts"). The ALSA sequencer tests skip on machines without /dev/snd/seq |
+| D344 | VSync on Android (owner: "yes vsync on by default"; changes PV289) | **On by default on Android** (frames at the screen's refresh rate instead of about 220 fps, which loaded the CPU and heated the phone); the desktop default stays off (D30) |
 
 ---
 
@@ -1116,6 +1117,7 @@ Owner: "set up github actions to compile for linux and android and uploading the
 - **D341 Linux format:** AppImage (rec) · Tarball, system libraries · **Both**.
 - **D342 APK signing:** **Release key in secrets (rec)** · Debug key in secrets · Unsigned APK.
 - **D343 Triggers:** **Releases + every push (rec)** · Releases only.
+Owner, after the sheet / audio fixes on the phone: "yes vsync on by default" → D344 (asked in chat).
 
 ## 4. Pending proposals
 

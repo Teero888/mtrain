@@ -34,7 +34,7 @@ struct Settings
 	// [display]
 	WindowMode window_mode;
 	int fps_cap;             // -1 = auto (monitor refresh + 100, D30), 0 = unlimited, > 0 = fixed
-	bool vsync;              // D30: off by default
+	bool vsync;              // D30: off by default (D344: on on Android)
 	float ui_scale;          // D61: multiplier on the monitor content scale
 	bool show_fps;           // D108/D109: FPS and frame-time graph in the top-right corner
 	float sheet_zoom;        // D138: sheet music size, 1 = grand staff about a third of the screen height
@@ -87,7 +87,7 @@ fn void Settings.set_defaults(&self)
 	*self = {
 		.window_mode = WINDOWED,
 		.fps_cap = -1,
-		.vsync = false,
+		.vsync = env::ANDROID, // D30; D344: on by default on Android
 		.ui_scale = 1,
 		.sheet_zoom = 1,
 		.play_keyboard = false,

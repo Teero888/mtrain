@@ -187,8 +187,33 @@ fn bool Ui.slider(&self, String label, float* value, float min, float max, Strin
 		self.drag_last_x = self.in.mx;
 		// D95: a Shift+click keeps the value and starts a fine drag; a plain click jumps to the mouse.
 		self.drag_value = self.fine_drag() ? *value : min + (self.in.mx - track.x) / track.w * (max - min);
+		// Touch: nothing changes until the finger moves sideways (or lets go: a tap), so a finger that lands on a
+		// slider to scroll the list doesn't set it (the list takes vertical drags, touch_scroll).
+		if (self.touch)
+		{
+			self.slider_pending = true;
+			self.slider_press_x = self.in.mx;
+			self.slider_press_y = self.in.my;
+		}
 	}
-	if (self.active == id && self.in.down && track.w > 0)
+	if (self.active == id && self.slider_pending)
+	{
+		float sx = math::abs(self.in.mx - self.slider_press_x);
+		float sy = math::abs(self.in.my - self.slider_press_y);
+		if (!self.in.down || (sx > TOUCH_SLOP && sx > sy))
+		{
+			self.slider_pending = false;
+			self.drag_last_x = self.in.mx;
+			self.drag_value = min + (self.in.mx - track.x) / track.w * (max - min);
+			float v = math::clamp(self.drag_value, lo, hi);
+			if (v != *value)
+			{
+				*value = v;
+				changed = true;
+			}
+		}
+	}
+	if (self.active == id && self.in.down && track.w > 0 && !self.slider_pending)
 	{
 		// Drags are relative so Shift can be pressed or released mid-drag without a jump. The unclamped
 		// drag_value lets the knob stay under the mouse after dragging past an end and coming back.

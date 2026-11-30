@@ -133,6 +133,41 @@ fn void slider_drag_sets_value() @test
 	h.end();
 }
 
+// Touch: a finger landing on a slider doesn't move it (it may be scrolling the list): only a tap or a sideways drag does.
+fn void touch_slider_waits_for_a_tap_or_sideways_drag() @test
+{
+	Harness h;
+	h.init();
+	defer h.destroy();
+	h.u.touch = true;
+	float v = 0;
+	float track_x = 220;
+	float track_w = 1280 - 220 - 100 - 16;
+	h.begin(track_x + track_w * 0.25f, 20, press: true).slider("Tempo", &v, 0, 100);
+	h.end();
+	assert(v == 0, "a press alone changes nothing: %f", v);
+	h.begin(track_x + track_w * 0.25f, 20, release: true).slider("Tempo", &v, 0, 100);
+	h.end();
+	assert(v > 24.9f && v < 25.1f, "a tap sets it: %f", v);
+	// A sideways drag sets it to where the finger is.
+	h.begin(track_x + track_w * 0.5f, 20, press: true).slider("Tempo", &v, 0, 100);
+	h.end();
+	h.begin(track_x + track_w * 0.8f, 22).slider("Tempo", &v, 0, 100);
+	h.end();
+	assert(v > 79.9f && v < 80.1f, "dragged: %f", v);
+	h.begin(track_x + track_w * 0.8f, 22, release: true).slider("Tempo", &v, 0, 100);
+	h.end();
+	// The list took the press (touch_scroll makes itself active): the slider keeps its value.
+	h.begin(track_x + track_w * 0.1f, 20, press: true).slider("Tempo", &v, 0, 100);
+	h.end();
+	h.u.active = 1;
+	h.begin(track_x + track_w * 0.1f, 300).slider("Tempo", &v, 0, 100);
+	h.end();
+	h.begin(track_x + track_w * 0.1f, 300, release: true).slider("Tempo", &v, 0, 100);
+	h.end();
+	assert(v > 79.9f && v < 80.1f, "a scroll that started on it leaves it alone: %f", v);
+}
+
 fn void slider_shift_drags_slower() @test
 {
 	Harness h;

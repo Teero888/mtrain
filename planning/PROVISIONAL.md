@@ -1288,5 +1288,11 @@ desktop, but **none of it has run on a device yet**. `scripts/android/build.sh`,
   paths in Settings are plain text). Quit stays.
 - **PV288 Fallback fonts (D117):** instead of fontconfig, `/system/fonts`, Roboto and Noto Sans first, no emoji,
   serif or mono fonts.
-- **PV289 Unchanged on Android:** vsync off and the FPS cap (D30), the language (English until changed), the
+- **PV289 Unchanged on Android:** the FPS cap (D30; vsync is on by default there, D344), the language (English until changed), the
   sample rate (48 kHz) and the low-latency audio profile.
+- **PV290 Sliders on touch screens:** a press only arms a slider; it moves on a sideways drag (past the 10-unit slop)
+  or a tap, so a finger scrolling the Settings list over "Sheet music size" no longer sets it (on the owner's phone
+  the sheet came out about three times too big).
+- **PV291 Android audio buffer:** 2 x 256 frames (10.7 ms at 48 kHz) instead of the desktop's 2 x 128; 128-frame
+  blocks crackled in dense passages on the owner's phone. AAudio's buffer is set by mtrain (allowSetBufferCapacity),
+  where AAudio's own default had been about 50 ms in total.
