@@ -413,6 +413,8 @@ fn void library_last_played_and_remove() @test
 	Library lib;
 	lib.init(dir)!!;
 	defer lib.free();
+	String profile = string::tformat("%s/profiles/1", dir);
+	lib.set_profile(profile);
 	String hash = lib.add_file(midi_path)!!;
 	defer free(hash);
 	assert(lib.find(hash).last_played == 0, "never played");
@@ -420,12 +422,15 @@ fn void library_last_played_and_remove() @test
 	Library again;
 	again.init(dir)!!;
 	defer again.free();
+	assert(again.find(hash).last_played == 0, "D311: no profile, not played");
+	again.set_profile(profile);
 	assert(again.find(hash) && again.find(hash).last_played > 0, "last played read back");
 	String piece_dir = lib.find(hash).dir.tcopy();
 	lib.remove(hash)!!;
 	assert(lib.entries.len() == 0 && !lib.find(hash), "gone from the library");
 	assert(!file::is_dir(piece_dir), "its folder is deleted");
 	assert(file::is_file(midi_path), "the original file stays");
+	assert(!file::is_file(string::tformat("%s/pieces/%s.ini", profile, hash)), "D311: the profile's data for it too");
 }
 
 <* Older MIDI files write text in Windows-1252: titles come out as UTF-8 ("Fantasie über"); UTF-8 stays as it is. *>
@@ -534,6 +539,8 @@ fn void library_favorites_edits_and_meta_refresh() @test
 	Library lib;
 	lib.init(dir)!!;
 	defer lib.free();
+	String profile = string::tformat("%s/profiles/1", dir);
+	lib.set_profile(profile);
 	String hash = lib.add_file(midi_path)!!;
 	defer free(hash);
 	library::Entry* e = lib.find(hash);
@@ -551,6 +558,7 @@ fn void library_favorites_edits_and_meta_refresh() @test
 	Library again;
 	again.init(dir)!!;
 	defer again.free();
+	again.set_profile(profile);
 	e = again.find(hash);
 	assert(e.title == "Sonate KV 330 – 1. Satz" && e.composer == "Wolfgang Amadeus Mozart", "read again: %s", e.title);
 	assert(e.favorite, "favourite kept");

@@ -96,7 +96,7 @@ fn void App.play_record_run(&self)
 	RunRecord* best = self.history.best(&rec);
 	p.had_best = best != null;
 	if (best) p.prev_best = best.accuracy;
-	if (catch err = self.history.add(self.data_dir, &rec)) io::eprintfn("saving the run failed: %s", err);
+	if (catch err = self.history.add(self.profile_dir, &rec)) io::eprintfn("saving the run failed: %s", err);
 }
 
 <*
@@ -119,7 +119,7 @@ fn void App.play_log_practice(&self)
 		.mode = rated ? key.kind : "listen", .detailed = true, .from_bar = key.from_bar, .to_bar = key.to_bar,
 		.hands = key.hands, .attempt = attempt, .finished = finished,
 	};
-	if (catch err = self.history.add_practice(self.data_dir, &s)) io::eprintfn("saving practice time failed: %s", err);
+	if (catch err = self.history.add_practice(self.profile_dir, &s)) io::eprintfn("saving practice time failed: %s", err);
 }
 
 <*

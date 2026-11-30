@@ -198,7 +198,7 @@ fn bool App.play_practice_action(&self, Action a)
 }
 
 // ---------------------------------------------------------------------------------------------
-// piece.ini: [segment.N] name, from, to, right, left, tempo (bars in playing order, from 0)
+// The profile's pieces/<hash>.ini (D311): [segment.N] name, from, to, right, left, tempo (bars in playing order, from 0)
 
 fn void App.play_load_segments(&self, IniDoc* doc)
 {

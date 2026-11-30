@@ -237,7 +237,7 @@ fn void App.sight_open(&self)
 	if (!ss.ready)
 	{
 		ss.stats.init();
-		ss.stats.load(self.data_dir);
+		ss.stats.load(self.profile_dir);
 		ss.lo_text.init(mem);
 		ss.hi_text.init(mem);
 		ss.note = "".copy(mem);
@@ -350,8 +350,8 @@ fn void App.sight_finish(&self)
 {
 	SightScreen* ss = &self.sight;
 	ss.rec = ss.round.record((long)time::now().to_seconds());
-	if (catch err = sight::append_round(self.data_dir, &ss.rec)) io::eprintfn("saving sight.csv failed: %s", err);
-	if (catch err = ss.stats.save(self.data_dir)) io::eprintfn("saving sight_notes.csv failed: %s", err);
+	if (catch err = sight::append_round(self.profile_dir, &ss.rec)) io::eprintfn("saving sight.csv failed: %s", err);
+	if (catch err = ss.stats.save(self.profile_dir)) io::eprintfn("saving sight_notes.csv failed: %s", err);
 	// The slowest prompts (a wrong try first counts as slower).
 	foreach (&w : ss.worst) w.free();
 	ss.worst_count = 0;
@@ -518,7 +518,7 @@ fn void App.draw_sight_history(&self, gfx::Rect panel, Setup* s)
 	Ui* u = &self.ui;
 	List{RoundRecord} same;
 	same.tinit();
-	foreach (&r : sight::load_rounds_temp(self.data_dir)) if (r.setup.same(s)) same.push(*r);
+	foreach (&r : sight::load_rounds_temp(self.profile_dir)) if (r.setup.same(s)) same.push(*r);
 	if (same.len() == 0)
 	{
 		u.label(i18n::tr("sight.no_rounds"), u.theme.text_dim, 15);
@@ -712,7 +712,7 @@ fn void App.draw_sight_results(&self)
 	u.text_in(&self.fonts.bold, i18n::tr("sight.progress"), { 40, gy, w - 80, 24 }, 18, t.text, 0);
 	List{RoundRecord} same;
 	same.tinit();
-	foreach (&x : sight::load_rounds_temp(self.data_dir)) if (x.setup.same(&r.setup)) same.push(*x);
+	foreach (&x : sight::load_rounds_temp(self.profile_dir)) if (x.setup.same(&r.setup)) same.push(*x);
 	self.draw_ms_chart({ 100, gy + 40, w - 200, math::max(60.0f, h - gy - 140) }, same.array_view());
 	u.push_layout({ 40, h - 80, w - 80, u.theme.widget_h });
 	u.begin_row(u.theme.widget_h);

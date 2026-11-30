@@ -3,7 +3,7 @@
 <*
  XDG directories (D42) and the resource directory.
    config: $XDG_CONFIG_HOME/mtrain  (default ~/.config/mtrain)  settings, bindings
-   data:   $XDG_DATA_HOME/mtrain    (default ~/.local/share/mtrain)  library, history, replays
+   data:   $XDG_DATA_HOME/mtrain    (default ~/.local/share/mtrain)  library (songs/), profiles (D310: history and the rest per person)
    cache:  $XDG_CACHE_HOME/mtrain   (default ~/.cache/mtrain)  glyph atlas cache (D78)
 *>
 module mtrain::store::paths;

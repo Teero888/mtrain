@@ -200,7 +200,7 @@ fn void App.draw_settings(&self)
 	u.begin_row(u.theme.widget_h);
 	if (u.button(i18n::tr("settings.save"), 0, true))
 	{
-		if (catch err = s.save(self.config_dir))
+		if (catch err = s.save(self.config_dir, self.profile_dir))
 		{
 			self.set_status(string::tformat(i18n::tr("settings.save_failed"), err), true);
 		}
@@ -211,7 +211,7 @@ fn void App.draw_settings(&self)
 	}
 	if (u.button(i18n::tr("settings.reload")))
 	{
-		s.load(self.config_dir);
+		s.load(self.config_dir, self.profile_dir);
 		self.reset_color_fields();
 		changed = true;
 	}

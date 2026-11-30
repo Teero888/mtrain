@@ -6,9 +6,9 @@
  next to a piece.ini with metadata. The hash keys all per-piece data (history, segments, overrides), so a
  piece imported twice is recognised. Only files that import successfully are added.
 
- piece.ini also keeps whether the piece is a favourite (D290) and whether its title and composer were edited
- (D287); `meta` is the version of the metadata reading it was imported with: older pieces are read again once
- (D288), unless edited.
+ piece.ini also keeps whether its title and composer were edited (D287); `meta` is the version of the metadata
+ reading it was imported with: older pieces are read again once (D288), unless edited. Whether a piece is a
+ favourite (D290) and when it was played last are the profile's (D311: profiles/<id>/pieces/<hash>.ini).
 *>
 module mtrain::library;
 import mtrain::score, mtrain::importer, mtrain::store, mtrain::store::paths;
@@ -50,13 +50,17 @@ fn void Entry.free(&self)
 
 struct Library
 {
+	String data_dir;
 	String songs_dir;
+	String profile_dir; // D311: the profile whose favourites and last played the entries show
 	List{Entry} entries;
 }
 
 fn void? Library.init(&self, String data_dir)
 {
 	*self = {};
+	self.data_dir = data_dir.copy(mem);
+	self.profile_dir = "".copy(mem);
 	self.songs_dir = paths::join(mem, data_dir, "songs");
 	paths::ensure_dir(self.songs_dir)!;
 	self.entries.init(mem);
@@ -68,6 +72,37 @@ fn void Library.free(&self)
 	foreach (&e : self.entries) e.free();
 	self.entries.free();
 	free(self.songs_dir);
+	free(self.data_dir);
+	free(self.profile_dir);
+}
+
+<* D311: the entries show this profile's favourites and last played. *>
+fn void Library.set_profile(&self, String profile_dir)
+{
+	free(self.profile_dir);
+	self.profile_dir = profile_dir.copy(mem);
+	foreach (&e : self.entries) self.read_personal(e);
+}
+
+fn void Library.read_personal(&self, Entry* e)
+{
+	e.favorite = false;
+	e.last_played = 0;
+	if (!self.profile_dir.len) return;
+	IniDoc doc = store::load_piece_doc(self.profile_dir, e.hash);
+	defer doc.free();
+	e.favorite = doc.get_bool("piece", "favorite") ?? false;
+	e.last_played = doc.get_int("piece", "last_played") ?? 0;
+}
+
+<* Writes one [piece] key of the profile's file for the piece. *>
+fn void Library.save_personal(&self, Entry* e, String key, String value)
+{
+	if (!self.profile_dir.len) return;
+	IniDoc doc = store::load_piece_doc(self.profile_dir, e.hash);
+	defer doc.free();
+	doc.set("piece", key, value);
+	if (catch err = store::save_piece_doc(self.profile_dir, e.hash, &doc)) io::eprintfn("saving %s's data failed: %s", e.hash, err);
 }
 
 fn String hex(char[] bytes, Allocator allocator) @private
@@ -121,7 +156,6 @@ fn void Library.scan(&self)
 				.original_name = (doc.get("piece", "original_name") ?? "").copy(mem),
 				.original_path = (doc.get("piece", "original_path") ?? "").copy(mem),
 				.imported = doc.get_int("piece", "imported") ?? 0,
-				.last_played = doc.get_int("piece", "last_played") ?? 0,
 				.notes = (int)(doc.get_int("piece", "notes") ?? 0),
 				.right_notes = (int)(doc.get_int("piece", "right_notes") ?? 0),
 				.left_notes = (int)(doc.get_int("piece", "left_notes") ?? 0),
@@ -129,7 +163,6 @@ fn void Library.scan(&self)
 				.range_lo = (int)(doc.get_int("piece", "range_lo") ?? 0),
 				.range_hi = (int)(doc.get_int("piece", "range_hi") ?? 0),
 				.duration_s = doc.get_float("piece", "duration_s") ?? 0,
-				.favorite = doc.get_bool("piece", "favorite") ?? false,
 				.edited = doc.get_bool("piece", "edited") ?? false,
 			};
 			e.file = paths::join(mem, dir, e.original_name);
@@ -148,6 +181,7 @@ fn void Library.scan(&self)
 				String ini = paths::join(tmem, dir, "piece.ini");
 				if (catch err = store::write_atomic(ini, doc.to_string(tmem))) io::eprintfn("saving %s failed: %s", ini, err);
 			}
+			self.read_personal(&e);
 			self.entries.push(e);
 		}
 	};
@@ -272,7 +306,7 @@ fn void Library.set_favorite(&self, String hash, bool on)
 	Entry* e = self.find(hash);
 	if (!e) return;
 	e.favorite = on;
-	self.save_keys(e, { "favorite" }, { on ? "true" : "false" });
+	self.save_personal(e, "favorite", on ? "true" : "false");
 }
 
 <* D287: the title and composer as the player wrote them; the file's own are not read again. *>
@@ -301,18 +335,13 @@ fn void Library.touch_played(&self, String hash)
 	e.last_played = (long)time::now().to_seconds();
 	@pool()
 	{
-		String path = paths::join(tmem, e.dir, "piece.ini");
-		IniDoc doc;
-		if (catch doc.load(path)) return;
-		defer doc.free();
-		doc.set_int("piece", "last_played", e.last_played);
-		if (catch err = store::write_atomic(path, doc.to_string(tmem))) io::eprintfn("saving %s failed: %s", path, err);
+		self.save_personal(e, "last_played", string::tformat("%d", e.last_played));
 	};
 }
 
 <*
- D177: removes a piece: its library folder (the copied file, piece.ini with its segments and anything else
- kept for it). The original file is never touched.
+ D177: removes a piece: its library folder (the copied file, piece.ini and anything else kept for it) and every
+ profile's setup and segments for it (D311). The original file is never touched.
 *>
 fn void? Library.remove(&self, String hash)
 {
@@ -330,6 +359,7 @@ fn void? Library.remove(&self, String hash)
 		}
 		(void)path::rmdir(path::tnew(dir)!!);
 	};
+	store::remove_piece_everywhere(self.data_dir, hash.tcopy());
 	self.scan();
 }
 

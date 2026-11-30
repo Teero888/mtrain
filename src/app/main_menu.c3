@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 <*
- The main menu (D124, D174): the logo on top and six big buttons below it: Play (song select), Sight-reading
- (D295), Import (the file browser), Settings (with Diagnostics: MIDI monitor, audio test), Bindings, Quit. Debug builds add a small
+ The main menu (D124, D174): who is playing at the top left (D314: the profiles slide open under it), the logo on top
+ and six big buttons below
+ it: Play (song select), Sight-reading (D295), Import (the file browser), Settings (with Diagnostics: MIDI monitor,
+ audio test), Bindings, Quit. Debug builds add a small
  Developer button for the test screens. Navigable by keyboard and MIDI like every menu (D98-D100).
 *>
 module mtrain::app;
@@ -35,6 +37,10 @@ fn void App.draw_main_menu(&self)
 	self.r.glyph(&self.fonts.music, clef.cp, lx - clef.x0 * csp, clef_origin, 4 * csp, u.theme.accent);
 	self.r.text(&self.fonts.bold, "mtrain", lx + clef_w + 14, base - self.fonts.bold.ascender(size), size, u.theme.text);
 	y += logo_h + 40;
+	// D314: what lies under the profile menu (in a small window) gets no clicks.
+	bool under = u.mouse_over(self.profile_menu_rect(20, 20)) || self.profiles.ctx_open;
+	UiInput saved_in;
+	if (under) saved_in = u.suspend_input();
 	// The buttons, big (only here).
 	Theme saved = u.theme;
 	u.theme.widget_h = bh;
@@ -59,6 +65,8 @@ fn void App.draw_main_menu(&self)
 	}
 	u.pop_layout();
 	u.theme = saved;
+	if (under) u.resume_input(saved_in);
+	self.draw_profile_menu(20, 20); // D314
 }
 
 <* Where Esc (D58 back) goes from a screen: menu screens to the main menu, diagnostics to Settings, test screens

@@ -248,15 +248,27 @@ fn void App.play_new_session(&self, double at)
 	self.play_flush();
 }
 
-<* D158 setup per piece in piece.ini [play]; with segments: the saved segments (once the timeline is built). *>
+<* The library piece open (its folder's name), "" for a file outside the library. *>
+fn String App.play_hash(&self)
+{
+	String dir = self.play_screen.dir;
+	if (!dir.len || !self.profile_dir.len) return "";
+	if (try slash = dir.rindex_of_char('/')) return dir[slash + 1..];
+	return dir;
+}
+
+<*
+ D158 setup per piece ([play]); with segments: the saved segments (once the timeline is built). D311: both are the
+ profile's, in profiles/<id>/pieces/<hash>.ini.
+*>
 fn void App.play_load_options(&self, bool segments = false)
 {
 	PlayScreen* p = &self.play_screen;
-	if (!p.dir.len) return;
+	String hash = self.play_hash();
+	if (!hash.len) return;
 	@pool()
 	{
-		IniDoc doc;
-		if (catch doc.load(paths::join(tmem, p.dir, "piece.ini"))) return;
+		IniDoc doc = store::load_piece_doc(self.profile_dir, hash);
 		defer doc.free();
 		if (segments)
 		{
@@ -281,12 +293,11 @@ fn void App.play_load_options(&self, bool segments = false)
 fn void App.play_save_options(&self)
 {
 	PlayScreen* p = &self.play_screen;
-	if (!p.dir.len) return;
+	String hash = self.play_hash();
+	if (!hash.len) return;
 	@pool()
 	{
-		String path = paths::join(tmem, p.dir, "piece.ini");
-		IniDoc doc;
-		if (catch doc.load(path)) return;
+		IniDoc doc = store::load_piece_doc(self.profile_dir, hash);
 		defer doc.free();
 		doc.set("play", "right", p.hands[Hand.RIGHT.ordinal].key);
 		doc.set("play", "left", p.hands[Hand.LEFT.ordinal].key);
@@ -297,7 +308,7 @@ fn void App.play_save_options(&self)
 		doc.set_int("play", "to", p.seg_b);
 		IniDoc out = self.play_with_segments(&doc);
 		defer out.free();
-		if (catch err = store::write_atomic(path, out.to_string(tmem))) io::eprintfn("saving %s failed: %s", path, err);
+		if (catch err = store::save_piece_doc(self.profile_dir, hash, &out)) io::eprintfn("saving the setup of %s failed: %s", hash, err);
 	};
 }
 

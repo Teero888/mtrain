@@ -28,6 +28,7 @@ struct Options
 	bool calibrate;       // --calibrate: open the calibration wizard (self-tests)
 	bool cal_bot;         // --cal-bot (with --calibrate): taps along by itself (self-tests)
 	bool sight_start;     // --sight-start (with --selftest sight): start a round at once (self-tests)
+	bool profile_menu;    // --profile-menu: the main menu with the profile dropdown open (self-tests)
 	bool sight_bot;       // --sight-bot (with --sight-start): plays the prompts by itself, some wrong first (self-tests)
 	String play_info;     // --play-info <what>: open the symbol info of the first such symbol (D178; self-tests)
 	bool play_bar;        // --play-bar: open the control bar as Enter does (D212; self-tests)
@@ -67,6 +68,7 @@ fn Options parse_args(String[] args)
 			case "--cal-bot": o.cal_bot = true;
 			case "--sight-start": o.sight_start = true;
 			case "--sight-bot": o.sight_bot = true;
+			case "--profile-menu": o.profile_menu = true;
 			case "--pick-color": if (has_next) o.pick_color = args[++i];
 			case "--sheet-measure": if (has_next) o.sheet_measure = args[++i].to_int() ?? 0;
 			case "--size":
@@ -117,6 +119,7 @@ struct App
 	Settings settings;      // step f, ~/.config/mtrain/settings.ini
 	String config_dir;
 	String data_dir;
+	String profile_dir;      // D310: data/profiles/<id> of the profile playing
 	String resource_dir;
 	SettingsScreenState settings_screen;
 	Language[] languages;    // D284: those in resources/i18n, for the list in Settings
@@ -127,6 +130,7 @@ struct App
 	LibraryScreenState library_screen;
 	SongSelect songs;       // milestone 2 step 6
 	SightScreen sight;      // D295
+	ProfileMenu profiles;   // D312/D314: the main menu's profile dropdown
 	Screen last_screen;     // the screen of the previous frame
 	FileBrowser browser;    // D87 in-app file browser (modal)
 	SheetTestState sheet_test; // milestone 2 step 1
@@ -193,7 +197,9 @@ fn void? App.init(&self)
 	self.bindings.load(self.config_dir);
 	self.bindings_screen.capturing = -1;
 	self.library.init(self.data_dir)!;
-	self.history.load(self.data_dir);
+	self.profile_dir = "".copy(mem);
+	self.profile_open_startup()!;
+	self.history.load(self.profile_dir);
 	self.calib.errs.init(mem);
 	self.library_screen.init();
 	self.songs.init();
@@ -347,13 +353,14 @@ fn void App.destroy(&self)
 	self.play_log_practice(); // D222: a run going on when mtrain closes
 	self.play_screen.free();
 	// Settings changed through hot keys or screens (F11, MIDI sources, ...) persist across runs.
-	if (catch err = self.settings.save(self.config_dir)) io::eprintfn("saving settings failed: %s", err);
+	if (catch err = self.settings.save(self.config_dir, self.profile_dir)) io::eprintfn("saving settings failed: %s", err);
 	if (catch err = self.bindings.save(self.config_dir)) io::eprintfn("saving bindings failed: %s", err);
 	self.bindings.free();
 	self.library_screen.free();
 	self.songs.free();
 	self.library.free();
 	self.sight.free();
+	self.profiles.free();
 	self.history.free();
 	self.calib.errs.free();
 	i18n::free_languages(self.languages);
@@ -375,6 +382,7 @@ fn void App.destroy(&self)
 	self.settings.free_strings();
 	free(self.config_dir);
 	free(self.data_dir);
+	free(self.profile_dir);
 	free(self.resource_dir);
 }
 
@@ -514,6 +522,10 @@ fn void App.run_actions(&self)
 				else if (self.screen == SIGHT && (self.ui.focus == 0 || self.sight.running()))
 				{
 					self.sight_back();
+				}
+				else if (self.screen == MENU && self.profiles_back())
+				{
+					// D314: the dropdown closed (or its field, or the right-click menu)
 				}
 				else if (self.screen == SETTINGS && self.settings_screen.picker_open && self.ui.focus == 0)
 				{

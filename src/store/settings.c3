@@ -70,6 +70,8 @@ struct Settings
 	int sight_chord;         // 1-4
 	int sight_span;          // semitones
 	int sight_length;        // prompts per round
+	// [profile] D312: the profile mtrain opens with (shared; the rest of [profile] is in profile.ini)
+	String profile;
 	// [songs]
 	String songs_sort;       // D291: title | last_played
 	// [interface]
@@ -115,6 +117,7 @@ fn void Settings.set_defaults(&self)
 		.sight_span = 12,
 		.sight_length = 30,
 		.songs_sort = "title".copy(mem),
+		.profile = "".copy(mem),
 		.language = "en".copy(mem),
 		.last_folder = "".copy(mem),
 		.colors = default_colors(),
@@ -152,8 +155,8 @@ fn ThemeColors default_colors()
 
 fn void Settings.free_strings(&self)
 {
-	String[10] owned = { self.audio_backend, self.soundfont, self.disabled_sources, self.language, self.last_folder,
-	                     self.last_keyboard, self.key_ranges, self.sight_clef, self.sight_acc, self.songs_sort };
+	String[11] owned = { self.audio_backend, self.soundfont, self.disabled_sources, self.language, self.last_folder,
+	                     self.last_keyboard, self.key_ranges, self.sight_clef, self.sight_acc, self.songs_sort, self.profile };
 	foreach (s : owned)
 	{
 		if (s.ptr) free(s);
@@ -168,6 +171,7 @@ fn void Settings.free_strings(&self)
 	self.sight_clef = {};
 	self.sight_acc = {};
 	self.songs_sort = {};
+	self.profile = {};
 }
 
 fn void replace(String* s, String v) @private
@@ -207,6 +211,7 @@ fn void Settings.apply_doc(&self, IniDoc* doc)
 	if (try v = doc.get("sight", "clef")) replace(&self.sight_clef, v);
 	if (try v = doc.get("sight", "accidentals")) replace(&self.sight_acc, v);
 	if (try v = doc.get("songs", "sort")) replace(&self.songs_sort, v);
+	if (try v = doc.get("profile", "current")) replace(&self.profile, v);
 	if (try v = doc.get("sight", "lowest")) if (try n = score::parse_note_name(v)) self.sight_lo = n;
 	if (try v = doc.get("sight", "highest")) if (try n = score::parse_note_name(v)) self.sight_hi = n;
 	if (try v = doc.get_int("sight", "chord")) self.sight_chord = (int)math::clamp(v, 1L, 4L);
@@ -302,6 +307,7 @@ fn void Settings.to_doc(&self, IniDoc* doc)
 	doc.set_comment("songs", "Song select: sort title | last_played");
 	doc.set("songs", "sort", self.songs_sort);
 	doc.set("interface", "language", self.language);
+	doc.set("profile", "current", self.profile);
 	doc.set_comment("files", "File browser: last folder shown, hidden files");
 	doc.set("files", "last_folder", self.last_folder);
 	doc.set_bool("files", "show_hidden", self.show_hidden);
@@ -314,27 +320,99 @@ fn void Settings.to_doc(&self, IniDoc* doc)
 
 fn String settings_path(Allocator allocator, String config_dir) => paths::join(allocator, config_dir, "settings.ini");
 
-<* Loads settings from the config dir; a missing file just means defaults. *>
-fn void Settings.load(&self, String config_dir)
+fn bool is_personal_section(String name)
+{
+	foreach (p : PERSONAL_SECTIONS) if (p == name) return true;
+	return false;
+}
+
+<* A copy of doc's personal sections (personal) or of the others. *>
+fn IniDoc filter_doc(IniDoc* doc, bool personal) @private
+{
+	IniDoc out;
+	out.init();
+	foreach (&sec : doc.sections)
+	{
+		if (is_personal_section(sec.name) != personal) continue;
+		if (sec.comment.len) out.set_comment(sec.name, sec.comment);
+		foreach (&e : sec.entries) out.set(sec.name, e.key, e.value);
+	}
+	return out;
+}
+
+<*
+ Loads settings: the defaults, settings.ini from the config dir, then the profile's own (D310; profile_dir "" = none).
+ Missing files just mean defaults. Personal settings still in settings.ini (from before profiles) count until the
+ profile has its own.
+*>
+fn void Settings.load(&self, String config_dir, String profile_dir = "")
 {
 	self.set_defaults();
 	IniDoc doc;
 	@pool()
 	{
-		if (catch doc.load(settings_path(tmem, config_dir))) return;
+		if (catch doc.load(settings_path(tmem, config_dir))) doc.init();
 	};
 	defer doc.free();
 	self.apply_doc(&doc);
+	if (profile_dir.len) self.load_personal(profile_dir);
 }
 
-fn void? Settings.save(&self, String config_dir)
+<* The profile's own settings on top (those it doesn't have stay as they are). *>
+fn void Settings.load_personal(&self, String profile_dir)
+{
+	IniDoc doc;
+	@pool()
+	{
+		if (catch doc.load(paths::join(tmem, profile_dir, "profile.ini"))) return;
+	};
+	defer doc.free();
+	IniDoc mine = filter_doc(&doc, true);
+	defer mine.free();
+	self.apply_doc(&mine);
+}
+
+<* D310: another profile: the personal settings go back to the defaults, then that profile's are read. *>
+fn void Settings.switch_personal(&self, String profile_dir)
+{
+	Settings d;
+	d.set_defaults();
+	defer d.free_strings();
+	IniDoc all;
+	d.to_doc(&all);
+	defer all.free();
+	IniDoc defaults = filter_doc(&all, true);
+	defer defaults.free();
+	self.apply_doc(&defaults);
+	self.load_personal(profile_dir);
+}
+
+<* settings.ini gets the shared settings, the profile's profile.ini its own (its name and anything else kept). *>
+fn void? Settings.save(&self, String config_dir, String profile_dir = "")
 {
 	IniDoc doc;
 	self.to_doc(&doc);
 	defer doc.free();
+	IniDoc shared = filter_doc(&doc, false);
+	defer shared.free();
 	@pool()
 	{
-		doc.save(settings_path(tmem, config_dir))!;
+		(profile_dir.len ? &shared : &doc).save(settings_path(tmem, config_dir))!;
+		if (!profile_dir.len) return;
+		String ini = paths::join(tmem, profile_dir, "profile.ini");
+		IniDoc old;
+		if (catch old.load(ini)) old.init();
+		defer old.free();
+		IniDoc out = filter_doc(&old, false); // [profile] name and anything a newer mtrain wrote
+		defer out.free();
+		IniDoc mine = filter_doc(&doc, true);
+		defer mine.free();
+		foreach (&sec : mine.sections)
+		{
+			if (sec.comment.len) out.set_comment(sec.name, sec.comment);
+			foreach (&e : sec.entries) out.set(sec.name, e.key, e.value);
+		}
+		write_atomic(ini, out.to_string(tmem))!;
 	};
 }
 

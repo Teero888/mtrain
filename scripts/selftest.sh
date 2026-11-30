@@ -189,9 +189,13 @@ fi
 
 # The same screens in German (D281): longer words must still fit their panels (the file browser isn't checked for
 # that in either language yet).
+# The language is the profile's (D310): the German runs get a copy of the data with it set there.
 mkdir -p "$xdg/config-de/mtrain"
 printf '[interface]\nlanguage = de\n'"$sight_ini" > "$xdg/config-de/mtrain/settings.ini"
-for shot in menu songs settings bindings library midi audio history play-results play-info calibrate browser sight sight-results; do
+rm -rf "$xdg/data-de"
+cp -r "$xdg/data" "$xdg/data-de"
+sed -i 's/^language = .*/language = de/' "$xdg/data-de/mtrain/profiles/1/profile.ini"
+for shot in menu songs settings bindings library midi audio history play-results play-info calibrate browser sight sight-results profile-menu; do
 	log="build/shots/de-$shot.log"
 	case $shot in
 		history) args=(--play "$xdg/data/mtrain/songs/selftest/notation.musicxml" --history) ;;
@@ -200,12 +204,13 @@ for shot in menu songs settings bindings library midi audio history play-results
 		calibrate) args=(--calibrate) ;;
 		browser) args=(--browse test/data) ;;
 		sight-results) args=(--selftest sight --sight-start --sight-bot) ;;
+		profile-menu) args=(--profile-menu) ;;
 		*) args=(--selftest "$shot") ;;
 	esac
 	frames=60
 	[[ $shot == play-results ]] && frames=1400
 	[[ $shot == sight-results ]] && frames=2500
-	if XDG_CONFIG_HOME="$PWD/$xdg/config-de" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \
+	if XDG_CONFIG_HOME="$PWD/$xdg/config-de" XDG_DATA_HOME="$PWD/$xdg/data-de" XDG_CACHE_HOME="$PWD/$xdg/cache" \
 	   xvfb-run -a -s "-screen 0 1280x720x24" "$bin" "${args[@]}" --null-audio --frames "$frames" \
 	   --screenshot "build/shots/de-$shot.png" >"$log" 2>&1 && { [[ $shot == browser ]] || ! grep -q '^layout:' "$log"; }; then
 		echo "ok    de-$shot"
