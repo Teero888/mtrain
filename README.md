@@ -8,8 +8,35 @@ each run and watch your accuracy and tempo improve over time. Click any symbol i
 
 ## Download
 
-Each [release](https://github.com/Teero888/mtrain/releases) has an AppImage and a tarball for Linux (x86_64) and an
-APK for Android.
+Check the [releases](https://github.com/Teero888/mtrain/releases).
+
+## Screenshots
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="https://github.com/user-attachments/assets/d44ba584-3fc8-4156-85ce-c3f07d54bf95" alt="Screenshot 1" width="100%" />
+      <br />
+      <sub>Setup before playing </sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="https://github.com/user-attachments/assets/7d5fdf4a-880a-4019-8343-5a155775f564" alt="Screenshot 2" width="100%" />
+      <br />
+      <sub>Sight reading training mode</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="https://github.com/user-attachments/assets/d535618a-73f1-4389-b52b-799329b8fd8a" alt="Screenshot 3" width="100%" />
+      <br />
+      <sub>Playing with scoring</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="https://github.com/user-attachments/assets/cdb8c82e-c5e5-4b21-a622-8bf3047daa48" alt="Screenshot 4" width="100%" />
+      <br />
+      <sub>Statistics</sub>
+    </td>
+  </tr>
+</table>
 
 ## Build
 
