@@ -1,6 +1,6 @@
 # Builds mtrain for Linux (tarball + AppImage), Windows (x64, ARM64) and Android (APK) on every push and pull request,
-# runs the unit tests and keeps the files as the run's artifacts; when a GitHub release is published, the Linux and
-# Android jobs also attach them to it (Windows: once packaging exists, step 7 of planning/WINDOWS_PLAN.md).
+# runs the unit tests and keeps the files as the run's artifacts; when a GitHub release is published, every job also
+# attaches them to it.
 # Release signing (Android): secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS; without
 # them (pull requests from forks) the APK is signed with a throwaway debug key.
 name: build
@@ -82,34 +82,24 @@ jobs:
         run: gh release upload "$GITHUB_REF_NAME" build/dist/* --clobber --repo "$GITHUB_REPOSITORY"
 
   windows:
-    # D348: native runners, D354: x64 and ARM64 (D359: both built on x64). Not attached to releases yet (packaging is step 7 of
-    # planning/WINDOWS_PLAN.md); the run's artifact is a folder to unzip and run on a Windows PC.
+    # D348: native runners, D354: x64 and ARM64. D359: both built on x64 with the x64 c3c; c3c's own ARM64 build stopped
+    # without a message on the windows-11-arm runner, and ARM64's unit tests can't run on x64 (the x64 job runs them).
+    name: windows-${{ matrix.arch }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: x64
-            runner: windows-latest
-            target: mtrain-windows
-            c3_zip: c3-windows.zip
-            c3_sha256: 72437e98d127f41cb8ba0e6b760f14f9f40551e130c661a0859dc8a94bb2197b
             msvc_arch: amd64
-            cl: ""
-          # D359: cross-compiled on x64 with the x64 c3c and MSVC's ARM64 tools; c3c's own ARM64 build stopped
-          # without a message on the windows-11-arm runner. Its unit tests can't run on x64 (the x64 job runs them).
           - arch: arm64
-            runner: windows-latest
-            target: mtrain-windows-arm64
-            c3_zip: c3-windows.zip
-            c3_sha256: 72437e98d127f41cb8ba0e6b760f14f9f40551e130c661a0859dc8a94bb2197b
             msvc_arch: amd64_arm64
-            # c3c looks for an ARM64-hosted cl.exe (bin\Hostarm64\arm64), which the x64 runner doesn't have
-            cl: 'bin\Hostx64\arm64\cl.exe'
-    runs-on: ${{ matrix.runner }}
+    runs-on: windows-latest
+    env:
+      C3_WINDOWS_SHA256: 72437e98d127f41cb8ba0e6b760f14f9f40551e130c661a0859dc8a94bb2197b
     steps:
       - uses: actions/checkout@v4
 
-      # cl.exe and link.exe on PATH for c3c (C sources and linking)
+      # cl.exe, rc.exe and link.exe on PATH for c3c (C sources, icon, linking)
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: ${{ matrix.msvc_arch }}
@@ -117,8 +107,8 @@ jobs:
       - name: C3 compiler
         shell: bash
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/c3.zip" "https://github.com/c3lang/c3c/releases/download/$C3_VERSION/${{ matrix.c3_zip }}"
-          echo "${{ matrix.c3_sha256 }}  $RUNNER_TEMP/c3.zip" | sha256sum -c -
+          curl -fsSL -o "$RUNNER_TEMP/c3.zip" "https://github.com/c3lang/c3c/releases/download/$C3_VERSION/c3-windows.zip"
+          echo "$C3_WINDOWS_SHA256  $RUNNER_TEMP/c3.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/c3.zip" -d "$RUNNER_TEMP"
           cygpath -w "$RUNNER_TEMP/c3" >> "$GITHUB_PATH"
 
@@ -126,22 +116,32 @@ jobs:
         shell: bash
         run: scripts/windows/get-deps.sh ${{ matrix.arch }}
 
+      - name: Version
+        shell: bash
+        run: |
+          if [[ $GITHUB_EVENT_NAME == release ]]; then v=${GITHUB_REF_NAME#v}; else v=dev-${GITHUB_SHA::7}; fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+
       # pwsh, not Git Bash: Git Bash's /usr/bin/link would shadow MSVC's link.exe
       - name: Build
         shell: pwsh
-        run: |
-          $cc = @()
-          if ('${{ matrix.cl }}') { $cc = '--cc', (Join-Path $env:VCToolsInstallDir '${{ matrix.cl }}') }
-          c3c @cc build ${{ matrix.target }}
+        run: scripts/windows/build.ps1 ${{ matrix.arch }}
 
-      - name: Test folder
-        shell: bash
+      - name: Unit tests
+        if: matrix.arch == 'x64'
+        shell: pwsh
         run: |
-          d=build/dist/mtrain-windows-${{ matrix.arch }}
-          mkdir -p "$d"
-          cp build/mtrain.exe build/windows/${{ matrix.arch }}/bin/*.dll "$d/"
-          cp -r resources "$d/"
-          cp LICENSE README.md "$d/"
+          $env:PATH = "$PWD\build\windows\x64\bin;$env:PATH"
+          c3c test mtrain-windows
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+
+      - name: Package
+        shell: bash
+        run: scripts/windows/package.sh "$VERSION" ${{ matrix.arch }}
 
       - uses: actions/upload-artifact@v4
         with:
@@ -149,12 +149,12 @@ jobs:
           path: build/dist/*
           if-no-files-found: error
 
-      - name: Unit tests
-        if: matrix.arch == 'x64'
-        shell: pwsh
-        run: |
-          $env:PATH = "$PWD\build\windows\${{ matrix.arch }}\bin;$env:PATH"
-          c3c test ${{ matrix.target }}
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" build/dist/* --clobber --repo "$GITHUB_REPOSITORY"
 
   android:
     runs-on: ubuntu-24.04

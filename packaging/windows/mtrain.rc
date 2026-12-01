@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Teero888
+// The exe's icon (Explorer, Start menu, taskbar; SDL also uses an exe's first icon for its windows).
+// Made by scripts/android/make_icon.py; compiled by scripts/windows/build.ps1.
+1 ICON "mtrain.ico"

@@ -1382,3 +1382,20 @@ desktop, but **none of it has run on a device yet**. `scripts/android/build.sh`,
 - **PV319 Frame pacing on Windows:** the first capped frame sets the system timer to 1 ms (timeBeginPeriod; Windows
   drops it when mtrain ends), and the busy-wait covers the last 2 ms instead of 1.5 ms. Without this, Windows' default
   15.6 ms sleep would cut a 240 fps cap to about 64 fps.
+
+## Windows port, step 7 (2026-12-01)
+
+- **PV320 Windows layout:** the zip and the install folder hold mtrain.exe, the DLLs and resources/ side by side, so
+  resource_dir also tries <executable dir>/resources (after <executable dir>/../resources for Linux's bin/mtrain).
+- **PV321 Exe icon:** make_icon.py also writes packaging/windows/mtrain.ico (16 to 256 px, the Android launcher's
+  rounded square); scripts/windows/build.ps1 compiles packaging/windows/mtrain.rc with rc.exe and links it in with
+  -z. SDL uses the exe's first icon for its windows.
+- **PV322 Windows build script:** scripts/windows/build.ps1 <arch> (used by CI) also names the cross cl.exe when the
+  developer shell's host differs from the target, instead of a per-architecture value in the workflow.
+- **PV323 Packaging script:** scripts/windows/package.sh (Git Bash like get-deps.sh, not the plan's package.ps1) zips
+  a top-level mtrain/ folder with 7-Zip and runs Inno Setup 6 (installed with choco in CI when the runner lacks it).
+- **PV324 Installer:** one fixed AppId for all versions and architectures (a new installer updates the old install);
+  English and German wizard; resources/ is cleared before files are copied; the uninstaller leaves %APPDATA%\mtrain
+  alone; "Launch mtrain" at the end.
+- **PV325 Job names:** the Windows jobs are named windows-x64 / windows-arm64; values both share (runner, C3 zip and
+  checksum) left the matrix, because GitHub lists every matrix value in a job's name.

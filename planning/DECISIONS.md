@@ -1147,6 +1147,13 @@ Owner: "x64 windows compiles successfully but the arm target fails". c3c's nativ
 message on the windows-11-arm runner, while mtrain builds for ARM64 with the Linux c3c.
 - **D359 ARM64 build:** **Cross-compile on x64 runner (rec)** · Diagnose native first · Drop ARM64 for now.
 
+### Round 83 (2026-12-01): Windows release packaging
+Owner: "does the release workflow already include everything? then i would merge and do a new release after testing".
+- **D360 Downloads:** **Zip + installer (rec)** · Zip only for now.
+- **D361 Installer scope:** **Per-user (rec)**, all users still selectable in the installer · All users.
+- **D362 Installer extras:** **Desktop icon (optional, unchecked)** · File associations (not chosen).
+- **D363 Code signing:** **None for now (rec)** · Get a certificate.
+
 ## 4. Pending proposals
 
 None. All proposals from the planning session (P01–P12) were decided in rounds 13–16 (D49–D62). PV47 (menu

@@ -103,7 +103,8 @@ fn String? executable_path() @private
 
 <*
  Locates the read-only resource directory (fonts, translations):
- $MTRAIN_RESOURCES, then <executable dir>/../resources, then ./resources.
+ $MTRAIN_RESOURCES, then <executable dir>/../resources (Linux: bin/mtrain), then <executable dir>/resources
+ (Windows: mtrain.exe beside it), then ./resources.
 *>
 fn String? resource_dir(Allocator allocator)
 {
@@ -117,6 +118,8 @@ fn String? resource_dir(Allocator allocator)
 		{
 			sz slash = exe.rindex_of_char('/') ?? 0;
 			String candidate = string::tformat("%s/../resources", exe[:slash]);
+			if (file::is_dir(candidate)) return candidate.copy(allocator);
+			candidate = string::tformat("%s/resources", exe[:slash]);
 			if (file::is_dir(candidate)) return candidate.copy(allocator);
 		}
 		if (file::is_dir("resources")) return "resources".copy(allocator);

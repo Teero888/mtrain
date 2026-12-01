@@ -49,11 +49,10 @@ a real Windows PC, x64 and ARM64.
 7. **Packaging and CI** (D348, D349)
    - `build.yml`: a `windows` job on `windows-latest` for x64 and ARM64 (ARM64 cross-compiled, D359) that installs c3c for
      Windows, runs build-deps, builds, runs `c3c test`, then packages.
-   - `scripts/windows/package.ps1` builds `mtrain-<ver>-windows-<arch>.zip` (exe, DLLs, resources, LICENSE, README)
-     and `mtrain-<ver>-windows-<arch>-setup.exe` (Inno Setup: Start-menu entry, uninstaller). Both are attached to
-     releases.
-   - README: Windows download and build sections. Unsigned binaries trigger a SmartScreen warning (code signing is
-     still to be decided).
+   - `scripts/windows/package.sh` builds `mtrain-<ver>-windows-<arch>.zip` (exe, DLLs, resources, LICENSE, README)
+     and `mtrain-<ver>-windows-<arch>-setup.exe` (Inno Setup: per user, Start-menu entry, optional desktop icon,
+     uninstaller; D360–D362). Both are attached to releases.
+   - README: Windows download and build sections. Unsigned (D363): SmartScreen warns, the README explains it.
 8. **Testing on the real PC** (D353)
    - Launchkey input and hot-plug, sustain, SysEx bindings.
    - High-DPI and mixed-DPI monitors, fullscreen/borderless, GL on Intel/AMD/NVIDIA.
@@ -61,6 +60,4 @@ a real Windows PC, x64 and ARM64.
 
 ## Still to raise with the owner when the step comes up
 - First-run SoundFont prompt: its wording, where it appears, and whether it links to a SoundFont download page.
-- Installer details: per-user or all-users install, desktop icon, file associations for .mid/.musicxml/.mxl.
-- Code signing (none for now, or a certificate).
 - ARM64 fallback if the c3c or FluidSynth ARM64 builds aren't available.
