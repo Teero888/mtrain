@@ -31,9 +31,10 @@ if (( installer )); then
 	iscc=$(command -v iscc || true)
 	[[ -n $iscc ]] || iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
 	[[ -x $iscc ]] || { echo "Inno Setup 6 (iscc) is missing" >&2; exit 1; }
-	# "-" options, not "/": Git Bash would turn "/Q" and "/D..." into Windows paths
-	"$iscc" -Q "-DAppVersion=$version" "-DArch=$arch" "-DSourceDir=$(cygpath -w "$dist/mtrain")" \
-		"-DOutputDir=$(cygpath -w "$dist")" "$(cygpath -w packaging/windows/mtrain.iss)"
+	# "-" options, not "/": Git Bash would turn "/Q" and "/D..." into Windows paths. Absolute paths: iscc resolves
+	# relative ones from the .iss file's folder.
+	"$iscc" -Q "-DAppVersion=$version" "-DArch=$arch" "-DSourceDir=$(cygpath -aw "$dist/mtrain")" \
+		"-DOutputDir=$(cygpath -aw "$dist")" "$(cygpath -aw packaging/windows/mtrain.iss)"
 	echo "built $dist/$name-setup.exe"
 fi
 rm -rf "${dist:?}/mtrain"
