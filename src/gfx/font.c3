@@ -204,7 +204,7 @@ fn Glyph* Font.glyph(&self, uint codepoint)
 	return self.glyph_lookup(codepoint);
 }
 
-fn Glyph* Font.glyph_lookup(&self, uint codepoint) @private
+fn Glyph* Font.glyph_lookup(&self, uint codepoint)
 {
 	if (try g = self.glyphs.get_ref(codepoint)) return g;
 	bool big = (codepoint & BIG_GLYPH) != 0;
