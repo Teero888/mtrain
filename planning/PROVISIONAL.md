@@ -1435,3 +1435,13 @@ settings 145 → 49, play 60 → 4, menu 16 → 2.
   panel).
 - **PV333 fit_left:** the folder rows' shortened paths are found by a binary search instead of measuring once per
   character.
+
+## Specks in glyphs (2026-12-02)
+
+Owner: "why are there artifacts in the font rendering" (grey dots where the strokes of 1, 7 and m join).
+- **PV334 Distances to the real outline:** fonts build glyphs from overlapping contours, and the SDF generator measured
+  the distance to every contour edge, including those buried inside the overlap. The outline is now cut into
+  half-pixel pieces and only pieces with the inside on one side and the outside on the other count for the distance
+  (consecutive ones merged back into one segment); inside/outside still comes from the whole outline. Glyph
+  generation costs about 15-30 % more (ASCII in Nunito: 96 → 123 ms, then cached on disk). The glyph cache version
+  goes to 5, so old caches are rebuilt.

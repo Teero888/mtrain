@@ -117,6 +117,61 @@ static void seg_cubic(MtSegList* l, float x0, float y0, float c1x, float c1y, fl
 	}
 }
 
+// Non-zero winding number of the outline around (qx, qy): a ray towards +x, half-open in y.
+static int winding_at(const MtSegList* l, float qx, float qy)
+{
+	int winding = 0;
+	for (int s = 0; s < l->count; s++)
+	{
+		MtSeg g = l->segs[s];
+		if ((g.y0 <= qy && g.y1 > qy) || (g.y1 <= qy && g.y0 > qy))
+		{
+			float xi = g.x0 + (qy - g.y0) / (g.y1 - g.y0) * (g.x1 - g.x0);
+			if (xi > qx) winding += g.y1 > g.y0 ? 1 : -1;
+		}
+	}
+	return winding;
+}
+
+// The parts of the outline that are its real boundary. Fonts often build a glyph from overlapping contours (a stem and
+// the arch of an "m", the flag and stem of a "1"); the edges inside the overlap are no boundary, and measuring the
+// distance to them put grey specks into the glyph. The outline is cut into pieces of at most half a pixel, and a piece
+// is kept when one side of it is inside the glyph and the other outside; a segment's kept pieces in a row stay one
+// segment.
+static MtSegList boundary_pieces(const MtSegList* l)
+{
+	MtSegList out = { 0, 0, 0 };
+	const float eps = 0.05f;
+	for (int s = 0; s < l->count; s++)
+	{
+		MtSeg g = l->segs[s];
+		float dx = g.x1 - g.x0, dy = g.y1 - g.y0;
+		float len = sqrtf(dx * dx + dy * dy);
+		if (len <= 0) continue;
+		float nx = -dy / len * eps, ny = dx / len * eps;
+		int n = (int)ceilf(len / 0.5f);
+		int run = -1; // first piece of the boundary run being collected (-1: none)
+		for (int k = 0; k <= n; k++)
+		{
+			int keep = 0;
+			if (k < n)
+			{
+				float mx = g.x0 + dx * (k + 0.5f) / n, my = g.y0 + dy * (k + 0.5f) / n;
+				keep = (winding_at(l, mx + nx, my + ny) != 0) != (winding_at(l, mx - nx, my - ny) != 0);
+			}
+			if (keep && run < 0) run = k;
+			if (!keep && run >= 0)
+			{
+				// Consecutive boundary pieces go back in as one segment (the distance loop costs per segment).
+				float t0 = (float)run / n, t1 = (float)k / n;
+				seg_add(&out, g.x0 + dx * t0, g.y0 + dy * t0, g.x0 + dx * t1, g.y0 + dy * t1);
+				run = -1;
+			}
+		}
+	}
+	return out;
+}
+
 // Returns a malloc'ed bitmap (free with mt_font_free_bitmap), or 0 for glyphs without an outline.
 unsigned char* mt_font_glyph_sdf(MtFont* f, float scale, int glyph, int padding, unsigned char onedge,
                                  float dist_scale, int* w, int* h, int* xoff, int* yoff)
@@ -163,6 +218,9 @@ unsigned char* mt_font_glyph_sdf(MtFont* f, float scale, int glyph, int padding,
 	int bw = ix1 - ix0, bh = iy1 - iy0;
 	unsigned char* out = (unsigned char*)malloc((size_t)bw * bh);
 	if (!out) { free(l.segs); return 0; }
+	// Distances to the boundary only; inside or outside from the whole outline.
+	MtSegList edge = boundary_pieces(&l);
+	const MtSegList* dist = edge.count > 0 ? &edge : &l;
 
 	for (int j = 0; j < bh; j++)
 	{
@@ -171,10 +229,9 @@ unsigned char* mt_font_glyph_sdf(MtFont* f, float scale, int glyph, int padding,
 		{
 			float qx = ix0 + i + 0.5f;
 			float best = 1e30f;
-			int winding = 0;
-			for (int s = 0; s < l.count; s++)
+			for (int s = 0; s < dist->count; s++)
 			{
-				MtSeg g = l.segs[s];
+				MtSeg g = dist->segs[s];
 				// Squared distance from the pixel centre to the segment.
 				float dx = g.x1 - g.x0, dy = g.y1 - g.y0;
 				float len2 = dx * dx + dy * dy;
@@ -183,19 +240,15 @@ unsigned char* mt_font_glyph_sdf(MtFont* f, float scale, int glyph, int padding,
 				float ex = g.x0 + t * dx - qx, ey = g.y0 + t * dy - qy;
 				float d2 = ex * ex + ey * ey;
 				if (d2 < best) best = d2;
-				// Non-zero winding: count crossings of a ray towards +x (half-open in y).
-				if ((g.y0 <= qy && g.y1 > qy) || (g.y1 <= qy && g.y0 > qy))
-				{
-					float xi = g.x0 + (qy - g.y0) / (g.y1 - g.y0) * dx;
-					if (xi > qx) winding += g.y1 > g.y0 ? 1 : -1;
-				}
 			}
+			int winding = winding_at(&l, qx, qy);
 			float d = sqrtf(best);
 			float val = onedge + (winding != 0 ? d : -d) * dist_scale;
 			out[(size_t)j * bw + i] = (unsigned char)(val < 0 ? 0 : (val > 255 ? 255 : val));
 		}
 	}
 	free(l.segs);
+	free(edge.segs);
 	*w = bw; *h = bh; *xoff = ix0; *yoff = iy0;
 	return out;
 }

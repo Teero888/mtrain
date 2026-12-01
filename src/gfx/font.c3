@@ -37,8 +37,9 @@ const int ATLAS_SIZE = 4096;   // 16 MB: room for the big variants of a whole pi
 const int MAX_SHELVES = 512;
 const uint CACHE_MAGIC = 0x46445353; // "SSDF"
 // 2: own SDF generator (csrc/font_shim.c); 3: big variants (BIG_GLYPH); 4: glyphs lost to a full atlas are
-// never saved (version 3 caches could hold them as blank).
-const uint CACHE_VERSION = 4;
+// never saved (version 3 caches could hold them as blank); 5: distances only to the outline's real boundary (no specks
+// where contours overlap).
+const uint CACHE_VERSION = 5;
 
 faultdef FONT_LOAD_FAILED, ATLAS_FULL, BAD_CACHE;
 
