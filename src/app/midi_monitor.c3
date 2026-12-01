@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Teero888
 module mtrain::app;
 import mtrain::gfx, mtrain::ui, mtrain::midi, mtrain::i18n, mtrain::bind;
-import std::io, std::math, std::time::clock, std::collections::list;
+import std::io, std::math, std::time::clock, std::collections::list, std::os::env;
 
 const int MIDI_LOG_SIZE = 200;
 
@@ -110,13 +110,21 @@ fn void App.draw_midi_monitor(&self)
 	Midi* m = self.midi;
 
 	u.begin_panel({ x, 40, left_w, h }, i18n::tr("diag.sources"));
-	u.label(string::tformat(i18n::tr("diag.client"), m.client_id, m.in_port, m.out_port),
-	        u.theme.text_dim, 15);
+	if (env::WIN32)
+	{
+		u.label(i18n::tr("diag.winmm"), u.theme.text_dim, 15);
+	}
+	else
+	{
+		u.label(string::tformat(i18n::tr("diag.client"), m.client_id, m.in_port, m.out_port), u.theme.text_dim, 15);
+	}
 	if (m.sources.len() == 0) u.label(i18n::tr("diag.no_sources"), u.theme.text_dim);
 	foreach (i, &p : m.sources)
 	{
 		bool on = p.connected;
-		if (u.toggle(string::tformat("%s: %s##src%d", p.client_name, p.port_name, i), &on))
+		String shown = p.client_name == p.port_name ? p.client_name : string::tformat("%s: %s", p.client_name, p.port_name);
+		if (p.in_use) shown = string::tformat("%s  %s", shown, i18n::tr("diag.in_use")); // Windows: another program has it
+		if (u.toggle(string::tformat("%s##src%d", shown, i), &on))
 		{
 			m.set_connected(p, on);
 			// Remembered in settings.ini so it stays off after replugging / restarting (step f).

@@ -1357,3 +1357,22 @@ desktop, but **none of it has run on a device yet**. `scripts/android/build.sh`,
   same toggle and Ctrl+H.
 - **PV311 Backslashes on screen:** the path field, "not found" messages and the folders in Settings show "\" on
   Windows; typed paths may use either. Explorer gets the "\" form.
+
+## Windows port, step 5 (2026-12-01)
+
+- **PV312 WinMM devices:** each input device is a source with one port, kept by name (WinMM's device numbers shift
+  on hot-plug). A second device with the same name shows as "Name (2)". Hot-plug is noticed by comparing the device
+  list twice a second, since WinMM sends no notice.
+- **PV313 Event times:** WinMM's millisecond stamp plus the smallest stamp-to-callback delay seen so far. This drops
+  the callback's jitter, is never later than the callback, and lets the offset creep up by 0.1 ms per second to
+  follow clock drift. To be checked on the owner's PC (step 6).
+- **PV314 SysEx:** four 1 KB buffers per device, re-queued from the callback (as RtMidi does). Longer messages span
+  buffers and are joined by the parser (D118).
+- **PV315 MIDI out:** every output port except software synths (the Microsoft GS Wavetable Synth), opened on the first
+  send so mtrain doesn't hold them otherwise.
+- **PV316 Device in use:** a device another program has shows "(in use by another program)" in the MIDI monitor, is
+  logged, and is tried again on each rescan. There is no notice outside the MIDI monitor yet.
+- **PV317 Source names in the MIDI monitor:** a port named like its device shows the name once ("Launchkey MK4 49"
+  instead of "Launchkey MK4 49: Launchkey MK4 49"); this also affects Android.
+- **PV318 SDL struct check:** csrc/sdl_check.c uses a negative-size array instead of _Static_assert, which MSVC's
+  C compiler only knows with /std:c11. This was the first CI failure.
