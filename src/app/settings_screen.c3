@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Teero888
 module mtrain::app;
 import mtrain::gfx, mtrain::ui, mtrain::store, mtrain::store::dirs, mtrain::i18n;
-import std::io, std::math;
+import std::io, std::math, std::collections::list;
 
 <* Settings test screen (step f): folders, live-editable settings, Save / Reload / Defaults. *>
 struct SettingsScreenState
@@ -302,13 +302,26 @@ fn void App.folder_row(&self, String name, String folder)
 fn String fit_left(Font* f, String s, float size, float width)
 {
 	if (f.measure(s, size) <= width) return s;
-	for (sz i = 1; i < s.len; i++)
+	// Where characters start (after the first); the later the text starts, the narrower: a binary search for the
+	// earliest start that fits.
+	List{sz} starts;
+	starts.tinit();
+	for (sz i = 1; i < s.len; i++) if ((s[i] & 0xC0) != 0x80) starts.push(i);
+	sz lo = 0;
+	sz hi = starts.len(); // starts.len(): only "…"
+	while (lo < hi)
 	{
-		if ((s[i] & 0xC0) == 0x80) continue; // inside a UTF-8 character
-		String t = string::tformat("…%s", s[i..]);
-		if (f.measure(t, size) <= width) return t;
+		sz mid = (lo + hi) / 2;
+		if (f.measure(string::tformat("…%s", s[starts[mid]..]), size) <= width)
+		{
+			hi = mid;
+		}
+		else
+		{
+			lo = mid + 1;
+		}
 	}
-	return "…";
+	return lo == starts.len() ? "…" : string::tformat("…%s", s[starts[lo]..]);
 }
 
 <* Opens the picker (D188) on colour i. *>

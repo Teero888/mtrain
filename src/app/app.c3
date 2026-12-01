@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Teero888
 module mtrain::app;
 import mtrain::gfx, mtrain::gfx::png, mtrain::store, mtrain::store::paths, mtrain::store::dirs, mtrain::ui, mtrain::midi, mtrain::audio, mtrain::i18n, mtrain::bind, mtrain::library, mtrain::play, mtrain::stats;
-import std::io, std::math, std::thread, std::os::env, std::time::clock;
+import std::io, std::math, std::thread, std::os::env, std::time::clock, std::sort, std::collections::list;
 
 <* Command-line options (PV10). *>
 struct Options
@@ -34,6 +34,7 @@ struct Options
 	bool play_bar;        // --play-bar: open the control bar as Enter does (D212; self-tests)
 	String pick_color;    // --pick-color <key>: open the colour picker on this theme colour (D188; self-tests)
 	int sheet_measure;    // --sheet-measure N: start the sheet test screen at measure N
+	bool frame_report;    // --frame-report: at exit, print how long frames took (building them, the swap; profiling)
 }
 
 fn Options parse_args(String[] args)
@@ -62,6 +63,7 @@ fn Options parse_args(String[] args)
 			case "--play-start": if (has_next) o.play_start = args[++i];
 			case "--play-info": if (has_next) o.play_info = args[++i];
 			case "--play-bar": o.play_bar = true;
+			case "--frame-report": o.frame_report = true;
 			case "--play-bot": o.play_bot = true;
 			case "--history": o.history = true;
 			case "--calibrate": o.calibrate = true;
@@ -138,6 +140,8 @@ struct App
 	Fonts fonts;
 	Ui ui;
 	FrameLimiter limiter;
+	List{float[2]} frame_report; // --frame-report: per frame, ms building it and ms in the swap
+	double[6] fill_report;       // --frame-report: sums of the renderer's area per kind, quads and draw calls
 	FrameClock frame_clock;  // with vsync: even frame times (the swaps return unevenly)
 	long frame_ns;           // the time this frame is drawn for (monotonic ns; 0 before the first and in the background)
 	ScreenAwake awake;       // D268: the monitor stays on while the piano is in use
@@ -202,6 +206,7 @@ fn void? App.init(&self)
 	self.win = gfx::create("mtrain", self.opt.width, self.opt.height)!;
 	self.awake.init();
 	self.r.init()!;
+	self.r.count_area = self.opt.frame_report;
 	self.fonts.load()!;
 	self.ui.init(&self.r, &self.fonts.regular, &self.fonts.semibold, &self.fonts.bold);
 	self.ui.clipboard_window = self.win;
@@ -324,8 +329,41 @@ fn void? App.init(&self)
 	self.last_time = gfx::time();
 }
 
+<* --frame-report: mean, median and 95th percentile of building a frame and of its swap, the first 30 frames left out
+   (loading, glyph atlas). *>
+fn void App.print_frame_report(&self)
+{
+	sz skip = 30;
+	if (self.frame_report.len() <= skip) return;
+	float[2][] all = self.frame_report.array_view()[skip..];
+	foreach (k, what : (String[2]){ "build", "swap" })
+	{
+		float[] v = mem::new_array(float, all.len);
+		defer free(v);
+		double sum = 0;
+		foreach (i, f : all)
+		{
+			v[i] = f[k];
+			sum += f[k];
+		}
+		sort::quicksort(v);
+		io::printfn("frame %s: mean %.2f ms, median %.2f, p95 %.2f, max %.2f (%d frames)", what, sum / v.len, v[v.len / 2],
+		            v[v.len * 95 / 100], v[v.len - 1], v.len);
+	}
+	double n = self.frame_report.len();
+	double screen = (double)self.win.fb_w * self.win.fb_h;
+	io::printfn("frame fill (screens' worth of pixels per frame): solid %.2f, rounded %.2f, glyphs %.2f, texture %.2f; %.0f quads, %.1f draw calls",
+	            self.fill_report[0] / n / screen, self.fill_report[1] / n / screen, self.fill_report[2] / n / screen,
+	            self.fill_report[3] / n / screen, self.fill_report[4] / n, self.fill_report[5] / n);
+}
+
 fn void App.destroy(&self)
 {
+	if (self.opt.frame_report)
+	{
+		self.print_frame_report();
+		self.frame_report.free();
+	}
 	if (self.opt.audio_stress && self.audio)
 	{
 		io::printfn("audio stress: %d callbacks, longest %.3f ms of a %.2f ms period", self.audio.callbacks.load(),
@@ -429,6 +467,7 @@ fn void App.main_loop(&self)
 		self.frame_ms[self.frame_ms_pos] = self.dt * 1000;
 		self.frame_ms_pos = (self.frame_ms_pos + 1) % (int)self.frame_ms.len;
 
+		long build_start = (long)clock::now();
 		self.handle_global_keys();
 		self.update_midi();
 		if (self.opt.audio_stress) self.audio_stress_step(now);
@@ -459,7 +498,16 @@ fn void App.main_loop(&self)
 			if (last && self.ui.overflows > 0) io::eprintfn("layout: content overflows %d panel(s)", self.ui.overflows);
 		};
 		self.keep_screen_awake(now);
+		long swap_start = (long)clock::now();
 		self.win.swap();
+		if (self.opt.frame_report)
+		{
+			if (!self.frame_report.allocator) self.frame_report.init(mem);
+			self.frame_report.push({ (float)(swap_start - build_start) / 1e6f, (float)((long)clock::now() - swap_start) / 1e6f });
+			for (int k = 0; k < 4; k++) self.fill_report[k] += self.r.area[k];
+			self.fill_report[4] += self.r.quads;
+			self.fill_report[5] += self.r.draw_calls;
+		}
 		if (last) break;
 		self.limiter.wait();
 	}

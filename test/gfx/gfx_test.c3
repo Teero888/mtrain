@@ -119,6 +119,8 @@ fn void nunito_is_kerned() @test
 	float d = av - (apart - 5.5f);
 	assert(d < 0.01f && d > -0.01f, "AV %f vs A + V %f", av, apart);
 	assert(f.measure("To", size) < f.measure("T", size) + f.measure("o", size), "To is tightened");
+	// The second time comes from the kerning cache, with the same result.
+	assert(f.measure("AV", size) == av);
 	// Caret placement uses the same kerned positions: the boundary after "A" in "AV" is at A's advance.
 	assert(f.index_at("AV", size, f.measure("A", size) - 1) == 1);
 }

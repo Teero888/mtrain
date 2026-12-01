@@ -1413,3 +1413,25 @@ phone, with vsync off i get about 200 fps, but with vsync on i get 30".
   the measured time each frame; the period is learned within 10 % of the reported refresh rate; more than four
   periods off (a stall) starts again from the measured time. App.play_now, gfx time and dt all use that time within
   a frame; MIDI presses keep their own timestamps.
+
+## Rendering and UI performance (2026-12-01)
+
+Owner: "can you do profiling and optimization on the rendering/UI code? it seems to be pretty heavy on lower end
+devices". Measured headless (Xvfb, software OpenGL) with the new --frame-report; build = making a frame on the CPU,
+swap = submitting and drawing it. Before → after, mean ms: menu 0.22/1.76 → 0.10/1.75, song select 0.45/2.74 →
+0.18/2.00, settings 6.41/4.99 → 0.78/3.50, play (Liszt, listening) 0.53/2.12 → 0.27/2.02. Draw calls per frame:
+settings 145 → 49, play 60 → 4, menu 16 → 2.
+- **PV328 --frame-report:** prints, at exit, the mean/median/p95/max of building a frame and of its swap (first 30
+  frames left out), the fill per shape kind in screens' worth of pixels, quads and draw calls. For profiling.
+- **PV329 Kerning cache:** every glyph pair went through stb_truetype's GPOS lookup on every measure and draw (most of
+  the settings screen's 6.4 ms). Fonts keep the result per pair in a hash map, with a 2048-slot direct-mapped cache in
+  front of it; the ASCII glyphs are kept in a plain array beside the glyph map.
+- **PV330 Shapes don't switch textures:** rectangles and rounded shapes don't sample a texture, so they no longer bind
+  the white texture; text and boxes in between share a draw call.
+- **PV331 Lazy clipping:** a clip change sets the scissor only when the next quad comes, and ends the draw call only if
+  the scissor box in pixels changes.
+- **PV332 Big rounded rectangles in parts:** only strips along the edges work out the rounded shape per pixel; the
+  inside of a fill is a plain quad, that of an outline isn't drawn (a panel's 1-pixel border used to shade the whole
+  panel).
+- **PV333 fit_left:** the folder rows' shortened paths are found by a binary search instead of measuring once per
+  character.

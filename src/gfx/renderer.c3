@@ -111,6 +111,10 @@ struct Renderer
 	int clip_depth;
 	long draw_calls;      // per frame
 	long quads;           // per frame
+	bool clip_dirty;      // the clip stack changed since the scissor was last set
+	int[4] scissor;       // the scissor box set in OpenGL (x, y, w, h; w < 0: none)
+	bool count_area;      // fill per frame in `area` (profiling: --frame-report)
+	double[4] area;       // per ShapeKind, the framebuffer pixels its quads cover this frame (before clipping)
 }
 
 fn uint? compile_shader(uint type, String src) @private
@@ -280,8 +284,11 @@ fn void Renderer.begin_frame(&self, int fb_w, int fb_h, float scale, Color clear
 	self.view_h = fb_h / self.scale;
 	self.vcount = 0;
 	self.clip_depth = 0;
+	self.clip_dirty = false;
+	self.scissor = { 0, 0, -1, 0 };
 	self.draw_calls = 0;
 	self.quads = 0;
+	self.area = {};
 	self.cur_tex = self.white_tex;
 	if (headless) return;
 	gl::disable(GL_SCISSOR_TEST);
@@ -297,6 +304,16 @@ fn void Renderer.end_frame(&self) => self.flush();
 fn void Renderer.flush(&self)
 {
 	if (self.vcount == 0) return;
+	if (self.count_area)
+	{
+		// Quads are parallelograms here (rectangles, rotated segments): twice a corner triangle.
+		for (int i = 0; i + 3 < self.vcount; i += 4)
+		{
+			Vertex* q = &self.verts[i];
+			float a = math::abs((q[1].x - q[0].x) * (q[3].y - q[0].y) - (q[1].y - q[0].y) * (q[3].x - q[0].x));
+			self.area[(int)(q[0].kind + 0.5f)] += (double)(a * self.scale * self.scale);
+		}
+	}
 	if (headless)
 	{
 		self.draw_calls++;
@@ -319,6 +336,8 @@ fn void Renderer.flush(&self)
 	self.vcount = 0;
 }
 
+<* Binds tex for the quads that follow (a draw call ends when it changes). Shapes (SOLID, ROUNDED_RECT) don't sample a
+   texture, so they keep whichever is bound: text and boxes in between then share a draw call. *>
 fn void Renderer.use_texture(&self, uint tex)
 {
 	if (tex == self.cur_tex) return;
@@ -329,6 +348,7 @@ fn void Renderer.use_texture(&self, uint tex)
 <* Appends one quad (4 vertices, clockwise from top-left). *>
 fn Vertex* Renderer.alloc_quad(&self)
 {
+	if (self.clip_dirty) self.sync_clip();
 	if (self.vcount + 4 > MAX_VERTS) self.flush();
 	Vertex* v = &self.verts[self.vcount];
 	self.vcount += 4;
@@ -350,7 +370,6 @@ fn void Renderer.rect_gradient_h(&self, Rect r, Color left, Color right) => self
 <* A rectangle with a colour per corner (top left, top right, bottom right, bottom left), blended between them. *>
 fn void Renderer.rect_corners(&self, Rect r, Color tl, Color tr, Color br, Color bl)
 {
-	self.use_texture(self.white_tex);
 	Vertex* v = self.alloc_quad();
 	v[0] = { .x = r.x, .y = r.y, .color = tl.pack(), .kind = ShapeKind.SOLID.ordinal };
 	v[1] = { .x = r.x + r.w, .y = r.y, .color = tr.pack(), .kind = ShapeKind.SOLID.ordinal };
@@ -369,7 +388,6 @@ fn void Renderer.curve(&self, float[2][] points, float[] half_widths, Color c)
 {
 	int n = math::min((int)points.len, MAX_CURVE);
 	if (n < 2) return;
-	self.use_texture(self.white_tex);
 	float fringe = 1.0f / math::max(self.scale, 0.5f);
 	float[2][MAX_CURVE] out;
 	float[2][MAX_CURVE] inn;
@@ -416,15 +434,32 @@ fn void Renderer.curve(&self, float[2][] points, float[] half_widths, Color c)
 	}
 }
 
-<* Anti-aliased rounded rectangle. thickness > 0 draws only an outline of that width. *>
+<*
+ Anti-aliased rounded rectangle. thickness > 0 draws only an outline of that width.
+ A big one is drawn in parts: only the strips along its edges work out the rounded shape per pixel; the inside of a
+ filled one is a plain quad and that of an outline is not drawn at all (panels and their borders cover much of the
+ screen, which is what weak GPUs feel).
+*>
 fn void Renderer.rounded_rect(&self, Rect r, float radius, Color c, float thickness = 0)
 {
-	self.use_texture(self.white_tex);
-	// Pad by one unit so the anti-aliased edge is not cut off by the quad.
-	float pad = 1.0f;
 	float hw = r.w * 0.5f;
 	float hh = r.h * 0.5f;
 	radius = math::min(radius, math::min(hw, hh));
+	// How far in from the edge the shape's anti-aliased border and the corners reach (2 units: 2 pixels or more).
+	float edge = math::max(radius, thickness) + 2;
+	if (r.w > edge * 2 + 16 && r.h > edge * 2 + 16)
+	{
+		Rect inner = { r.x + edge, r.y + edge, r.w - edge * 2, r.h - edge * 2 };
+		// Top and bottom strips over the whole width, left and right strips between them.
+		self.rounded_rect_part(r, radius, { r.x, r.y, r.w, edge }, c, thickness);
+		self.rounded_rect_part(r, radius, { r.x, inner.bottom(), r.w, edge }, c, thickness);
+		self.rounded_rect_part(r, radius, { r.x, inner.y, edge, inner.h }, c, thickness);
+		self.rounded_rect_part(r, radius, { inner.right(), inner.y, edge, inner.h }, c, thickness);
+		if (thickness <= 0) self.rect(inner, c);
+		return;
+	}
+	// Pad by one unit so the anti-aliased edge is not cut off by the quad.
+	float pad = 1.0f;
 	float[4] shape = { hw, hh, radius, thickness };
 	float cx = r.x + hw;
 	float cy = r.y + hh;
@@ -437,28 +472,33 @@ fn void Renderer.rounded_rect(&self, Rect r, float radius, Color c, float thickn
 	v[3] = { cx - hw - pad, cy + hh + pad, -hw - pad, hh + pad, col, shape, k };
 }
 
-<* The part of an anti-aliased rounded rectangle `whole` that lies in `part` (a cell of a pattern clipped to the rounded
-   shape). Parts that share edges join without seams. *>
-fn void Renderer.rounded_rect_part(&self, Rect whole, float radius, Rect part, Color c)
+<* The part of an anti-aliased rounded rectangle `whole` (an outline with thickness > 0) that lies in `part` (a cell of a
+   pattern clipped to the rounded shape, a strip of a big one). Parts that share edges join without seams; a side of
+   part on whole's edge is padded by one unit so the anti-aliasing outside it is drawn too. *>
+fn void Renderer.rounded_rect_part(&self, Rect whole, float radius, Rect part, Color c, float thickness = 0)
 {
-	self.use_texture(self.white_tex);
 	float hw = whole.w * 0.5f;
 	float hh = whole.h * 0.5f;
 	radius = math::min(radius, math::min(hw, hh));
-	float[4] shape = { hw, hh, radius, 0 };
+	float[4] shape = { hw, hh, radius, thickness };
 	float cx = whole.x + hw;
 	float cy = whole.y + hh;
-	float x0 = part.x - cx;
-	float y0 = part.y - cy;
-	float x1 = part.right() - cx;
-	float y1 = part.bottom() - cy;
+	float pad = 1.0f;
+	float px0 = part.x <= whole.x ? part.x - pad : part.x;
+	float py0 = part.y <= whole.y ? part.y - pad : part.y;
+	float px1 = part.right() >= whole.right() ? part.right() + pad : part.right();
+	float py1 = part.bottom() >= whole.bottom() ? part.bottom() + pad : part.bottom();
+	float x0 = px0 - cx;
+	float y0 = py0 - cy;
+	float x1 = px1 - cx;
+	float y1 = py1 - cy;
 	uint col = c.pack();
 	float k = (float)ShapeKind.ROUNDED_RECT.ordinal;
 	Vertex* v = self.alloc_quad();
-	v[0] = { part.x, part.y, x0, y0, col, shape, k };
-	v[1] = { part.right(), part.y, x1, y0, col, shape, k };
-	v[2] = { part.right(), part.bottom(), x1, y1, col, shape, k };
-	v[3] = { part.x, part.bottom(), x0, y1, col, shape, k };
+	v[0] = { px0, py0, x0, y0, col, shape, k };
+	v[1] = { px1, py0, x1, y0, col, shape, k };
+	v[2] = { px1, py1, x1, y1, col, shape, k };
+	v[3] = { px0, py1, x0, y1, col, shape, k };
 }
 
 fn void Renderer.circle(&self, float cx, float cy, float radius, Color c, float thickness = 0)
@@ -474,7 +514,6 @@ fn void Renderer.line(&self, float x0, float y0, float x1, float y1, float width
 
 fn void Renderer.segment(&self, float x0, float y0, float x1, float y1, float width, Color c, bool round)
 {
-	self.use_texture(self.white_tex);
 	float dx = x1 - x0;
 	float dy = y1 - y0;
 	float len = math::sqrt(dx * dx + dy * dy);
@@ -531,22 +570,35 @@ fn void Renderer.pop_clip(&self)
 
 fn Rect Renderer.current_clip(&self) => self.clip_depth > 0 ? self.clip_stack[self.clip_depth - 1] : { 0, 0, self.view_w, self.view_h };
 
-fn void Renderer.apply_clip(&self)
+<* The clip stack changed: the scissor is set when the next quad comes (a push and pop with nothing drawn in between, or
+   a clip as big as the one before, then costs no draw call). *>
+fn void Renderer.apply_clip(&self) => self.clip_dirty = true;
+
+<* Sets the scissor for the clip stack's top, ending the draw call first if the box in pixels changes. *>
+fn void Renderer.sync_clip(&self)
 {
+	self.clip_dirty = false;
+	int[4] want = { 0, 0, -1, 0 };
+	if (self.clip_depth > 0)
+	{
+		Rect r = self.clip_stack[self.clip_depth - 1];
+		int x = (int)math::floor(r.x * self.scale);
+		int y = (int)math::floor(r.y * self.scale);
+		int w = (int)math::ceil(r.w * self.scale);
+		int h = (int)math::ceil(r.h * self.scale);
+		want = { self.origin_x + x, self.origin_y + self.fb_h - (y + h), math::max(w, 0), math::max(h, 0) };
+	}
+	if (want == self.scissor) return;
 	self.flush();
+	self.scissor = want;
 	if (headless) return;
-	if (self.clip_depth == 0)
+	if (want[2] < 0)
 	{
 		gl::disable(GL_SCISSOR_TEST);
 		return;
 	}
-	Rect r = self.clip_stack[self.clip_depth - 1];
-	int x = (int)math::floor(r.x * self.scale);
-	int y = (int)math::floor(r.y * self.scale);
-	int w = (int)math::ceil(r.w * self.scale);
-	int h = (int)math::ceil(r.h * self.scale);
 	gl::enable(GL_SCISSOR_TEST);
-	gl::scissor(self.origin_x + x, self.origin_y + self.fb_h - (y + h), math::max(w, 0), math::max(h, 0));
+	gl::scissor(want[0], want[1], want[2], want[3]);
 }
 
 <* Reads the current back buffer as top-down RGBA8 (after flushing). *>

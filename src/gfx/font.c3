@@ -122,6 +122,14 @@ struct Glyph
 	bool lost;     // it didn't fit into the atlas: not drawn, and never saved to the disk cache
 }
 
+struct KernSlot
+{
+	ulong key; // the kerns key with KERN_SLOT_USED set (0: empty)
+	float kern;
+}
+const ulong KERN_SLOT_USED = 1UL << 63;
+const usz KERN_SLOTS = 2048;
+
 struct Font
 {
 	String name;
@@ -132,6 +140,9 @@ struct Font
 	ulong data_hash;
 	GlyphAtlas* atlas;
 	HashMap{uint, Glyph} glyphs;
+	HashMap{ulong, float} kerns; // (first glyph << 32 | second) -> kerning at SDF_BASE_PX (the GPOS lookup is slow)
+	KernSlot[] kern_slots;       // a direct-mapped cache in front of kerns (text is measured and drawn every frame)
+	Glyph[] ascii;               // 128 copies of the ASCII glyphs (owner null: not looked up yet), without the hash map
 	bool cache_dirty;
 	FontChain* chain; // fallbacks for characters this font lacks (null = none)
 }
@@ -153,11 +164,17 @@ fn void? Font.load(&self, String name, String file_path, GlyphAtlas* atlas, int 
 	self.data_hash = fnv64a::hash(self.data);
 	self.atlas = atlas;
 	self.glyphs.init(mem);
+	self.kerns.init(mem);
+	self.kern_slots = mem::new_array(KernSlot, KERN_SLOTS);
+	self.ascii = mem::new_array(Glyph, 128);
 }
 
 fn void Font.destroy(&self)
 {
 	self.glyphs.free();
+	self.kerns.free();
+	free(self.kern_slots);
+	free(self.ascii);
 	mt_font_free(self.handle);
 	free(self.data);
 	free(self.name);
@@ -176,6 +193,18 @@ fn bool Font.has(&self, uint codepoint) => mt_font_glyph_index(self.handle, (int
  With BIG_GLYPH set in codepoint, the high-resolution variant (own glyphs only).
 *>
 fn Glyph* Font.glyph(&self, uint codepoint)
+{
+	if (codepoint < 128)
+	{
+		Glyph* a = &self.ascii[codepoint];
+		if (a.owner) return a;
+		*a = *self.glyph_lookup(codepoint);
+		return a;
+	}
+	return self.glyph_lookup(codepoint);
+}
+
+fn Glyph* Font.glyph_lookup(&self, uint codepoint) @private
 {
 	if (try g = self.glyphs.get_ref(codepoint)) return g;
 	bool big = (codepoint & BIG_GLYPH) != 0;
@@ -239,7 +268,21 @@ fn uint next_codepoint(String s, sz* i)
 fn float Font.kern(&self, Glyph* prev, Glyph* g) @inline
 {
 	if (!prev || prev.owner != self || g.owner != self) return 0;
-	return mt_font_kern(self.handle, prev.index, g.index) * self.base_scale;
+	ulong key = (ulong)(uint)prev.index << 32 | (uint)g.index;
+	KernSlot* slot = &self.kern_slots[(usz)((key * 0x9E3779B97F4A7C15UL) >> 53) & (KERN_SLOTS - 1)];
+	if (slot.key == key | KERN_SLOT_USED) return slot.kern;
+	float k;
+	if (try cached = self.kerns.get(key))
+	{
+		k = cached;
+	}
+	else
+	{
+		k = mt_font_kern(self.handle, prev.index, g.index) * self.base_scale;
+		self.kerns.set(key, k);
+	}
+	*slot = { key | KERN_SLOT_USED, k };
+	return k;
 }
 
 <* Width of a single line of text at the given size. *>
