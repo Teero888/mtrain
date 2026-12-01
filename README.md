@@ -10,11 +10,6 @@ each run and watch your accuracy and tempo improve over time. Click any symbol i
 
 Check the [releases](https://github.com/Teero888/mtrain/releases).
 
-On Windows (10 and newer, x64 or ARM64), take `mtrain-<version>-windows-<arch>-setup.exe` to install mtrain (no admin
-rights needed), or the `.zip` to unzip it anywhere and run `mtrain.exe`. The files aren't signed, so Windows SmartScreen
-may warn the first time: choose "More info", then "Run anyway". No SoundFont comes with mtrain: pick an `.sf2` file in
-mtrain (main menu or Settings) to hear the piano.
-
 ## Screenshots
 <table>
   <tr>
