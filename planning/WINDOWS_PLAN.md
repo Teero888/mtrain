@@ -47,7 +47,7 @@ a real Windows PC, x64 and ARM64.
      the busy-wait tail.
    - On the real PC: check MIDI-to-judge timing and audio latency (WASAPI shared mode) and compare them with Linux.
 7. **Packaging and CI** (D348, D349)
-   - `build.yml`: a `windows` job on `windows-latest` (x64) and `windows-11-arm` (ARM64) that installs c3c for
+   - `build.yml`: a `windows` job on `windows-latest` for x64 and ARM64 (ARM64 cross-compiled, D359) that installs c3c for
      Windows, runs build-deps, builds, runs `c3c test`, then packages.
    - `scripts/windows/package.ps1` builds `mtrain-<ver>-windows-<arch>.zip` (exe, DLLs, resources, LICENSE, README)
      and `mtrain-<ver>-windows-<arch>-setup.exe` (Inno Setup: Start-menu entry, uninstaller). Both are attached to

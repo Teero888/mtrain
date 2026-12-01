@@ -1142,6 +1142,11 @@ Owner asked during step 3 of the Windows port (planning/WINDOWS_PLAN.md).
 - **D357 Download link:** **No link (rec)** · Link to a free SoundFont.
 - **D358 Desktops:** **Yes, Windows and Linux** · Windows only.
 
+### Round 82 (2026-12-01): ARM64 Windows build
+Owner: "x64 windows compiles successfully but the arm target fails". c3c's native ARM64 build stopped without a
+message on the windows-11-arm runner, while mtrain builds for ARM64 with the Linux c3c.
+- **D359 ARM64 build:** **Cross-compile on x64 runner (rec)** · Diagnose native first · Drop ARM64 for now.
+
 ## 4. Pending proposals
 
 None. All proposals from the planning session (P01–P12) were decided in rounds 13–16 (D49–D62). PV47 (menu

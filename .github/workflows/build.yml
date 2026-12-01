@@ -82,7 +82,7 @@ jobs:
         run: gh release upload "$GITHUB_REF_NAME" build/dist/* --clobber --repo "$GITHUB_REPOSITORY"
 
   windows:
-    # D348: native runners, D354: x64 and ARM64. Not attached to releases yet (packaging is step 7 of
+    # D348: native runners, D354: x64 and ARM64 (D359: both built on x64). Not attached to releases yet (packaging is step 7 of
     # planning/WINDOWS_PLAN.md); the run's artifact is a folder to unzip and run on a Windows PC.
     strategy:
       fail-fast: false
@@ -94,12 +94,14 @@ jobs:
             c3_zip: c3-windows.zip
             c3_sha256: 72437e98d127f41cb8ba0e6b760f14f9f40551e130c661a0859dc8a94bb2197b
             msvc_arch: amd64
+          # D359: cross-compiled on x64 with the x64 c3c and MSVC's ARM64 tools; c3c's own ARM64 build stopped
+          # without a message on the windows-11-arm runner. Its unit tests can't run on x64 (the x64 job runs them).
           - arch: arm64
-            runner: windows-11-arm
+            runner: windows-latest
             target: mtrain-windows-arm64
-            c3_zip: c3-windows-aarch64.zip
-            c3_sha256: a5f8f2f6379c01c406b87ab7d55cdce291c9e35b3661884b5332a5e206bb774b
-            msvc_arch: arm64
+            c3_zip: c3-windows.zip
+            c3_sha256: 72437e98d127f41cb8ba0e6b760f14f9f40551e130c661a0859dc8a94bb2197b
+            msvc_arch: amd64_arm64
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -142,6 +144,7 @@ jobs:
           if-no-files-found: error
 
       - name: Unit tests
+        if: matrix.arch == 'x64'
         shell: pwsh
         run: |
           $env:PATH = "$PWD\build\windows\${{ matrix.arch }}\bin;$env:PATH"
