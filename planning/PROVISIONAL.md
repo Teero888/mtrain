@@ -1343,3 +1343,17 @@ desktop, but **none of it has run on a device yet**. `scripts/android/build.sh`,
 - **PV306 Audio backends:** `wasapi` and `dsound` join the settings' audio backend values. `default` is miniaudio's
   order, WASAPI first on Windows.
 - **PV307 `--choose-soundfont <dir>`:** opens the chooser at startup, for screenshots, like `--browse`.
+
+## Windows port, step 4 (2026-12-01)
+
+- **PV308 Places on Windows:** Home, Desktop, Documents, Downloads and Music from the Known Folders (they follow
+  OneDrive and moved folders), then every drive as "<volume name> (C:)", or "C:" without a name. Only local drives
+  are asked for their name, because a network drive that's gone can take seconds to answer. Empty card readers and
+  DVD drives show no "insert a disk" dialog. No bookmarks section (GTK only).
+- **PV309 Up and roots:** "Up" stops at a drive ("C:/") or a network share ("//server/share/"). Drives are reached
+  through the sidebar; there is no "all drives" level. A typed "d:" opens D:\, and a path starting with "\" is on the
+  current drive.
+- **PV310 Hidden on Windows:** the hidden or system attribute, or a name starting with "." (as on Linux), behind the
+  same toggle and Ctrl+H.
+- **PV311 Backslashes on screen:** the path field, "not found" messages and the folders in Settings show "\" on
+  Windows; typed paths may use either. Explorer gets the "\" form.

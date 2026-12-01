@@ -287,7 +287,9 @@ fn void FileBrowser.open(&self, String start_dir, bool show_hidden, String[] rec
 	{
 		@pool()
 		{
-			if (!self.navigate(env::tget_var("HOME") ?? "/")) self.navigate("/");
+			if (self.navigate(paths::home())) return;
+			foreach (place : self.places) if (self.navigate(place.path)) return; // Windows: a drive
+			self.navigate("/");
 		};
 	}
 }
@@ -332,7 +334,7 @@ fn bool FileBrowser.navigate(&self, String dir)
 	self.filter.clear();
 	self.apply_filter();
 	self.path_text.clear();
-	self.path_text.append(self.dir);
+	self.path_text.append(dirs::display(self.dir));
 	self.reset_scroll = true;
 	self.last_click = -1;
 	self.set_message("", false);
@@ -360,7 +362,7 @@ fn void FileBrowser.relist(&self)
 <* Parent folder; the cursor lands on the folder we came from. *>
 fn void FileBrowser.go_up(&self)
 {
-	if (self.dir == "/") return;
+	if (dirs::is_root(self.dir)) return;
 	@pool()
 	{
 		String came_from = dirs::base_name(self.dir).tcopy();
@@ -606,7 +608,7 @@ fn void App.open_file_browser(&self)
 	@pool()
 	{
 		String start = self.settings.last_folder;
-		if (start.len == 0) start = env::tget_var("HOME") ?? "/";
+		if (start.len == 0) start = paths::home();
 		self.browser.open(start, self.settings.show_hidden, self.recent_import_folders(tmem).array_view());
 	};
 	self.browser.return_focus = self.ui.nav_focus;
@@ -714,7 +716,7 @@ fn void App.browser_submit_path(&self, String typed)
 		}
 		if (!file::is_file(p))
 		{
-			b.set_message(string::tformat(i18n::tr("browser.not_found"), p), true);
+			b.set_message(string::tformat(i18n::tr("browser.not_found"), dirs::display(p)), true);
 			return;
 		}
 		if (!b.accepts(p))
@@ -762,7 +764,7 @@ fn void App.run_browser_command(&self)
 		{
 			case NONE: break;
 			case NAVIGATE:
-				if (!b.navigate(arg)) b.set_message(string::tformat(i18n::tr("browser.not_found"), arg), true);
+				if (!b.navigate(arg)) b.set_message(string::tformat(i18n::tr("browser.not_found"), dirs::display(arg)), true);
 			case GO_UP: b.go_up();
 			case ACTIVATE:
 				DirEntry* e = b.cursor_entry();
@@ -855,10 +857,11 @@ fn void App.draw_file_browser(&self)
 	}
 	// Backspace in the empty filter goes up a folder (checked before the field consumes the key).
 	if (u.focus == filter_id && b.filter.len() == 0 && u.key_pressed(gfx::KEY_BACKSPACE)) b.command(GO_UP);
-	if (u.focus != path_id && u.pending_focus != path_id && b.path_text.str_view() != b.dir)
+	String shown_dir = dirs::display(b.dir);
+	if (u.focus != path_id && u.pending_focus != path_id && b.path_text.str_view() != shown_dir)
 	{
 		b.path_text.clear();
-		b.path_text.append(b.dir);
+		b.path_text.append(shown_dir);
 	}
 	b.update_preview();
 
@@ -872,7 +875,7 @@ fn void App.draw_file_browser(&self)
 
 	// Up button + path field
 	u.begin_row(u.theme.widget_h);
-	if (u.button(string::tformat("%s##browser-up", i18n::tr("browser.up")), 0, false, b.dir == "/")) b.command(GO_UP);
+	if (u.button(string::tformat("%s##browser-up", i18n::tr("browser.up")), 0, false, dirs::is_root(b.dir))) b.command(GO_UP);
 	bool path_submitted;
 	u.text_input(BROWSER_PATH, &b.path_text, "", &path_submitted);
 	if (path_submitted) b.command(SUBMIT_PATH, b.path_text.str_view());

@@ -6,7 +6,7 @@
  so in the settings' status line.
 *>
 module mtrain::app;
-import mtrain::i18n;
+import mtrain::i18n, mtrain::store::dirs;
 import std::os::process, std::collections::list, std::io, std::os::env;
 
 struct Opener
@@ -30,7 +30,7 @@ fn String opener_command() @private
 fn bool App.open_folder(&self, String path)
 {
 	if (!openers.allocator) openers.init(mem);
-	String[2] cmd = { opener_command(), path };
+	String[2] cmd = { opener_command(), dirs::display(path) }; // explorer.exe needs "\\"
 	Process? p = process::spawn(&cmd, SpawnOptions.INHERIT_ENV | SpawnOptions.INHERIT_STDIO);
 	if (catch err = p)
 	{

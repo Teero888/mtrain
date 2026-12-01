@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::app;
-import mtrain::gfx, mtrain::ui, mtrain::store, mtrain::i18n;
+import mtrain::gfx, mtrain::ui, mtrain::store, mtrain::store::dirs, mtrain::i18n;
 import std::io, std::math;
 
 <* Settings test screen (step f): folders, live-editable settings, Save / Reload / Defaults. *>
@@ -272,9 +272,10 @@ fn void App.draw_settings(&self)
 }
 
 <* D189: a folder as a link: its name and path; a click opens it in the file manager. *>
-fn void App.folder_row(&self, String name, String path)
+fn void App.folder_row(&self, String name, String folder)
 {
 	Ui* u = &self.ui;
+	String path = dirs::display(folder); // Windows: with "\\"
 	gfx::Rect r = u.next_rect(0, 26);
 	ulong id = u.id(string::tformat("##folder-%s", name));
 	if (gfx::CAN_OPEN_FOLDERS && u.clickable(id, r, string::tformat("%s %s", name, path)))

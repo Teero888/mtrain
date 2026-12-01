@@ -35,7 +35,7 @@
       "wincrt": "static",
       "c-include-dirs-override": [ "lib/miniaudio", "lib/stb", "build/windows/x64/include" ],
       "linker-search-paths": [ "build/windows/x64/lib" ],
-      "linked-libraries-override": [ "SDL3", "libfluidsynth-3", "winmm" ]
+      "linked-libraries-override": [ "SDL3", "libfluidsynth-3", "winmm", "ole32" ]
     },
     "mtrain-windows-arm64": {
       "type": "executable",
@@ -45,7 +45,7 @@
       "wincrt": "static",
       "c-include-dirs-override": [ "lib/miniaudio", "lib/stb", "build/windows/arm64/include" ],
       "linker-search-paths": [ "build/windows/arm64/lib" ],
-      "linked-libraries-override": [ "SDL3", "libfluidsynth-3", "winmm" ]
+      "linked-libraries-override": [ "SDL3", "libfluidsynth-3", "winmm", "ole32" ]
     }
   },
   "cpu": "generic",
