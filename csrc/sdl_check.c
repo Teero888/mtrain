@@ -5,7 +5,11 @@
 #include <SDL3/SDL.h>
 #include <stddef.h>
 
-#define SAME(a, b) _Static_assert((a) == (b), #a " differs from src/gfx/sdl.c3")
+// An array of negative size stops the build: unlike _Static_assert, this works in every C compiler's default mode
+// (MSVC's cl.exe knows _Static_assert only with /std:c11).
+#define SAME_NAME2(line) sdl_check_##line
+#define SAME_NAME(line) SAME_NAME2(line)
+#define SAME(a, b) typedef char SAME_NAME(__LINE__)[((a) == (b)) ? 1 : -1]
 
 SAME(sizeof(SDL_Event), 128);
 SAME(offsetof(SDL_KeyboardEvent, scancode), 24);

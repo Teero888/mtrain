@@ -1296,3 +1296,106 @@ desktop, but **none of it has run on a device yet**. `scripts/android/build.sh`,
 - **PV291 Android audio buffer:** 2 x 256 frames (10.7 ms at 48 kHz) instead of the desktop's 2 x 128; 128-frame
   blocks crackled in dense passages on the owner's phone. AAudio's buffer is set by mtrain (allowSetBufferCapacity),
   where AAudio's own default had been about 50 ms in total.
+
+## Windows port, step 1 (2026-12-01)
+
+- **PV292 Windows dependencies:** the official prebuilt Windows zips (SDL3 3.4.20 VC, FluidSynth 2.6.3
+  win10-x64 / win11-arm64), not built from source. SDL's own `SDL3.dll` is shipped, not the older one in FluidSynth's
+  zip (FluidSynth on ARM64 links SDL3; 3.4 is ABI-compatible with the 3.2 it was built with).
+- **PV293 Deps script in bash:** `scripts/windows/get-deps.sh` runs in Git Bash like the other scripts, instead of the
+  PowerShell script the plan named. The MSVC build steps in CI use pwsh, because Git Bash's `link` shadows link.exe.
+- **PV294 Static C runtime (`wincrt: static`):** no Visual C++ redistributable needed; the FluidSynth and SDL DLLs
+  don't need it either.
+- **PV295 GUI subsystem:** `main` is `@winmain` on Windows, so no console window opens. As a result, log output isn't
+  visible on Windows yet. Attaching to the parent console when started from a terminal is a later option.
+- **PV296 Windows MIDI stub:** `src/midi/winmm.c3` is a stub with no sources until step 5. `test/midi/midi_test.c3`
+  (real ALSA clients) is Linux only.
+- **PV297 Opening folders on Windows:** explorer.exe's exit code is ignored (it is 1 even on success).
+
+## Windows port, step 2 (2026-12-01)
+
+- **PV298 "/" inside mtrain on Windows:** paths keep "/" as the separator (Windows file functions accept it), and
+  backslashes become slashes where a path comes from Windows: %APPDATA%, %LOCALAPPDATA%, %USERPROFILE%, the exe path,
+  $MTRAIN_RESOURCES, dropped files. Showing "\" to the player is part of step 4 (file browser).
+- **PV299 Config and data in one folder:** with D351 both are %APPDATA%\mtrain; their files don't collide
+  (settings.ini and bindings.ini vs songs/, profiles/, sight*.csv, soundfonts/).
+- **PV300 Saves on Windows:** the atomic "write .tmp, rename over" uses MoveFileExW (replace existing, write through),
+  because Windows' rename() fails when the target exists. A SoundFont that moves into <data>/soundfonts may also be
+  copied across drives.
+- **PV301 Default profile name on Windows:** %USERNAME%, capitalised like $USER on Linux (D313).
+
+## Windows port, step 3 (2026-12-01)
+
+- **PV302 Windows fallback fonts (D352):** first a fixed list of the Windows UI fonts per script (Segoe UI, Segoe UI
+  Symbol, Segoe UI Historic, Segoe UI Emoji, Nirmala UI, Ebrima, Microsoft YaHei, Yu Gothic, Malgun Gothic, Leelawadee
+  UI, ... Microsoft Sans Serif, Arial), then every font in %WINDIR%\Fonts, then %LOCALAPPDATA%\Microsoft\Windows\Fonts
+  (fonts installed without admin rights). Segoe UI Emoji is allowed: unlike Android's emoji font it has outlines.
+  Checked under Wine with stand-in fonts.
+- **PV303 SoundFont chooser (D355):** the file browser in a SoundFont mode. It lists only .sf2/.sf3, takes one file
+  ("Use this SoundFont"), has no "Import whole folder" and no recent folders, and its preview panel says the file is
+  copied. It starts in the import browser's last folder, else home.
+- **PV304 Copying (D356):** on a thread, through "<name>.part", renamed over an older copy with the same name. The
+  original file stays. Choosing is disabled while a copy runs; quitting stops the copy and removes the partial file.
+  Picking a file that is already in <data>/soundfonts just selects it.
+- **PV305 Main-menu hint everywhere:** "No SoundFont yet" with its button shows on every platform when no SoundFont was
+  found or chosen, and shows the copy while it runs. (Before, only on Android; on Linux it shows only without the
+  system SoundFont packages.)
+- **PV306 Audio backends:** `wasapi` and `dsound` join the settings' audio backend values. `default` is miniaudio's
+  order, WASAPI first on Windows.
+- **PV307 `--choose-soundfont <dir>`:** opens the chooser at startup, for screenshots, like `--browse`.
+
+## Windows port, step 4 (2026-12-01)
+
+- **PV308 Places on Windows:** Home, Desktop, Documents, Downloads and Music from the Known Folders (they follow
+  OneDrive and moved folders), then every drive as "<volume name> (C:)", or "C:" without a name. Only local drives
+  are asked for their name, because a network drive that's gone can take seconds to answer. Empty card readers and
+  DVD drives show no "insert a disk" dialog. No bookmarks section (GTK only).
+- **PV309 Up and roots:** "Up" stops at a drive ("C:/") or a network share ("//server/share/"). Drives are reached
+  through the sidebar; there is no "all drives" level. A typed "d:" opens D:\, and a path starting with "\" is on the
+  current drive.
+- **PV310 Hidden on Windows:** the hidden or system attribute, or a name starting with "." (as on Linux), behind the
+  same toggle and Ctrl+H.
+- **PV311 Backslashes on screen:** the path field, "not found" messages and the folders in Settings show "\" on
+  Windows; typed paths may use either. Explorer gets the "\" form.
+
+## Windows port, step 5 (2026-12-01)
+
+- **PV312 WinMM devices:** each input device is a source with one port, kept by name (WinMM's device numbers shift
+  on hot-plug). A second device with the same name shows as "Name (2)". Hot-plug is noticed by comparing the device
+  list twice a second, since WinMM sends no notice.
+- **PV313 Event times:** WinMM's millisecond stamp plus the smallest stamp-to-callback delay seen so far. This drops
+  the callback's jitter, is never later than the callback, and lets the offset creep up by 0.1 ms per second to
+  follow clock drift. To be checked on the owner's PC (step 6).
+- **PV314 SysEx:** four 1 KB buffers per device, re-queued from the callback (as RtMidi does). Longer messages span
+  buffers and are joined by the parser (D118).
+- **PV315 MIDI out:** every output port except software synths (the Microsoft GS Wavetable Synth), opened on the first
+  send so mtrain doesn't hold them otherwise.
+- **PV316 Device in use:** a device another program has shows "(in use by another program)" in the MIDI monitor, is
+  logged, and is tried again on each rescan. There is no notice outside the MIDI monitor yet.
+- **PV317 Source names in the MIDI monitor:** a port named like its device shows the name once ("Launchkey MK4 49"
+  instead of "Launchkey MK4 49: Launchkey MK4 49"); this also affects Android.
+- **PV318 SDL struct check:** csrc/sdl_check.c uses a negative-size array instead of _Static_assert, which MSVC's
+  C compiler only knows with /std:c11. This was the first CI failure.
+
+## Windows port, step 6 (2026-12-01)
+
+- **PV319 Frame pacing on Windows:** the first capped frame sets the system timer to 1 ms (timeBeginPeriod; Windows
+  drops it when mtrain ends), and the busy-wait covers the last 2 ms instead of 1.5 ms. Without this, Windows' default
+  15.6 ms sleep would cut a 240 fps cap to about 64 fps.
+
+## Windows port, step 7 (2026-12-01)
+
+- **PV320 Windows layout:** the zip and the install folder hold mtrain.exe, the DLLs and resources/ side by side, so
+  resource_dir also tries <executable dir>/resources (after <executable dir>/../resources for Linux's bin/mtrain).
+- **PV321 Exe icon:** make_icon.py also writes packaging/windows/mtrain.ico (16 to 256 px, the Android launcher's
+  rounded square); scripts/windows/build.ps1 compiles packaging/windows/mtrain.rc with rc.exe and links it in with
+  -z. SDL uses the exe's first icon for its windows.
+- **PV322 Windows build script:** scripts/windows/build.ps1 <arch> (used by CI) also names the cross cl.exe when the
+  developer shell's host differs from the target, instead of a per-architecture value in the workflow.
+- **PV323 Packaging script:** scripts/windows/package.sh (Git Bash like get-deps.sh, not the plan's package.ps1) zips
+  a top-level mtrain/ folder with 7-Zip and runs Inno Setup 6 (installed with choco in CI when the runner lacks it).
+- **PV324 Installer:** one fixed AppId for all versions and architectures (a new installer updates the old install);
+  English and German wizard; resources/ is cleared before files are copied; the uninstaller leaves %APPDATA%\mtrain
+  alone; "Launch mtrain" at the end.
+- **PV325 Job names:** the Windows jobs are named windows-x64 / windows-arm64; values both share (runner, C3 zip and
+  checksum) left the matrix, because GitHub lists every matrix value in a job's name.

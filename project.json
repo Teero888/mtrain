@@ -26,6 +26,26 @@
       "cflags": "-O2",
       "linker-search-paths": [ "build/android/prefix/lib" ],
       "linked-libraries-override": [ "SDL3", "fluidsynth", "amidi", "android", "log", "m", "dl" ]
+    },
+    "mtrain-windows": {
+      "type": "executable",
+      "name": "mtrain",
+      "opt": "O2",
+      "target": "windows-x64",
+      "wincrt": "static",
+      "c-include-dirs-override": [ "lib/miniaudio", "lib/stb", "build/windows/x64/include" ],
+      "linker-search-paths": [ "build/windows/x64/lib" ],
+      "linked-libraries-override": [ "SDL3", "libfluidsynth-3", "winmm", "ole32" ]
+    },
+    "mtrain-windows-arm64": {
+      "type": "executable",
+      "name": "mtrain",
+      "opt": "O2",
+      "target": "windows-aarch64",
+      "wincrt": "static",
+      "c-include-dirs-override": [ "lib/miniaudio", "lib/stb", "build/windows/arm64/include" ],
+      "linker-search-paths": [ "build/windows/arm64/lib" ],
+      "linked-libraries-override": [ "SDL3", "libfluidsynth-3", "winmm", "ole32" ]
     }
   },
   "cpu": "generic",

@@ -56,16 +56,37 @@ fn void dirs_helpers() @test
 	assert(dirs::natural_compare("Piece1", "piece2") < 0);
 	assert(dirs::natural_compare("a01", "a1") != 0 && dirs::natural_compare("abc", "ABC") != 0, "a total order");
 	assert(dirs::natural_compare("x", "x") == 0);
-	assert(dirs::normalize(tmem, "/home//teero/./midi/../x/") == "/home/teero/x");
-	assert(dirs::normalize(tmem, "/..") == "/");
-	String rel = dirs::normalize(tmem, "build/../build");
+	assert(dirs::normalize(tmem, "/home//teero/./midi/../x/", win: false) == "/home/teero/x");
+	assert(dirs::normalize(tmem, "/..", win: false) == "/");
+	String rel = dirs::normalize(tmem, "build/../build", win: false);
 	assert(rel[0] == '/' && rel.ends_with("/build"), "relative paths start at the current folder: %s", rel);
-	assert(dirs::normalize(tmem, "~/midi").ends_with("/midi") && dirs::normalize(tmem, "~/midi")[0] == '/');
-	assert(dirs::parent("/home/teero/") == "/home" && dirs::parent("/home") == "/" && dirs::parent("/") == "/");
+	String tilde = dirs::normalize(tmem, "~/midi", win: false);
+	assert(tilde.ends_with("/midi") && tilde[0] == '/');
+	assert(dirs::parent("/home/teero/", win: false) == "/home" && dirs::parent("/home", win: false) == "/");
+	assert(dirs::parent("/", win: false) == "/" && dirs::is_root("/", win: false) && !dirs::is_root("/home", win: false));
+	assert(dirs::display("/a/b", win: false) == "/a/b");
 	assert(dirs::base_name("/home/teero/midi/") == "midi");
 	assert(dirs::join(tmem, "/", "home") == "/home" && dirs::join(tmem, "/a", "b") == "/a/b");
 	assert(dirs::percent_decode("/My%20Music/%C3%A9", tmem) == "/My Music/é");
 	assert(dirs::format_size(tmem, 500) == "500 B" && dirs::format_size(tmem, 45260) == "44.2 KB");
+}
+
+<* Windows path rules (checked on every platform): drive and share roots, "\\", upper-case drive letters. *>
+fn void dirs_windows_paths() @test
+{
+	assert(dirs::root_len("C:/Users", win: true) == 3 && dirs::root_len("//srv/music/x", win: true) == 12);
+	assert(dirs::root_len("//srv/music", win: true) == 11 && dirs::root_len("//srv", win: true) == 0);
+	assert(dirs::root_len("Users/x", win: true) == 0 && dirs::root_len("C:/x", win: false) == 0);
+	assert(dirs::normalize(tmem, "c:\\Users\\Me\\.\\Music\\..\\Desktop\\", win: true) == "C:/Users/Me/Desktop");
+	assert(dirs::normalize(tmem, "C:/..", win: true) == "C:/", "no going above the drive");
+	assert(dirs::normalize(tmem, "d:", win: true) == "D:/");
+	assert(dirs::normalize(tmem, "\\\\srv\\music\\piano", win: true) == "//srv/music/piano");
+	assert(dirs::normalize(tmem, "//srv/music", win: true) == "//srv/music/");
+	assert(dirs::parent("C:/Users/Me", win: true) == "C:/Users" && dirs::parent("C:/Users", win: true) == "C:/");
+	assert(dirs::parent("C:/", win: true) == "C:/" && dirs::is_root("C:/", win: true) && !dirs::is_root("C:/x", win: true));
+	assert(dirs::parent("//srv/music/piano", win: true) == "//srv/music/" && dirs::is_root("//srv/music/", win: true));
+	assert(dirs::display("C:/Users/Me", win: true) == "C:\\Users\\Me");
+	assert(dirs::base_name("C:/Users/Me/") == "Me" && dirs::join(tmem, "C:/", "Users") == "C:/Users");
 }
 
 fn void browser_selection_and_navigation() @test
@@ -76,7 +97,7 @@ fn void browser_selection_and_navigation() @test
 	defer b.free();
 	b.open(d, false, {});
 	assert(b.is_open && b.visible.len() == 6 && b.cursor == 0 && b.selected_count() == 0);
-	assert(b.path_text.str_view() == b.dir && b.dir.ends_with("browser-nav"));
+	assert(b.path_text.str_view() == dirs::display(b.dir) && b.dir.ends_with("browser-nav"));
 	// Click, Ctrl+click, Shift+click (D89).
 	b.click(3, 0);
 	assert(b.selected_count() == 1 && b.cursor == 3);
@@ -116,9 +137,9 @@ fn void browser_selection_and_navigation() @test
 	e = b.cursor_entry();
 	assert(b.visible.len() == 8 && e && e.name == "folder a");
 	assert(!b.navigate(string::tformat("%s/nope", d)) && b.dir.ends_with("browser-nav"), "a missing folder changes nothing");
-	b.navigate("/");
+	b.navigate("/"); // Windows: the current drive's root
 	b.go_up();
-	assert(b.dir == "/");
+	assert(dirs::is_root(b.dir), "a root has no parent: %s", b.dir);
 }
 
 fn void wait_preview(FileBrowser* b)

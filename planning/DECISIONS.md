@@ -1124,6 +1124,36 @@ Owner, after the sheet / audio fixes on the phone: "yes vsync on by default" →
 Owner, after the stuck-audio diagnosis: "yes it should stop and close the audio stream when it goes to the background" → D345; "the default orientation should be landscape, although it should be able to be changed to portrait if rotation is on on the phone" → D346 (both in chat).
 Owner: "the default accent color should be #2961eb" → D345 (stated).
 
+### Round 80 (2026-12-01): Windows port
+Owner: "We need to port this program to windows. plan it".
+- **D347 MIDI API:** **WinMM (rec)** · Windows MIDI Services · WinMM now, MIDI Services later.
+- **D348 Build host:** **Native Windows runner (rec)** · Cross-compile from Linux.
+- **D349 Packaging:** Portable .zip (rec) · Installer (Inno Setup) · **Both**.
+- **D350 SoundFont:** Bundle a small GM font (rec) · Bundle a big piano font · **Bundle nothing** (the player picks a .sf2 on first run).
+- **D351 Data dirs:** **AppData (rec)**: config and data in %APPDATA%\mtrain, cache in %LOCALAPPDATA%\mtrain · Next to the exe · AppData, portable with a marker file.
+- **D352 Font fallback:** **Scan C:\Windows\Fonts (rec)** · DirectWrite font fallback.
+- **D353 Test setup:** **A real Windows PC** · Windows VM · Only CI + Wine.
+- **D354 Architectures:** x64 only (rec) · **x64 + ARM64**.
+
+### Round 81 (2026-12-01): SoundFont on Windows
+Owner asked during step 3 of the Windows port (planning/WINDOWS_PLAN.md).
+- **D355 Picker:** Native Windows dialog (rec) · **mtrain's in-app browser**.
+- **D356 Storage:** Use it in place (rec) · **Copy into %APPDATA%\mtrain** (<data>/soundfonts, as on Android).
+- **D357 Download link:** **No link (rec)** · Link to a free SoundFont.
+- **D358 Desktops:** **Yes, Windows and Linux** · Windows only.
+
+### Round 82 (2026-12-01): ARM64 Windows build
+Owner: "x64 windows compiles successfully but the arm target fails". c3c's native ARM64 build stopped without a
+message on the windows-11-arm runner, while mtrain builds for ARM64 with the Linux c3c.
+- **D359 ARM64 build:** **Cross-compile on x64 runner (rec)** · Diagnose native first · Drop ARM64 for now.
+
+### Round 83 (2026-12-01): Windows release packaging
+Owner: "does the release workflow already include everything? then i would merge and do a new release after testing".
+- **D360 Downloads:** **Zip + installer (rec)** · Zip only for now.
+- **D361 Installer scope:** **Per-user (rec)**, all users still selectable in the installer · All users.
+- **D362 Installer extras:** **Desktop icon (optional, unchecked)** · File associations (not chosen).
+- **D363 Code signing:** **None for now (rec)** · Get a certificate.
+
 ## 4. Pending proposals
 
 None. All proposals from the planning session (P01–P12) were decided in rounds 13–16 (D49–D62). PV47 (menu

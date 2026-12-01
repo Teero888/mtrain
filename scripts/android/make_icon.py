@@ -6,6 +6,7 @@
 #                                              background is the gradient in drawable/ic_launcher_background.xml)
 #   mipmap-xxxhdpi/ic_launcher.png             the clef on the gradient as a rounded square (older launchers, and the
 #                                              Linux AppImage's icon)
+#   packaging/windows/mtrain.ico               that rounded square for the Windows exe, 16 to 256 px
 #   scripts/android/make_icon.py
 import os
 from PIL import Image, ImageDraw, ImageFont
@@ -40,6 +41,12 @@ draw.text(((n - (r - l)) / 2 - l, (n - (b - t)) / 2 - t), G_CLEF, font=font, fil
 
 out = os.path.join(ROOT, "android", "res", "mipmap-xxxhdpi", "ic_launcher.png")
 icon.resize((SIZE, SIZE), Image.Resampling.LANCZOS).save(out)
+print("wrote", out)
+
+out = os.path.join(ROOT, "packaging", "windows", "mtrain.ico")
+os.makedirs(os.path.dirname(out), exist_ok=True)
+icon.resize((256, 256), Image.Resampling.LANCZOS).save(
+    out, sizes=[(16, 16), (20, 20), (24, 24), (32, 32), (40, 40), (48, 48), (64, 64), (128, 128), (256, 256)])
 print("wrote", out)
 
 # Adaptive foreground: 108 dp (432 px at xxxhdpi) on transparent; launchers show the middle 72 dp and every mask keeps

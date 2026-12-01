@@ -142,7 +142,7 @@ fn void run_history_roundtrip() @test
 	assert(ps.len == 1 && ps[0].duration_s == 300 && ps[0].mode == "wait");
 }
 
-fn void xdg_dirs_follow_environment() @test
+fn void xdg_dirs_follow_environment() @test @feat(!WIN32)
 {
 	String base = temp_dir("xdg");
 	String abs = string::tformat("%s/%s", path::tcwd()!!, base);
@@ -154,6 +154,43 @@ fn void xdg_dirs_follow_environment() @test
 	String home = env::tget_var("HOME")!!;
 	assert(paths::dir(tmem, CONFIG)!! == string::tformat("%s/.config/mtrain", home), "relative XDG values are ignored");
 	env::clear_var("XDG_CONFIG_HOME");
+}
+
+<* D351: %APPDATA%\mtrain for config and data, %LOCALAPPDATA%\mtrain for the cache, with "/" inside mtrain. *>
+fn void windows_dirs_follow_environment() @test @feat(WIN32)
+{
+	String base = temp_dir("appdata");
+	String abs = string::tformat("%s\\%s", path::tcwd()!!, base).treplace("/", "\\");
+	String roaming = string::tformat("%s\\Roaming", abs);
+	String local = string::tformat("%s\\Local", abs);
+	String old_roaming = env::tget_var("APPDATA") ?? "";
+	String old_local = env::tget_var("LOCALAPPDATA") ?? "";
+	env::set_var("APPDATA", roaming);
+	env::set_var("LOCALAPPDATA", local);
+	String cfg = paths::dir(tmem, CONFIG)!!;
+	String data = paths::dir(tmem, DATA)!!;
+	String cache = paths::dir(tmem, CACHE)!!;
+	env::set_var("APPDATA", old_roaming);
+	env::set_var("LOCALAPPDATA", old_local);
+	String want = string::tformat("%s/mtrain", roaming.treplace("\\", "/"));
+	assert(cfg == want && data == want, "got %s and %s", cfg, data);
+	assert(cache == string::tformat("%s/mtrain", local.treplace("\\", "/")), "got %s", cache);
+	assert(file::is_dir(cfg) && file::is_dir(cache), "created");
+}
+
+<* Saves replace the old file (Windows' rename() refuses to; MoveFileExW does it). *>
+fn void rename_replaces_existing_file() @test
+{
+	String dir = temp_dir("rename");
+	String a = string::tformat("%s/a.txt", dir);
+	String b = string::tformat("%s/b.txt", dir);
+	file::save(a, "new")!!;
+	file::save(b, "old")!!;
+	paths::rename_replace(a, b)!!;
+	assert(!file::is_file(a));
+	assert((String)file::load_temp(b)!! == "new");
+	store::write_atomic(b, "newer")!!;
+	assert((String)file::load_temp(b)!! == "newer");
 }
 
 fn void string_table_lookup_and_fallback() @test

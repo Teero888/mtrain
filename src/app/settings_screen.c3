@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::app;
-import mtrain::gfx, mtrain::ui, mtrain::store, mtrain::i18n;
+import mtrain::gfx, mtrain::ui, mtrain::store, mtrain::store::dirs, mtrain::i18n;
 import std::io, std::math;
 
 <* Settings test screen (step f): folders, live-editable settings, Save / Reload / Defaults. *>
@@ -181,8 +181,8 @@ fn void App.draw_settings(&self)
 	if (u.slider(i18n::tr("settings.piano_volume"), &s.piano_volume, 0, 1.5f, "%.2f", 0.05f)) changed = true;
 	if (u.slider(i18n::tr("settings.metronome_volume"), &s.metronome_volume, 0, 1.5f, "%.2f", 0.05f)) changed = true;
 	u.label(string::tformat(i18n::tr("settings.audio_info"), s.audio_backend, s.soundfont), u.theme.text_dim, 14);
-	// Android: no SoundFont comes with mtrain (D57) and none is installed; the player picks one.
-	if (gfx::SYSTEM_PICKER && u.button(i18n::tr("settings.choose_soundfont"), 0)) gfx::pick_files();
+	// No SoundFont comes with mtrain (D57); the player can pick one (D355, D358; Android: the system's picker).
+	if (u.button(i18n::tr("settings.choose_soundfont"), 0, false, self.sf_copy.busy())) self.open_soundfont_browser();
 	u.label(i18n::tr("settings.restart_note"), u.theme.text_dim, 14);
 	u.space(8);
 	u.label(i18n::tr("settings.timing"), u.theme.text_dim, 15);
@@ -272,9 +272,10 @@ fn void App.draw_settings(&self)
 }
 
 <* D189: a folder as a link: its name and path; a click opens it in the file manager. *>
-fn void App.folder_row(&self, String name, String path)
+fn void App.folder_row(&self, String name, String folder)
 {
 	Ui* u = &self.ui;
+	String path = dirs::display(folder); // Windows: with "\\"
 	gfx::Rect r = u.next_rect(0, 26);
 	ulong id = u.id(string::tformat("##folder-%s", name));
 	if (gfx::CAN_OPEN_FOLDERS && u.clickable(id, r, string::tformat("%s %s", name, path)))

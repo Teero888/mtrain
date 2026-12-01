@@ -2,10 +2,12 @@
 // Copyright (C) 2026 Teero888
 <*
  Folder access for the in-app file browser (D87): listing with size and date, natural name order,
- the places sidebar (home, XDG user folders, root) and GTK bookmarks.
+ the places sidebar (home, XDG user folders, root) and GTK bookmarks. Windows: dirs_win32.c3 (Known Folders,
+ drives); paths use "/" there too (PV298), with roots like "C:/" and "//server/share/".
 *>
 module mtrain::store::dirs;
-import std::io, std::io::path, std::io::os, std::os::env, std::collections::list, std::sort, libc;
+import mtrain::store::paths;
+import std::io, std::io::path, std::io::os, std::os::env, std::collections::list, std::sort, std::math, libc;
 
 struct DirEntry
 {
@@ -31,25 +33,29 @@ fn void free_entries(DirEntries* l)
 *>
 fn DirEntries? list(String dir, bool show_hidden, KeepFn keep = null)
 {
-	DirEntries out;
-	@pool()
-	{
-		PathList names = path::ls(tmem, path::tnew(dir)!)!;
-		out.init(mem);
-		foreach (p : names)
+	$if env::WIN32:
+		return list_win32(dir, show_hidden, keep);
+	$else
+		DirEntries out;
+		@pool()
 		{
-			String name = (String)p;
-			bool hidden = name.len > 0 && name[0] == '.';
-			if (hidden && !show_hidden) continue;
-			Stat st;
-			if (catch os::native_stat(&st, join(tmem, dir, name))) continue;
-			bool is_dir = ((uint)st.st_mode & (uint)libc::S_IFMT) == (uint)libc::S_IFDIR;
-			if (!is_dir && keep && !keep(name)) continue;
-			out.push({ name.copy(mem), is_dir, hidden, is_dir ? 0 : (long)st.st_size, (long)st.st_mtime });
-		}
-	};
-	sort::quicksort(out.array_view(), &compare_entries);
-	return out;
+			PathList names = path::ls(tmem, path::tnew(dir)!)!;
+			out.init(mem);
+			foreach (p : names)
+			{
+				String name = (String)p;
+				bool hidden = name.len > 0 && name[0] == '.';
+				if (hidden && !show_hidden) continue;
+				Stat st;
+				if (catch os::native_stat(&st, join(tmem, dir, name))) continue;
+				bool is_dir = ((uint)st.st_mode & (uint)libc::S_IFMT) == (uint)libc::S_IFDIR;
+				if (!is_dir && keep && !keep(name)) continue;
+				out.push({ name.copy(mem), is_dir, hidden, is_dir ? 0 : (long)st.st_size, (long)st.st_mtime });
+			}
+		};
+		sort::quicksort(out.array_view(), &compare_entries);
+		return out;
+	$endif
 }
 
 fn int compare_entries(DirEntry* a, DirEntry* b) @private
@@ -105,38 +111,85 @@ fn String join(Allocator allocator, String dir, String name)
 	return string::format(allocator, "%s/%s", dir, name);
 }
 
-<* The parent folder ("/" stays "/"). *>
-fn String parent(String dir)
+<*
+ Length of the root at the start of p, 0 for a relative path. Linux: "/". Windows (win): a drive ("C:/") or a
+ network share ("//server/share/"; normalize() gives roots their slash, like "/").
+*>
+fn usz root_len(String p, bool win = env::WIN32)
 {
+	if (!win) return p.len > 0 && p[0] == '/' ? 1 : 0;
+	if (p.len >= 3 && is_letter(p[0]) && p[1] == ':' && p[2] == '/') return 3;
+	if (p.len >= 2 && p[0] == '/' && p[1] == '/')
+	{
+		usz i = 2;
+		while (i < p.len && p[i] != '/') i++; // server
+		if (i == 2 || i >= p.len) return 0;
+		i++;
+		usz share = i;
+		while (i < p.len && p[i] != '/') i++;
+		if (i == share) return 0;
+		return i < p.len ? i + 1 : i;
+	}
+	return 0;
+}
+
+fn bool is_letter(char c) @private => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+
+<* The folder is a root ("/", "C:/", "//server/share"): it has no parent. *>
+fn bool is_root(String dir, bool win = env::WIN32) => dir.len > 0 && root_len(dir, win) == dir.len;
+
+<* The parent folder (a root stays itself). *>
+fn String parent(String dir, bool win = env::WIN32)
+{
+	usz root = root_len(dir, win);
 	String d = dir;
-	while (d.len > 1 && d[^1] == '/') d = d[:d.len - 1];
-	sz slash = d.rindex_of_char('/') ?? 0;
-	if (slash == 0) return "/";
+	while (d.len > root && d[^1] == '/') d = d[:d.len - 1];
+	if (d.len <= root) return d;
+	sz slash = d.rindex_of_char('/') ?? -1;
+	if (slash < (sz)root) return d[:root];
 	return d[:slash];
 }
 
 <*
- An absolute path without trailing slashes or "." segments, ".." resolved textually; "~" expands to $HOME
- and relative paths are taken from the current directory.
+ An absolute path without trailing slashes or "." segments, ".." resolved textually; "~" expands to the home folder
+ and relative paths are taken from the current folder. Windows (win): "\" counts as "/", the drive letter is upper
+ case ("c:" -> "C:/"), and a path starting with one slash is on the current folder's drive.
 *>
-fn String normalize(Allocator allocator, String p)
+fn String normalize(Allocator allocator, String p, bool win = env::WIN32)
 {
 	@pool()
 	{
-		String s = p.trim();
+		String s = p.trim().tcopy();
+		if (win) s = s.treplace("\\", "/");
 		if (s == "~" || s.starts_with("~/"))
 		{
-			String home = env::tget_var("HOME") ?? "";
-			s = string::tformat("%s%s", home, s[1..]);
+			s = string::tformat("%s%s", paths::home(), s[1..]);
 		}
-		else if (s.len == 0 || s[0] != '/')
+		else if (win && s.len == 2 && is_letter(s[0]) && s[1] == ':')
 		{
-			String cwd = (String)(path::tcwd() ?? (Path)"/");
-			s = string::tformat("%s/%s", cwd, s);
+			s = string::tformat("%s/", s);
 		}
+		else if (root_len(s, win) == 0)
+		{
+			String cwd = paths::to_slashes(((String)(path::tcwd() ?? (Path)"/")).tcopy());
+			if (win && s.len > 0 && s[0] == '/')
+			{
+				s = string::tformat("%s%s", cwd[:math::min(root_len(cwd, win), (usz)2)], s); // "C:" + "/x"
+			}
+			else
+			{
+				s = string::tformat("%s/%s", cwd, s);
+			}
+		}
+		usz root = root_len(s, win);
+		DString d;
+		d.tinit();
+		d.append(root ? s[:root] : "/"); // no root only without a current folder; the result stays absolute
+		if (d.str_view()[^1] != '/') d.append_char('/'); // "//server/share" -> "//server/share/"
+		if (win && root == 3 && s[0] >= 'a' && s[0] <= 'z') d.set(0, s[0] - 32); // "c:/" -> "C:/"
 		List{String} parts;
 		parts.tinit();
-		foreach (seg : s.tsplit("/"))
+		foreach (seg : s[root..].tsplit("/"))
 		{
 			if (seg.len == 0 || seg == ".") continue;
 			if (seg == "..")
@@ -146,17 +199,17 @@ fn String normalize(Allocator allocator, String p)
 			}
 			parts.push(seg);
 		}
-		DString d;
-		d.tinit();
-		foreach (seg : parts)
+		foreach (i, seg : parts)
 		{
-			d.append_char('/');
+			if (i) d.append_char('/');
 			d.append(seg);
 		}
-		if (d.len() == 0) d.append_char('/');
 		return d.copy_str(allocator);
 	};
 }
+
+<* The path as the player sees it: with "\\" on Windows (temp memory). *>
+fn String display(String p, bool win = env::WIN32) => win ? p.treplace("/", "\\") : p;
 
 <* "61.2 KB" style sizes. *>
 fn String format_size(Allocator allocator, long bytes)
@@ -204,8 +257,18 @@ fn void add_place(Places* l, String label, String p, bool translate = false) @pr
 	l.push({ label.copy(mem), p.copy(mem), translate });
 }
 
-<* Home, the XDG user folders (labels are string-table keys) that exist (Desktop, Documents, Downloads, Music) and the file system root. *>
+<* Home, the XDG user folders (labels are string-table keys) that exist (Desktop, Documents, Downloads, Music) and the file system root.
+   Windows: the Known Folders and the drives (dirs_win32.c3). *>
 fn Places standard_places()
+{
+	$if env::WIN32:
+		return places_win32();
+	$else
+		return xdg_places();
+	$endif
+}
+
+fn Places xdg_places() @private
 {
 	Places l;
 	l.init(mem);
@@ -255,30 +318,32 @@ fn Places gtk_bookmarks()
 {
 	Places l;
 	l.init(mem);
-	@pool()
-	{
-		String home = env::tget_var("HOME") ?? "";
-		if (home.len == 0) return l;
-		String cfg = env::tget_var("XDG_CONFIG_HOME") ?? "";
-		if (cfg.len == 0 || cfg[0] != '/') cfg = string::tformat("%s/.config", home);
-		String content = (String)(file::load(tmem, string::tformat("%s/gtk-3.0/bookmarks", cfg)) ?? (char[]){});
-		foreach (line : content.tsplit("\n"))
+	$if !env::WIN32: // Windows has no GTK bookmarks
+		@pool()
 		{
-			String t = line.trim();
-			if (!t.starts_with("file://")) continue;
-			String uri = t;
-			String label = "";
-			if (try sp = t.index_of_char(' '))
+			String home = env::tget_var("HOME") ?? "";
+			if (home.len == 0) return l;
+			String cfg = env::tget_var("XDG_CONFIG_HOME") ?? "";
+			if (cfg.len == 0 || cfg[0] != '/') cfg = string::tformat("%s/.config", home);
+			String content = (String)(file::load(tmem, string::tformat("%s/gtk-3.0/bookmarks", cfg)) ?? (char[]){});
+			foreach (line : content.tsplit("\n"))
 			{
-				uri = t[:sp];
-				label = t[sp + 1..].trim();
+				String t = line.trim();
+				if (!t.starts_with("file://")) continue;
+				String uri = t;
+				String label = "";
+				if (try sp = t.index_of_char(' '))
+				{
+					uri = t[:sp];
+					label = t[sp + 1..].trim();
+				}
+				String p = percent_decode(uri[7..], tmem);
+				if (!file::is_dir(p)) continue;
+				if (label.len == 0) label = base_name(p);
+				add_place(&l, label, p);
 			}
-			String p = percent_decode(uri[7..], tmem);
-			if (!file::is_dir(p)) continue;
-			if (label.len == 0) label = base_name(p);
-			add_place(&l, label, p);
-		}
-	};
+		};
+	$endif
 	return l;
 }
 

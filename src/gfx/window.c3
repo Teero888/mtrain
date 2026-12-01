@@ -5,7 +5,7 @@
  SDL: the rest of mtrain sees InputEvent with mtrain's own key codes (keys.c3, D328).
 *>
 module mtrain::gfx;
-import mtrain::gfx::sdl, opengl, std::io, std::collections::list, std::math, std::os::env;
+import mtrain::gfx::sdl, mtrain::store::paths, opengl, std::io, std::collections::list, std::math, std::os::env;
 
 faultdef SDL_INIT_FAILED, WINDOW_CREATE_FAILED, GL_LOAD_FAILED;
 
@@ -282,7 +282,7 @@ fn void Window.poll(&self)
 				self.push({ .kind = SCROLL, .x = (double)w.x * flip, .y = (double)w.y * flip });
 			case sdl::EVENT_DROP_FILE:
 				sdl::DropEvent* d = (sdl::DropEvent*)&e;
-				if (d.data) self.dropped.push(d.data.str_view().copy(mem));
+				if (d.data) self.dropped.push(paths::to_slashes(d.data.str_view().copy(mem)));
 			default:
 				break;
 		}

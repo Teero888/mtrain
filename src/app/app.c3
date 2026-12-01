@@ -13,9 +13,10 @@ struct Options
 	int width, height;
 	bool null_audio;   // use the silent audio device (default for --selftest, so tests make no sound)
 	bool real_audio;   // force the real device even with --selftest
-	String audio_backend; // --audio-backend default|alsa|pulse|jack
+	String audio_backend; // --audio-backend default|alsa|pulse|jack|wasapi|dsound
 	String inspect;       // --inspect <file>: print an import summary and exit
 	String browse;        // --browse <dir>: open the file browser there at startup (screenshots)
+	String choose_sf;     // --choose-soundfont <dir>: open the SoundFont chooser there at startup (screenshots)
 	int audio_period;     // --audio-period N, --audio-periods N: buffer experiments (0 = default)
 	int audio_periods;
 	bool audio_stress;    // --audio-stress: keep the synth busy with big chords, print callback timing at exit
@@ -52,6 +53,7 @@ fn Options parse_args(String[] args)
 			case "--audio-backend": if (has_next) o.audio_backend = args[++i];
 			case "--inspect": if (has_next) o.inspect = args[++i];
 			case "--browse": if (has_next) o.browse = args[++i];
+			case "--choose-soundfont": if (has_next) o.choose_sf = args[++i];
 			case "--audio-period": if (has_next) o.audio_period = args[++i].to_int() ?? 0;
 			case "--audio-periods": if (has_next) o.audio_periods = args[++i].to_int() ?? 0;
 			case "--audio-stress": o.audio_stress = true;
@@ -125,6 +127,7 @@ struct App
 	ProfileMenu profiles;   // D312/D314: the main menu's profile dropdown
 	Screen last_screen;     // the screen of the previous frame
 	FileBrowser browser;    // D87 in-app file browser (modal)
+	SoundfontCopy sf_copy;  // D356: a chosen SoundFont being copied into <data>/soundfonts
 	SheetTestState sheet_test; // milestone 2 step 1
 	PlayScreen play_screen;    // milestone 2 step 2
 	History history;           // M3 step 3: every finished rated run (runs.csv, D221)
@@ -310,6 +313,12 @@ fn void? App.init(&self)
 		self.settings.last_folder = self.opt.browse.copy(mem);
 		self.open_file_browser();
 	}
+	if (self.opt.choose_sf.len)
+	{
+		free(self.settings.last_folder);
+		self.settings.last_folder = self.opt.choose_sf.copy(mem);
+		self.open_soundfont_browser();
+	}
 	self.last_time = gfx::time();
 }
 
@@ -337,6 +346,7 @@ fn void App.destroy(&self)
 	self.midi_log.free();
 	if (self.browser.is_open) self.sync_browser_settings();
 	self.browser.free();
+	self.sf_copy.abort();
 	self.sheet_test.free();
 	self.play_log_practice(); // D222: a run going on when mtrain closes
 	self.play_screen.free();
@@ -417,6 +427,7 @@ fn void App.main_loop(&self)
 		if (self.opt.audio_stress) self.audio_stress_step(now);
 		self.run_actions();
 		self.reap_openers(); // D189: folder openers that have finished
+		self.poll_soundfont_copy();
 		self.handle_dropped_files();
 		float scale = self.scale();
 		self.ui.feed_events(self.win.events.array_view(), scale, (float)self.win.mouse_x, (float)self.win.mouse_y);

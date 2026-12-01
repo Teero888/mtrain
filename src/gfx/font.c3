@@ -430,7 +430,7 @@ fn void? Font.save_cache(&self, String cache_dir)
 		File f = file::open(tmp_path, "wb")!;
 		f.write(w.array_view())!;
 		f.close()!;
-		if (libc::rename(tmp_path.zstr_tcopy(), final_path.zstr_tcopy()) != 0) return io::GENERAL_ERROR~;
+		paths::rename_replace(tmp_path, final_path)!;
 		self.cache_dirty = false;
 	};
 }

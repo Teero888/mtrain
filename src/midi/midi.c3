@@ -87,6 +87,7 @@ struct MidiPort
 	String client_name;
 	String port_name;
 	bool connected;
+	bool in_use;     // Windows: it could not be opened because another program has it
 }
 
 fn void MidiPort.free(&self)
