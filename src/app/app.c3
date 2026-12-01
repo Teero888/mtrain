@@ -728,8 +728,8 @@ fn void App.draw_screen(&self)
 
 <*
  D108: the FPS of the last frame (not averaged) and a graph of the last 120 frame times, top right. The graph's
- height is twice the target frame time (the cap, or the refresh rate when unlimited); the line marks the
- target and frames over 1.5x the target are red.
+ height is twice the target frame time (the cap, or the refresh rate with vsync or when unlimited); the line
+ marks the target and frames over 1.5x the target are red (D364).
 *>
 fn void App.draw_fps(&self)
 {
@@ -749,7 +749,9 @@ fn void App.draw_fps(&self)
 	self.r.rounded_rect(box, h / 2, u.theme.panel.with_alpha(0.9f));
 	self.r.rounded_rect(box, h / 2, u.theme.border, 1);
 	u.text_in(&self.fonts.regular, text, { box.x + 12, box.y, text_w, h }, size, u.theme.text, 1);
-	float target_ms = 1000.0f / (float)(self.fps_cap > 0 ? self.fps_cap : self.win.refresh_rate());
+	// The frame time aimed at: the refresh period with vsync (the cap is off then), else the cap's.
+	int target_fps = self.fps_cap > 0 && !self.settings.vsync ? self.fps_cap : self.win.refresh_rate();
+	float target_ms = 1000.0f / (float)target_fps;
 	float scale_ms = 2 * target_ms;
 	gfx::Rect g = { box.x + 12 + text_w + 10, box.y + (h - graph_h) / 2, graph_w, graph_h };
 	for (int i = 0; i < bars; i++)

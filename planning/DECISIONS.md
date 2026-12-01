@@ -1154,6 +1154,12 @@ Owner: "does the release workflow already include everything? then i would merge
 - **D362 Installer extras:** **Desktop icon (optional, unchecked)** · File associations (not chosen).
 - **D363 Code signing:** **None for now (rec)** · Get a certificate.
 
+### Round 84 (2026-12-01): FPS graph colours
+Owner: "why are high fps marked in red? shouldn't it just be a red to green graph scaled by the highest value and the
+lowest value on the graph?" (with vsync, the target was still the cap, so every vsync'd frame counted as slow).
+- **D364 FPS graph:** **Keep target-based (rec)**, the target being the refresh rate with vsync · Red-green min/max
+  gradient · Gradient against the target.
+
 ## 4. Pending proposals
 
 None. All proposals from the planning session (P01–P12) were decided in rounds 13–16 (D49–D62). PV47 (menu

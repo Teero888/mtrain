@@ -13,12 +13,19 @@ const float PICKER_ALPHA_H = 24;
 fn float picker_width(float size) => size + PICKER_GAP + PICKER_HUE_W;
 fn float picker_height(float size) => size + PICKER_GAP + PICKER_ALPHA_H;
 
-<* A checkerboard behind something translucent. *>
-fn void Ui.checkerboard(&self, gfx::Rect r, float cell = 6)
+<* A checkerboard behind something translucent; with a radius, its corners are rounded like the shape on top. *>
+fn void Ui.checkerboard(&self, gfx::Rect r, float cell = 6, float radius = 0)
 {
 	Color light = self.theme.text.mix(self.theme.panel.with_alpha(1), 0.35f);
 	Color dark = self.theme.text.mix(self.theme.panel.with_alpha(1), 0.7f);
-	self.r.rect(r, light);
+	if (radius > 0)
+	{
+		self.r.rounded_rect(r, radius, light);
+	}
+	else
+	{
+		self.r.rect(r, light);
+	}
 	int cols = (int)math::ceil(r.w / cell);
 	int rows = (int)math::ceil(r.h / cell);
 	for (int y = 0; y < rows; y++)
@@ -27,7 +34,15 @@ fn void Ui.checkerboard(&self, gfx::Rect r, float cell = 6)
 		{
 			float x0 = r.x + (float)x * cell;
 			float y0 = r.y + (float)y * cell;
-			self.r.rect({ x0, y0, math::min(cell, r.right() - x0), math::min(cell, r.bottom() - y0) }, dark);
+			gfx::Rect c = { x0, y0, math::min(cell, r.right() - x0), math::min(cell, r.bottom() - y0) };
+			if (radius > 0)
+			{
+				self.r.rounded_rect_part(r, radius, c, dark);
+			}
+			else
+			{
+				self.r.rect(c, dark);
+			}
 		}
 	}
 }

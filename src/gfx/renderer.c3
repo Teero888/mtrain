@@ -437,6 +437,30 @@ fn void Renderer.rounded_rect(&self, Rect r, float radius, Color c, float thickn
 	v[3] = { cx - hw - pad, cy + hh + pad, -hw - pad, hh + pad, col, shape, k };
 }
 
+<* The part of an anti-aliased rounded rectangle `whole` that lies in `part` (a cell of a pattern clipped to the rounded
+   shape). Parts that share edges join without seams. *>
+fn void Renderer.rounded_rect_part(&self, Rect whole, float radius, Rect part, Color c)
+{
+	self.use_texture(self.white_tex);
+	float hw = whole.w * 0.5f;
+	float hh = whole.h * 0.5f;
+	radius = math::min(radius, math::min(hw, hh));
+	float[4] shape = { hw, hh, radius, 0 };
+	float cx = whole.x + hw;
+	float cy = whole.y + hh;
+	float x0 = part.x - cx;
+	float y0 = part.y - cy;
+	float x1 = part.right() - cx;
+	float y1 = part.bottom() - cy;
+	uint col = c.pack();
+	float k = (float)ShapeKind.ROUNDED_RECT.ordinal;
+	Vertex* v = self.alloc_quad();
+	v[0] = { part.x, part.y, x0, y0, col, shape, k };
+	v[1] = { part.right(), part.y, x1, y0, col, shape, k };
+	v[2] = { part.right(), part.bottom(), x1, y1, col, shape, k };
+	v[3] = { part.x, part.bottom(), x0, y1, col, shape, k };
+}
+
 fn void Renderer.circle(&self, float cx, float cy, float radius, Color c, float thickness = 0)
 {
 	self.rounded_rect({ cx - radius, cy - radius, radius * 2, radius * 2 }, radius, c, thickness);

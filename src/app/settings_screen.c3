@@ -245,7 +245,7 @@ fn void App.draw_settings(&self)
 		if (u.clickable(sw_id, sw, name)) self.picker_start((int)i);
 		float hover = u.animate(sw_id, u.mouse_over(sw) ? 1 : 0);
 		gfx::Rect chip = sw.shrink(4 - 2 * hover);
-		u.checkerboard(chip.shrink(2), 5);
+		u.checkerboard(chip.shrink(2), 5, 6); // the chip's corners (8), 2 in
 		self.r.rounded_rect(chip, 8, *s.colors.at(i));
 		self.r.rounded_rect(chip, 8, u.theme.border.mix(u.theme.text, hover * 0.5f), 1 + hover);
 		u.nav_ring(sw_id, sw, 10);
@@ -385,7 +385,7 @@ fn bool App.draw_color_picker(&self)
 	foreach (k, r : (gfx::Rect[2]){ before, now })
 	{
 		gfx::Rect chip = r.shrink(4);
-		u.checkerboard(chip.shrink(2), 5);
+		u.checkerboard(chip.shrink(2), 5, 6); // the chip's corners (8), 2 in
 		self.r.rounded_rect(chip, 8, k == 0 ? st.pick_old : *self.settings.colors.at(i));
 		self.r.rounded_rect(chip, 8, u.theme.border, 1);
 	}
