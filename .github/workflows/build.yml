@@ -94,6 +94,7 @@ jobs:
             c3_zip: c3-windows.zip
             c3_sha256: 72437e98d127f41cb8ba0e6b760f14f9f40551e130c661a0859dc8a94bb2197b
             msvc_arch: amd64
+            cl: ""
           # D359: cross-compiled on x64 with the x64 c3c and MSVC's ARM64 tools; c3c's own ARM64 build stopped
           # without a message on the windows-11-arm runner. Its unit tests can't run on x64 (the x64 job runs them).
           - arch: arm64
@@ -102,6 +103,8 @@ jobs:
             c3_zip: c3-windows.zip
             c3_sha256: 72437e98d127f41cb8ba0e6b760f14f9f40551e130c661a0859dc8a94bb2197b
             msvc_arch: amd64_arm64
+            # c3c looks for an ARM64-hosted cl.exe (bin\Hostarm64\arm64), which the x64 runner doesn't have
+            cl: 'bin\Hostx64\arm64\cl.exe'
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -126,7 +129,10 @@ jobs:
       # pwsh, not Git Bash: Git Bash's /usr/bin/link would shadow MSVC's link.exe
       - name: Build
         shell: pwsh
-        run: c3c build ${{ matrix.target }}
+        run: |
+          $cc = @()
+          if ('${{ matrix.cl }}') { $cc = '--cc', (Join-Path $env:VCToolsInstallDir '${{ matrix.cl }}') }
+          c3c @cc build ${{ matrix.target }}
 
       - name: Test folder
         shell: bash
