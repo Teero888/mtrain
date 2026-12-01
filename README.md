@@ -1,10 +1,6 @@
 # mtrain
 
-A piano trainer for Linux, Windows and Android with a game-like feel, inspired by osu!.
-
-Import a MIDI or MusicXML piece, plug in a MIDI keyboard and practise from the sheet music. Each hand can wait for
-you, be judged while you play in time, or be played for you. Pick the bars you want to work on, get a grade after
-each run and watch your accuracy and tempo improve over time. Click any symbol in the score to learn what it means.
+A piano trainer for Linux, Windows and Android. Inspired by osu!.
 
 ## Download
 
