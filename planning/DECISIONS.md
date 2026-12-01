@@ -407,6 +407,8 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D342 | Android release signing | **A release key in GitHub secrets** (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS), so releases update in place; versionCode = the workflow's run number |
 | D343 | When CI runs | **Every push and pull request** (Linux and Android builds, unit tests) **and published releases** (each job attaches its files to the release); every run keeps the files as artifacts (the owner freed the Actions storage: "we want the artifacts"). The ALSA sequencer tests skip on machines without /dev/snd/seq |
 | D344 | VSync on Android (owner: "yes vsync on by default"; changes PV289) | **On by default on Android** (frames at the screen's refresh rate instead of about 220 fps, which loaded the CPU and heated the phone); the desktop default stays off (D30) |
+| D345 | Audio while in the background on Android (owner: "it should stop and close the audio stream when it goes to the background") | **The output stream closes on entering the background and reopens on coming back**; the synth and its SoundFont stay loaded, sounding notes are cut, live MIDI from the background is dropped. After mtrain was killed with a stream running, the phone's low-latency output hung and every later start failed (AUDIO_START_FAILED) until a reboot |
+| D346 | Screen orientation on Android (owner: "the default orientation should be landscape, although it should be able to be changed to portrait if rotation is on on the phone") | **Landscape while the phone's auto-rotate is off; any orientation (following the sensor) while it is on**, updated when the setting changes; replaces SDL's choice (any orientation, respecting the lock) |
 | D345 | Default accent colour (owner: "the default accent color should be #2961eb") | **#2961eb** (blue) instead of pink #ff66aa, for the theme's accent (also the right hand's colour); saved themes keep theirs |
 
 ---
@@ -1119,6 +1121,7 @@ Owner: "set up github actions to compile for linux and android and uploading the
 - **D342 APK signing:** **Release key in secrets (rec)** · Debug key in secrets · Unsigned APK.
 - **D343 Triggers:** **Releases + every push (rec)** · Releases only.
 Owner, after the sheet / audio fixes on the phone: "yes vsync on by default" → D344 (asked in chat).
+Owner, after the stuck-audio diagnosis: "yes it should stop and close the audio stream when it goes to the background" → D345; "the default orientation should be landscape, although it should be able to be changed to portrait if rotation is on on the phone" → D346 (both in chat).
 Owner: "the default accent color should be #2961eb" → D345 (stated).
 
 ## 4. Pending proposals

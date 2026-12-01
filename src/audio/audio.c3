@@ -104,7 +104,11 @@ fn bool CommandQueue.pop(&self, Command* out)
 
 struct Audio
 {
-	MtAudio* device;      // null in offline mode (tests)
+	MtAudio* device;      // null in offline mode (tests) and while suspended
+	Backend backend;      // as requested, for resume()
+	uint want_period;
+	uint want_periods;
+	bool suspended;       // Android background: the device is closed, the synth kept
 	uint sample_rate;
 	uint period;
 	uint periods;
@@ -133,17 +137,29 @@ fn void? Audio.init(&self, Backend backend = DEFAULT, uint sample_rate = DEFAULT
                     uint periods = DEFAULT_PERIODS)
 {
 	self.init_offline(sample_rate)!;
-	self.device = mt_audio_open(sample_rate, period, periods, &audio_callback, self, backend.ordinal);
+	self.backend = backend;
+	self.want_period = period;
+	self.want_periods = periods;
+	if (catch err = self.open_device())
+	{
+		self.synth.destroy();
+		return err~;
+	}
+}
+
+<* Opens and starts the device at self.sample_rate (the synth keeps rendering at the rate it was made for). *>
+fn void? Audio.open_device(&self) @private
+{
+	uint sample_rate = self.sample_rate;
+	uint period = self.want_period;
+	uint periods = self.want_periods;
+	self.device = mt_audio_open(sample_rate, period, periods, &audio_callback, self, self.backend.ordinal);
 	if (!self.device && (period != FALLBACK_PERIOD || periods != FALLBACK_PERIODS))
 	{
 		io::eprintfn("audio: a %d x %d frame buffer was refused, using %d x %d", period, periods, FALLBACK_PERIOD, FALLBACK_PERIODS);
-		self.device = mt_audio_open(sample_rate, FALLBACK_PERIOD, FALLBACK_PERIODS, &audio_callback, self, backend.ordinal);
+		self.device = mt_audio_open(sample_rate, FALLBACK_PERIOD, FALLBACK_PERIODS, &audio_callback, self, self.backend.ordinal);
 	}
-	if (!self.device)
-	{
-		self.synth.destroy();
-		return AUDIO_OPEN_FAILED~;
-	}
+	if (!self.device) return AUDIO_OPEN_FAILED~;
 	// The device may have chosen a different rate or period than requested.
 	self.sample_rate = mt_audio_sample_rate(self.device);
 	self.period = mt_audio_period_frames(self.device);
@@ -160,9 +176,34 @@ fn void? Audio.init(&self, Backend backend = DEFAULT, uint sample_rate = DEFAULT
 	{
 		mt_audio_close(self.device);
 		self.device = null;
-		self.synth.destroy();
 		return AUDIO_START_FAILED~;
 	}
+}
+
+<*
+ Android background (D345): stops and closes the output stream, so the system never kills mtrain with a stream
+ running. The synth and its SoundFont stay loaded; sounding notes are cut.
+*>
+fn void Audio.suspend(&self)
+{
+	if (!self.device || self.suspended) return;
+	mt_audio_stop(self.device);
+	mt_audio_close(self.device);
+	self.device = null;
+	self.suspended = true;
+	// The audio thread is gone: the main thread may touch the synth until resume().
+	if (self.synth.ready()) fluid_synth_all_notes_off(self.synth.synth, -1);
+}
+
+<* Reopens the stream after suspend(). On failure it stays suspended and the next resume() tries again. *>
+fn void? Audio.resume(&self)
+{
+	if (!self.suspended) return;
+	// Live MIDI that came in while in the background is stale; the audio thread is its only other consumer.
+	MidiEvent ev;
+	while (self.live_midi.pop(&ev)) {}
+	self.open_device()!;
+	self.suspended = false;
 }
 
 <* No device: the mixer is driven by calling render() directly (unit tests, offline rendering). *>

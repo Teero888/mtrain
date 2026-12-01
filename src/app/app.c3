@@ -398,7 +398,14 @@ fn void App.main_loop(&self)
 			thread::sleep_ms(50);
 			continue;
 		}
-		if (self.win.came_back) self.last_time = gfx::time();
+		if (self.win.came_back)
+		{
+			self.last_time = gfx::time();
+			if (self.audio)
+			{
+				if (catch err = self.audio.resume()) io::eprintfn("audio did not come back: %s", err);
+			}
+		}
 		double now = gfx::time();
 		self.dt = (float)math::clamp(now - self.last_time, 0.0, 0.25);
 		self.last_time = now;
@@ -442,13 +449,13 @@ fn void App.main_loop(&self)
 
 <*
  Android is putting mtrain in the background (or ending it): a run pauses (its pause menu waits), song select's preview
- stops where it is, and the settings and bindings are saved, since the system may end the app without asking.
+ stops where it is, the audio stream closes (reopened on coming back), and the settings and bindings are saved, since the system may end the app without asking.
 *>
 fn void App.enter_background(&self)
 {
 	if (self.screen == PLAY && self.play_screen.has_session && self.play_screen.panel == NONE) self.play_pause_menu();
 	if (self.screen == SONGS && !self.songs.preview_paused) self.songs_toggle_preview();
-	if (self.audio) self.audio.all_notes_off();
+	if (self.audio) self.audio.suspend(); // D345: no stream left running for the system to kill
 	if (catch err = self.settings.save(self.config_dir, self.profile_dir)) io::eprintfn("saving settings failed: %s", err);
 	if (catch err = self.bindings.save(self.config_dir)) io::eprintfn("saving bindings failed: %s", err);
 }

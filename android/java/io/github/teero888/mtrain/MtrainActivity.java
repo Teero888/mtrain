@@ -4,10 +4,15 @@ package io.github.teero888.mtrain;
 
 import android.content.ClipData;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.database.ContentObserver;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.OpenableColumns;
+import android.provider.Settings;
 import android.util.Log;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -20,13 +25,16 @@ import org.libsdl.app.SDLActivity;
 /**
  * mtrain's activity: SDL runs the app (libmain.so, SDL_main); MidiBridge feeds it MIDI devices (D325); pickFiles opens
  * the system's file picker for importing pieces (and SoundFonts), copying each chosen file into the app's cache under its
- * own name so the library sees a normal file with its extension.
+ * own name so the library sees a normal file with its extension. Orientation (D346): landscape, unless the phone's
+ * auto-rotate is on, which then also allows portrait.
  */
 public class MtrainActivity extends SDLActivity {
     private static final String TAG = "mtrain";
     private static final int PICK_FILES = 0x6d74; // "mt"
 
     static native void nativeFilesPicked(String[] paths);
+
+    private ContentObserver rotationObserver;
 
     @Override
     protected String[] getLibraries() {
@@ -38,12 +46,35 @@ public class MtrainActivity extends SDLActivity {
         super.onCreate(savedInstanceState);
         // The native libraries are loaded by now, so devices can be handed over from the start.
         if (!mBrokenLibraries) MidiBridge.start(this);
+        applyOrientation();
+        rotationObserver = new ContentObserver(new Handler(Looper.getMainLooper())) {
+            @Override
+            public void onChange(boolean selfChange) {
+                applyOrientation();
+            }
+        };
+        getContentResolver().registerContentObserver(Settings.System.getUriFor(Settings.System.ACCELEROMETER_ROTATION),
+                                                     false, rotationObserver);
     }
 
     @Override
     protected void onDestroy() {
+        if (rotationObserver != null) getContentResolver().unregisterContentObserver(rotationObserver);
         MidiBridge.stop();
         super.onDestroy();
+    }
+
+    /** SDL's own choice (any orientation for a resizable window) is replaced by applyOrientation's. */
+    @Override
+    public void setOrientationBis(int w, int h, boolean resizable, String hint) {
+        applyOrientation();
+    }
+
+    /** D346: auto-rotate on: any orientation, following the sensor; off: landscape. */
+    private void applyOrientation() {
+        boolean autoRotate = Settings.System.getInt(getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, 0) == 1;
+        int req = autoRotate ? ActivityInfo.SCREEN_ORIENTATION_FULL_USER : ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE;
+        runOnUiThread(() -> setRequestedOrientation(req));
     }
 
     /** Called from native code (any thread). */
