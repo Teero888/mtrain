@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Teero888
 module mtrain::app;
 import mtrain::gfx, mtrain::gfx::png, mtrain::store, mtrain::store::paths, mtrain::store::dirs, mtrain::ui, mtrain::midi, mtrain::audio, mtrain::i18n, mtrain::bind, mtrain::library, mtrain::play, mtrain::stats;
-import std::io, std::math, std::thread, std::os::env;
+import std::io, std::math, std::thread, std::os::env, std::time::clock;
 
 <* Command-line options (PV10). *>
 struct Options
@@ -138,6 +138,8 @@ struct App
 	Fonts fonts;
 	Ui ui;
 	FrameLimiter limiter;
+	FrameClock frame_clock;  // with vsync: even frame times (the swaps return unevenly)
+	long frame_ns;           // the time this frame is drawn for (monotonic ns; 0 before the first and in the background)
 	ScreenAwake awake;       // D268: the monitor stays on while the piano is in use
 	double[2] awake_pos;     // the playheads (run, song select's preview) at the last frame
 	Screen screen;
@@ -404,6 +406,7 @@ fn void App.main_loop(&self)
 		if (self.win.background)
 		{
 			// Android: nothing is visible; keep MIDI flowing (connections stay open) but draw nothing.
+			self.frame_ns = 0;
 			self.update_midi();
 			thread::sleep_ms(50);
 			continue;
@@ -416,7 +419,11 @@ fn void App.main_loop(&self)
 				if (catch err = self.audio.resume()) io::eprintfn("audio did not come back: %s", err);
 			}
 		}
-		double now = gfx::time();
+		// With vsync the frame is drawn for an evened-out time (FrameClock); every clock read this frame uses it.
+		self.frame_clock.set(self.settings.vsync, self.win.refresh_hz());
+		long measured = (long)clock::now();
+		self.frame_ns = self.frame_clock.tick(measured);
+		double now = gfx::time() + (double)(self.frame_ns - measured) / 1e9;
 		self.dt = (float)math::clamp(now - self.last_time, 0.0, 0.25);
 		self.last_time = now;
 		self.frame_ms[self.frame_ms_pos] = self.dt * 1000;

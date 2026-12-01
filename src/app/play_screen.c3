@@ -133,8 +133,13 @@ fn void PlayScreen.free(&self)
 	*self = {};
 }
 
-<* Audio-clock seconds (D46): the song's time base. *>
-fn double App.play_now(&self) => self.audio ? self.audio.clock.seconds_now() : (double)(long)clock::now() / 1e9;
+<* Audio-clock seconds (D46), the song's time base: at the time this frame is drawn for (FrameClock), or now before the first frame. *>
+fn double App.play_now(&self)
+{
+	long t = self.frame_ns ?: (long)clock::now();
+	if (self.audio && self.audio.clock.sample_rate > 0) return self.audio.clock.frames_at(t) / (double)self.audio.clock.sample_rate;
+	return (double)t / 1e9;
+}
 
 <*
  Loads a piece for setting up and playing (D240): its score (taken over), engraving, timeline, setup and segments

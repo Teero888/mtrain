@@ -325,13 +325,16 @@ fn void Window.set_text_input(&self, bool on)
 	}
 }
 
-<* Refresh rate of the display the window is on (60 if unknown). *>
-fn int Window.refresh_rate(&self)
+<* Refresh rate of the display the window is on, as reported (59.94 stays 59.94; 60 if unknown). *>
+fn double Window.refresh_hz(&self)
 {
 	sdl::DisplayMode* mode = sdl::get_current_display_mode(sdl::get_display_for_window(self.handle));
 	if (!mode || mode.refresh_rate <= 0) return 60;
-	return (int)math::round(mode.refresh_rate);
+	return mode.refresh_rate;
 }
+
+<* The same in whole Hz. *>
+fn int Window.refresh_rate(&self) => (int)math::round(self.refresh_hz());
 
 <* Borderless fullscreen on the current display, or back to the window as it was (D50). *>
 fn void Window.set_borderless(&self, bool on)

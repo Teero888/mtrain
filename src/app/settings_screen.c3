@@ -47,7 +47,8 @@ fn void App.apply_display_settings(&self)
 	int cap = self.settings.fps_cap;
 	if (cap < 0) cap = self.win.refresh_rate() + 100;
 	self.fps_cap = cap;
-	self.limiter.set_fps(cap);
+	// With vsync the display paces the frames; the cap's sleep would only make frames miss their refresh.
+	self.limiter.set_fps(self.settings.vsync ? 0 : cap);
 	self.win.set_vsync(self.settings.vsync);
 	self.ui_scale_mult = self.settings.ui_scale;
 }

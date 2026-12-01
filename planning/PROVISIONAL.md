@@ -1399,3 +1399,17 @@ desktop, but **none of it has run on a device yet**. `scripts/android/build.sh`,
   alone; "Launch mtrain" at the end.
 - **PV325 Job names:** the Windows jobs are named windows-x64 / windows-arm64; values both share (runner, C3 zip and
   checksum) left the matrix, because GitHub lists every matrix value in a job's name.
+
+## Vsync stutter (2026-12-01)
+
+Owner: "vsync turns the fps into a stuttery mess. very much noticeable on android and windows tablets", and "on my
+phone, with vsync off i get about 200 fps, but with vsync on i get 30".
+- **PV326 No FPS cap with vsync:** the limiter is off while vsync is on (the display paces the frames). With both, the
+  limiter resynchronised every few frames and slept after a swap, which can make the next frame miss its refresh.
+  The cap setting stays and applies again when vsync is off.
+- **PV327 Even frame times with vsync (gfx/frame_clock.c3):** vsync'd swaps return unevenly, so drawing each frame for
+  the moment its swap returned made the scrolling jump. A frame is drawn for the last frame's time plus whole refresh
+  periods (at least one; two after a dropped frame or on a 120 Hz screen shown at 60), pulled 10 % of the way toward
+  the measured time each frame; the period is learned within 10 % of the reported refresh rate; more than four
+  periods off (a stall) starts again from the measured time. App.play_now, gfx time and dt all use that time within
+  a frame; MIDI presses keep their own timestamps.
