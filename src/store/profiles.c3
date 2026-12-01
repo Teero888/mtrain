@@ -190,7 +190,7 @@ fn String? migrate_profiles(String data_dir, String songs_dir)
 <* The system user's name with a capital first letter ("teero" -> "Teero"), else "Player 1". *>
 fn String default_profile_name() @private
 {
-	String user = env::tget_var("USER") ?? "";
+	String user = env::tget_var(env::WIN32 ? "USERNAME" : "USER") ?? "";
 	if (!user.len) return "Player 1";
 	String n = user.tcopy();
 	if (n[0] >= 'a' && n[0] <= 'z') ((char[])n)[0] -= 32;

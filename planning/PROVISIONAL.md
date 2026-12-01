@@ -1311,3 +1311,15 @@ desktop, but **none of it has run on a device yet**. `scripts/android/build.sh`,
 - **PV296 Windows MIDI stub:** `src/midi/winmm.c3` is a stub with no sources until step 5. `test/midi/midi_test.c3`
   (real ALSA clients) is Linux only.
 - **PV297 Opening folders on Windows:** explorer.exe's exit code is ignored (it is 1 even on success).
+
+## Windows port, step 2 (2026-12-01)
+
+- **PV298 "/" inside mtrain on Windows:** paths keep "/" as the separator (Windows file functions accept it), and
+  backslashes become slashes where a path comes from Windows: %APPDATA%, %LOCALAPPDATA%, %USERPROFILE%, the exe path,
+  $MTRAIN_RESOURCES, dropped files. Showing "\" to the player is part of step 4 (file browser).
+- **PV299 Config and data in one folder:** with D351 both are %APPDATA%\mtrain; their files don't collide
+  (settings.ini and bindings.ini vs songs/, profiles/, sight*.csv, soundfonts/).
+- **PV300 Saves on Windows:** the atomic "write .tmp, rename over" uses MoveFileExW (replace existing, write through),
+  because Windows' rename() fails when the target exists. A SoundFont that moves into <data>/soundfonts may also be
+  copied across drives.
+- **PV301 Default profile name on Windows:** %USERNAME%, capitalised like $USER on Linux (D313).

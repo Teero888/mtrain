@@ -57,7 +57,7 @@ fn void App.install_soundfont(&self, String p)
 		(void)paths::ensure_dir(dir);
 		sz slash = p.rindex_of_char('/') ?? -1;
 		String target = paths::join(tmem, dir, p[(usz)(slash + 1)..]);
-		if (libc::rename(p.zstr_tcopy(), target.zstr_tcopy()) != 0)
+		if (catch paths::rename_replace(p, target, may_copy: true))
 		{
 			self.set_status(string::tformat(i18n::tr("settings.soundfont_failed"), p[(usz)(slash + 1)..]), true);
 			return;

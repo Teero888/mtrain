@@ -9,7 +9,7 @@
  Values are trimmed; lines without '=' are ignored. Keys outside any section belong to section "".
 *>
 module mtrain::store;
-import std::collections::list, std::io, libc;
+import mtrain::store::paths, std::collections::list, std::io, libc;
 
 struct IniEntry
 {
@@ -182,7 +182,7 @@ fn void? write_atomic(String path, char[] data)
 			return err~;
 		}
 		f.close()!;
-		if (libc::rename(tmp.zstr_tcopy(), path.zstr_tcopy()) != 0) return io::GENERAL_ERROR~;
+		paths::rename_replace(tmp, path)!;
 	};
 }
 
