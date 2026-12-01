@@ -9,7 +9,7 @@
  resources <root>/resources.
 *>
 module mtrain::store::paths;
-import std::io, std::os::env, std::io::path;
+import std::io, std::os::env, std::io::path, libc;
 
 enum Dir : char
 {
@@ -69,6 +69,19 @@ fn void? ensure_dir(String p)
 <* Joins a directory and a file name (allocated). *>
 fn String join(Allocator allocator, String a, String b) => string::format(allocator, "%s/%s", a, b);
 
+<* The running binary's path (temp memory). The stdlib's env::executable_path() only knows macOS. *>
+fn String? executable_path() @private
+{
+	$if env::LINUX:
+		char[4096] buf;
+		sz n = libc::readlink("/proc/self/exe", &buf, buf.len);
+		if (n <= 0 || n >= buf.len) return io::FILE_NOT_FOUND~;
+		return ((String)buf[:n]).tcopy();
+	$else
+		return env::executable_path();
+	$endif
+}
+
 <*
  Locates the read-only resource directory (fonts, translations):
  $MTRAIN_RESOURCES, then <executable dir>/../resources, then ./resources.
@@ -80,7 +93,7 @@ fn String? resource_dir(Allocator allocator)
 		if (root.len) return string::format(allocator, "%s/resources", root);
 		String env_dir = env::tget_var("MTRAIN_RESOURCES") ?? "";
 		if (env_dir.len > 0 && file::is_dir(env_dir)) return env_dir.copy(allocator);
-		String exe = env::executable_path() ?? "";
+		String exe = executable_path() ?? "";
 		if (exe.len > 0)
 		{
 			sz slash = exe.rindex_of_char('/') ?? 0;
