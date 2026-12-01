@@ -1,7 +1,7 @@
 ; SPDX-License-Identifier: AGPL-3.0-only
 ; Copyright (C) 2026 Teero888
 ; Inno Setup 6 script for mtrain's Windows installer (D349, D360-D363). Built by scripts/windows/package.sh:
-;   iscc /DAppVersion=<version> /DArch=<x64|arm64> /DSourceDir=<folder with mtrain.exe> /DOutputDir=<dir> mtrain.iss
+;   iscc -DAppVersion=<version> -DArch=<x64|arm64> -DSourceDir=<folder with mtrain.exe> -DOutputDir=<dir> mtrain.iss
 ; Installs per user (no admin rights; the user may still choose all users), with a Start-menu entry, an optional
 ; desktop icon and an uninstaller. The uninstaller leaves %APPDATA%\mtrain (pieces, settings, SoundFonts) alone.
 
