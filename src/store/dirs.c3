@@ -41,11 +41,21 @@ fn DirEntries? list(String dir, bool show_hidden, KeepFn keep = null)
 			String name = (String)p;
 			bool hidden = name.len > 0 && name[0] == '.';
 			if (hidden && !show_hidden) continue;
-			Stat st;
-			if (catch os::native_stat(&st, join(tmem, dir, name))) continue;
-			bool is_dir = ((uint)st.st_mode & (uint)libc::S_IFMT) == (uint)libc::S_IFDIR;
-			if (!is_dir && keep && !keep(name)) continue;
-			out.push({ name.copy(mem), is_dir, hidden, is_dir ? 0 : (long)st.st_size, (long)st.st_mtime });
+			String full = join(tmem, dir, name);
+			$if env::WIN32:
+				bool is_dir = file::is_dir(full);
+				if (!is_dir && !file::is_file(full)) continue;
+				if (!is_dir && keep && !keep(name)) continue;
+				long size = is_dir ? 0 : os::native_file_size(full) ?? 0;
+				long mtime = (long)(os::native_get_modified_time(full) ?? 0);
+				out.push({ name.copy(mem), is_dir, hidden, size, mtime });
+			$else
+				Stat st;
+				if (catch os::native_stat(&st, full)) continue;
+				bool is_dir = ((uint)st.st_mode & (uint)libc::S_IFMT) == (uint)libc::S_IFDIR;
+				if (!is_dir && keep && !keep(name)) continue;
+				out.push({ name.copy(mem), is_dir, hidden, is_dir ? 0 : (long)st.st_size, (long)st.st_mtime });
+			$endif
 		}
 	};
 	sort::quicksort(out.array_view(), &compare_entries);

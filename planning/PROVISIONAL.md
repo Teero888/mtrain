@@ -1296,3 +1296,18 @@ desktop, but **none of it has run on a device yet**. `scripts/android/build.sh`,
 - **PV291 Android audio buffer:** 2 x 256 frames (10.7 ms at 48 kHz) instead of the desktop's 2 x 128; 128-frame
   blocks crackled in dense passages on the owner's phone. AAudio's buffer is set by mtrain (allowSetBufferCapacity),
   where AAudio's own default had been about 50 ms in total.
+
+## Windows port, step 1 (2026-12-01)
+
+- **PV292 Windows dependencies:** the official prebuilt Windows zips (SDL3 3.4.20 VC, FluidSynth 2.6.3
+  win10-x64 / win11-arm64), not built from source. SDL's own `SDL3.dll` is shipped, not the older one in FluidSynth's
+  zip (FluidSynth on ARM64 links SDL3; 3.4 is ABI-compatible with the 3.2 it was built with).
+- **PV293 Deps script in bash:** `scripts/windows/get-deps.sh` runs in Git Bash like the other scripts, instead of the
+  PowerShell script the plan named. The MSVC build steps in CI use pwsh, because Git Bash's `link` shadows link.exe.
+- **PV294 Static C runtime (`wincrt: static`):** no Visual C++ redistributable needed; the FluidSynth and SDL DLLs
+  don't need it either.
+- **PV295 GUI subsystem:** `main` is `@winmain` on Windows, so no console window opens. As a result, log output isn't
+  visible on Windows yet. Attaching to the parent console when started from a terminal is a later option.
+- **PV296 Windows MIDI stub:** `src/midi/winmm.c3` is a stub with no sources until step 5. `test/midi/midi_test.c3`
+  (real ALSA clients) is Linux only.
+- **PV297 Opening folders on Windows:** explorer.exe's exit code is ignored (it is 1 even on success).

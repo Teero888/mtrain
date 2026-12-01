@@ -54,10 +54,13 @@ fn void App.reap_openers(&self)
 			i++;
 			continue;
 		}
-		if (o.proc.return_status != 0)
-		{
-			self.set_status(string::tformat(i18n::tr("settings.open_failed_status"), o.path, o.proc.return_status), true);
-		}
+		// explorer.exe exits with 1 even when it opened the folder, so Windows has no failure status to report.
+		$if !env::WIN32:
+			if (o.proc.return_status != 0)
+			{
+				self.set_status(string::tformat(i18n::tr("settings.open_failed_status"), o.path, o.proc.return_status), true);
+			}
+		$endif
 		(void)o.proc.destroy();
 		free(o.path);
 		openers.remove_at(i);

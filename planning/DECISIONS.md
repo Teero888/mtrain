@@ -1124,6 +1124,17 @@ Owner, after the sheet / audio fixes on the phone: "yes vsync on by default" →
 Owner, after the stuck-audio diagnosis: "yes it should stop and close the audio stream when it goes to the background" → D345; "the default orientation should be landscape, although it should be able to be changed to portrait if rotation is on on the phone" → D346 (both in chat).
 Owner: "the default accent color should be #2961eb" → D345 (stated).
 
+### Round 80 (2026-12-01): Windows port
+Owner: "We need to port this program to windows. plan it".
+- **D347 MIDI API:** **WinMM (rec)** · Windows MIDI Services · WinMM now, MIDI Services later.
+- **D348 Build host:** **Native Windows runner (rec)** · Cross-compile from Linux.
+- **D349 Packaging:** Portable .zip (rec) · Installer (Inno Setup) · **Both**.
+- **D350 SoundFont:** Bundle a small GM font (rec) · Bundle a big piano font · **Bundle nothing** (the player picks a .sf2 on first run).
+- **D351 Data dirs:** **AppData (rec)**: config and data in %APPDATA%\mtrain, cache in %LOCALAPPDATA%\mtrain · Next to the exe · AppData, portable with a marker file.
+- **D352 Font fallback:** **Scan C:\Windows\Fonts (rec)** · DirectWrite font fallback.
+- **D353 Test setup:** **A real Windows PC** · Windows VM · Only CI + Wine.
+- **D354 Architectures:** x64 only (rec) · **x64 + ARM64**.
+
 ## 4. Pending proposals
 
 None. All proposals from the planning session (P01–P12) were decided in rounds 13–16 (D49–D62). PV47 (menu

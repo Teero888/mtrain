@@ -5,7 +5,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
 #include <strings.h>
+#endif
 #include "stb_truetype.h"
 #if defined(__linux__) && !defined(__ANDROID__)
 #include <fontconfig/fontconfig.h>

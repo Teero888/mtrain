@@ -1,5 +1,6 @@
-# Builds mtrain for Linux (tarball + AppImage) and Android (APK) on every push and pull request, runs the unit tests and
-# keeps the files as the run's artifacts; when a GitHub release is published, each job also attaches them to it.
+# Builds mtrain for Linux (tarball + AppImage), Windows (x64, ARM64) and Android (APK) on every push and pull request,
+# runs the unit tests and keeps the files as the run's artifacts; when a GitHub release is published, the Linux and
+# Android jobs also attach them to it (Windows: once packaging exists, step 7 of planning/WINDOWS_PLAN.md).
 # Release signing (Android): secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS; without
 # them (pull requests from forks) the APK is signed with a throwaway debug key.
 name: build
@@ -79,6 +80,72 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$GITHUB_REF_NAME" build/dist/* --clobber --repo "$GITHUB_REPOSITORY"
+
+  windows:
+    # D348: native runners, D354: x64 and ARM64. Not attached to releases yet (packaging is step 7 of
+    # planning/WINDOWS_PLAN.md); the run's artifact is a folder to unzip and run on a Windows PC.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            target: mtrain-windows
+            c3_zip: c3-windows.zip
+            c3_sha256: 72437e98d127f41cb8ba0e6b760f14f9f40551e130c661a0859dc8a94bb2197b
+            msvc_arch: amd64
+          - arch: arm64
+            runner: windows-11-arm
+            target: mtrain-windows-arm64
+            c3_zip: c3-windows-aarch64.zip
+            c3_sha256: a5f8f2f6379c01c406b87ab7d55cdce291c9e35b3661884b5332a5e206bb774b
+            msvc_arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # cl.exe and link.exe on PATH for c3c (C sources and linking)
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.msvc_arch }}
+
+      - name: C3 compiler
+        shell: bash
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/c3.zip" "https://github.com/c3lang/c3c/releases/download/$C3_VERSION/${{ matrix.c3_zip }}"
+          echo "${{ matrix.c3_sha256 }}  $RUNNER_TEMP/c3.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/c3.zip" -d "$RUNNER_TEMP"
+          cygpath -w "$RUNNER_TEMP/c3" >> "$GITHUB_PATH"
+
+      - name: SDL3 and FluidSynth
+        shell: bash
+        run: scripts/windows/get-deps.sh ${{ matrix.arch }}
+
+      # pwsh, not Git Bash: Git Bash's /usr/bin/link would shadow MSVC's link.exe
+      - name: Build
+        shell: pwsh
+        run: c3c build ${{ matrix.target }}
+
+      - name: Test folder
+        shell: bash
+        run: |
+          d=build/dist/mtrain-windows-${{ matrix.arch }}
+          mkdir -p "$d"
+          cp build/mtrain.exe build/windows/${{ matrix.arch }}/bin/*.dll "$d/"
+          cp -r resources "$d/"
+          cp LICENSE README.md "$d/"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.arch }}
+          path: build/dist/*
+          if-no-files-found: error
+
+      - name: Unit tests
+        shell: pwsh
+        run: |
+          $env:PATH = "$PWD\build\windows\${{ matrix.arch }}\bin;$env:PATH"
+          c3c test ${{ matrix.target }}
 
   android:
     runs-on: ubuntu-24.04

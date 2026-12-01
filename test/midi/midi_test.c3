@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Teero888
 // These tests use the real ALSA sequencer (/dev/snd/seq) with temporary clients; where there is none (CI runners
 // have no sound devices) they are skipped.
-module mtrain::midi_test;
+module mtrain::midi_test @feat(LINUX); // ALSA only
 import mtrain::midi, std::time::clock, std::thread, std::io;
 
 fn bool no_sequencer()

@@ -3,7 +3,13 @@
 module mtrain;
 import mtrain::app;
 
-fn int main(String[] args)
+fn int main(String[] args) @feat(!WIN32)
+{
+	return app::run(args);
+}
+
+<* Windows: a GUI program (no console window opens with it), which needs a WinMain-style entry point. *>
+fn int main(String[] args) @winmain @feat(WIN32)
 {
 	return app::run(args);
 }
