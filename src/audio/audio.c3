@@ -37,11 +37,13 @@ faultdef AUDIO_OPEN_FAILED, AUDIO_START_FAILED;
 
 enum Backend : char (String name)
 {
-	DEFAULT { "default" }, // miniaudio's own order (PulseAudio first on Linux)
+	DEFAULT { "default" }, // miniaudio's own order (PulseAudio first on Linux, WASAPI on Windows)
 	NULL { "null" },       // silent device for tests
 	ALSA { "alsa" },
 	PULSE { "pulse" },
 	JACK { "jack" },
+	WASAPI { "wasapi" },   // Windows
+	DSOUND { "dsound" },   // Windows: DirectSound, the older API
 }
 
 enum CommandKind : char

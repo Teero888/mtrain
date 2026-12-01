@@ -1135,6 +1135,13 @@ Owner: "We need to port this program to windows. plan it".
 - **D353 Test setup:** **A real Windows PC** · Windows VM · Only CI + Wine.
 - **D354 Architectures:** x64 only (rec) · **x64 + ARM64**.
 
+### Round 81 (2026-12-01): SoundFont on Windows
+Owner asked during step 3 of the Windows port (planning/WINDOWS_PLAN.md).
+- **D355 Picker:** Native Windows dialog (rec) · **mtrain's in-app browser**.
+- **D356 Storage:** Use it in place (rec) · **Copy into %APPDATA%\mtrain** (<data>/soundfonts, as on Android).
+- **D357 Download link:** **No link (rec)** · Link to a free SoundFont.
+- **D358 Desktops:** **Yes, Windows and Linux** · Windows only.
+
 ## 4. Pending proposals
 
 None. All proposals from the planning session (P01–P12) were decided in rounds 13–16 (D49–D62). PV47 (menu

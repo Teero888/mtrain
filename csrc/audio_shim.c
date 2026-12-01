@@ -24,7 +24,8 @@ static void data_callback(ma_device* device, void* output, const void* input, ma
 	a->callback(a->user, (float*)output, frames, device->playback.channels);
 }
 
-// backend: 0 = miniaudio's default order, 1 = null (silent; tests), 2 = ALSA, 3 = PulseAudio, 4 = JACK.
+// backend: 0 = miniaudio's default order, 1 = null (silent; tests), 2 = ALSA, 3 = PulseAudio, 4 = JACK, 5 = WASAPI,
+// 6 = DirectSound (src/audio/audio.c3's Backend). A backend this platform lacks fails to open.
 // periods: buffer size in periods (0 = miniaudio's default of 3).
 MtAudio* mt_audio_open(unsigned int sample_rate, unsigned int period_frames, unsigned int periods, MtAudioCallback cb,
                        void* user, int backend)
@@ -39,6 +40,8 @@ MtAudio* mt_audio_open(unsigned int sample_rate, unsigned int period_frames, uns
 		case 2: chosen[0] = ma_backend_alsa; break;
 		case 3: chosen[0] = ma_backend_pulseaudio; break;
 		case 4: chosen[0] = ma_backend_jack; break;
+		case 5: chosen[0] = ma_backend_wasapi; break;
+		case 6: chosen[0] = ma_backend_dsound; break;
 		default: break;
 	}
 	ma_context_config ccfg = ma_context_config_init();

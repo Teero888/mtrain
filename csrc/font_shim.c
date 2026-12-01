@@ -323,6 +323,126 @@ int mt_fc_find(unsigned int codepoint, char* path, int path_len, int* index)
 	}
 	return 0;
 }
+#elif defined(_WIN32)
+// D352: Windows has no fontconfig either: look through the system fonts folder (%WINDIR%\Fonts) and the per-user one
+// (%LOCALAPPDATA%\Microsoft\Windows\Fonts), Segoe UI and the other Windows UI fonts for each script first.
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+// Upright regular faces, tried in this order before any other font.
+static const wchar_t* const win_preferred[] = {
+	L"segoeui.ttf", L"seguisym.ttf", L"seguihis.ttf", L"seguiemj.ttf", L"Nirmala.ttc", L"Nirmala.ttf",
+	L"ebrima.ttf", L"msyh.ttc", L"YuGothR.ttc", L"malgun.ttf", L"leelawui.ttf", L"javatext.ttf", L"mmrtext.ttf",
+	L"himalaya.ttf", L"taile.ttf", L"ntailu.ttf", L"phagspa.ttf", L"monbaiti.ttf", L"msyi.ttf", L"gadugi.ttf",
+	L"micross.ttf", L"arial.ttf",
+};
+
+static int win_font_has(const wchar_t* file, unsigned int codepoint, int* index)
+{
+	HANDLE fh = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (fh == INVALID_HANDLE_VALUE) return 0;
+	int found = 0;
+	LARGE_INTEGER size;
+	if (GetFileSizeEx(fh, &size) && size.QuadPart > 0)
+	{
+		HANDLE map = CreateFileMappingW(fh, NULL, PAGE_READONLY, 0, 0, NULL);
+		if (map)
+		{
+			const unsigned char* data = (const unsigned char*)MapViewOfFile(map, FILE_MAP_READ, 0, 0, 0);
+			if (data)
+			{
+				int faces = stbtt_GetNumberOfFonts(data);
+				for (int i = 0; i < (faces > 0 ? faces : 1) && !found; i++)
+				{
+					int off = stbtt_GetFontOffsetForIndex(data, i);
+					stbtt_fontinfo info;
+					if (off >= 0 && stbtt_InitFont(&info, data, off) && stbtt_FindGlyphIndex(&info, (int)codepoint))
+					{
+						*index = i;
+						found = 1;
+					}
+				}
+				UnmapViewOfFile(data);
+			}
+			CloseHandle(map);
+		}
+	}
+	CloseHandle(fh);
+	return found;
+}
+
+static int win_font_ext_ok(const wchar_t* name)
+{
+	const wchar_t* ext = wcsrchr(name, L'.');
+	return ext && (!_wcsicmp(ext, L".ttf") || !_wcsicmp(ext, L".otf") || !_wcsicmp(ext, L".ttc") || !_wcsicmp(ext, L".otc"));
+}
+
+// file in UTF-8 with "/" separators (as mtrain's paths, PV298); 0 if it does not fit.
+static int win_return_path(const wchar_t* file, char* path, int path_len)
+{
+	int n = WideCharToMultiByte(CP_UTF8, 0, file, -1, path, path_len, NULL, NULL);
+	if (n <= 0) return 0;
+	for (char* c = path; *c; c++) if (*c == '\\') *c = '/';
+	return 1;
+}
+
+static int win_preferred_name(const wchar_t* name)
+{
+	for (size_t i = 0; i < sizeof(win_preferred) / sizeof(win_preferred[0]); i++)
+	{
+		if (!_wcsicmp(name, win_preferred[i])) return 1;
+	}
+	return 0;
+}
+
+// The font folders: system, then per user (fonts installed without admin rights). Returns how many were found.
+static int win_font_dirs(wchar_t dirs[2][MAX_PATH])
+{
+	int n = 0;
+	wchar_t base[MAX_PATH];
+	DWORD len = GetEnvironmentVariableW(L"WINDIR", base, MAX_PATH);
+	if (len > 0 && len < MAX_PATH - 8) swprintf(dirs[n++], MAX_PATH, L"%ls\\Fonts", base);
+	len = GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH);
+	if (len > 0 && len < MAX_PATH - 32) swprintf(dirs[n++], MAX_PATH, L"%ls\\Microsoft\\Windows\\Fonts", base);
+	return n;
+}
+
+int mt_fc_find(unsigned int codepoint, char* path, int path_len, int* index)
+{
+	wchar_t dirs[2][MAX_PATH];
+	int ndirs = win_font_dirs(dirs);
+	wchar_t file[MAX_PATH * 2];
+	if (ndirs > 0)
+	{
+		for (size_t i = 0; i < sizeof(win_preferred) / sizeof(win_preferred[0]); i++)
+		{
+			swprintf(file, MAX_PATH * 2, L"%ls\\%ls", dirs[0], win_preferred[i]);
+			if (win_font_has(file, codepoint, index)) return win_return_path(file, path, path_len);
+		}
+	}
+	for (int d = 0; d < ndirs; d++)
+	{
+		wchar_t pattern[MAX_PATH + 4];
+		swprintf(pattern, MAX_PATH + 4, L"%ls\\*", dirs[d]);
+		WIN32_FIND_DATAW e;
+		HANDLE find = FindFirstFileW(pattern, &e);
+		if (find == INVALID_HANDLE_VALUE) continue;
+		do
+		{
+			if (e.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+			if (!win_font_ext_ok(e.cFileName)) continue;
+			if (d == 0 && win_preferred_name(e.cFileName)) continue; // tried above
+			swprintf(file, MAX_PATH * 2, L"%ls\\%ls", dirs[d], e.cFileName);
+			if (win_font_has(file, codepoint, index))
+			{
+				FindClose(find);
+				return win_return_path(file, path, path_len);
+			}
+		} while (FindNextFileW(find, &e));
+		FindClose(find);
+	}
+	return 0;
+}
 #else
 int mt_fc_find(unsigned int codepoint, char* path, int path_len, int* index)
 {

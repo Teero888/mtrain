@@ -1323,3 +1323,23 @@ desktop, but **none of it has run on a device yet**. `scripts/android/build.sh`,
   because Windows' rename() fails when the target exists. A SoundFont that moves into <data>/soundfonts may also be
   copied across drives.
 - **PV301 Default profile name on Windows:** %USERNAME%, capitalised like $USER on Linux (D313).
+
+## Windows port, step 3 (2026-12-01)
+
+- **PV302 Windows fallback fonts (D352):** first a fixed list of the Windows UI fonts per script (Segoe UI, Segoe UI
+  Symbol, Segoe UI Historic, Segoe UI Emoji, Nirmala UI, Ebrima, Microsoft YaHei, Yu Gothic, Malgun Gothic, Leelawadee
+  UI, ... Microsoft Sans Serif, Arial), then every font in %WINDIR%\Fonts, then %LOCALAPPDATA%\Microsoft\Windows\Fonts
+  (fonts installed without admin rights). Segoe UI Emoji is allowed: unlike Android's emoji font it has outlines.
+  Checked under Wine with stand-in fonts.
+- **PV303 SoundFont chooser (D355):** the file browser in a SoundFont mode. It lists only .sf2/.sf3, takes one file
+  ("Use this SoundFont"), has no "Import whole folder" and no recent folders, and its preview panel says the file is
+  copied. It starts in the import browser's last folder, else home.
+- **PV304 Copying (D356):** on a thread, through "<name>.part", renamed over an older copy with the same name. The
+  original file stays. Choosing is disabled while a copy runs; quitting stops the copy and removes the partial file.
+  Picking a file that is already in <data>/soundfonts just selects it.
+- **PV305 Main-menu hint everywhere:** "No SoundFont yet" with its button shows on every platform when no SoundFont was
+  found or chosen, and shows the copy while it runs. (Before, only on Android; on Linux it shows only without the
+  system SoundFont packages.)
+- **PV306 Audio backends:** `wasapi` and `dsound` join the settings' audio backend values. `default` is miniaudio's
+  order, WASAPI first on Windows.
+- **PV307 `--choose-soundfont <dir>`:** opens the chooser at startup, for screenshots, like `--browse`.

@@ -18,10 +18,11 @@ fn void App.draw_main_menu(&self)
 	float h = self.r.view_h;
 	float bw = math::min(w - 80, 440.0f);
 	float bh = math::round(u.theme.widget_h * 1.45f);
-	// Android: no SoundFont is installed until the player picks one (D57); say so under the buttons.
-	bool no_soundfont = gfx::SYSTEM_PICKER && self.audio && self.audio.synth.soundfont.len == 0;
+	// No SoundFont found or picked yet (D57; always so at first on Android and Windows): say so under the buttons.
+	bool no_soundfont = self.audio && self.audio.synth.soundfont.len == 0;
 	float logo_h = 150;
-	float extra = no_soundfont ? 2 * (u.theme.widget_h + u.theme.spacing * 1.5f) : 0; // the hint and its button
+	int hint_rows = self.sf_copy.busy() ? 3 : 2; // the hint, its button and the copy in progress
+	float extra = no_soundfont ? hint_rows * (u.theme.widget_h + u.theme.spacing * 1.5f) : 0;
 	// The big buttons get smaller when they would not fit (a phone's screen is only 720 units high).
 	bh = math::max(u.theme.widget_h, math::min(bh, math::floor((h - 48 - logo_h - 40 - extra) / 6 - u.theme.spacing * 1.5f)));
 	float total = logo_h + 40 + (bh + u.theme.spacing * 1.5f) * 6 + extra;
@@ -65,7 +66,8 @@ fn void App.draw_main_menu(&self)
 	{
 		u.space(u.theme.spacing * 2);
 		u.label(i18n::tr("menu.no_soundfont"), u.theme.text_dim);
-		if (u.button(i18n::tr("settings.choose_soundfont"))) gfx::pick_files();
+		if (u.button(i18n::tr("settings.choose_soundfont"), 0, false, self.sf_copy.busy())) self.open_soundfont_browser();
+		if (self.sf_copy.busy()) u.label(string::tformat(i18n::tr("settings.soundfont_copying"), soundfont_name(self.sf_copy.target)), u.theme.text_dim);
 	}
 	u.pop_layout();
 	u.theme = saved;

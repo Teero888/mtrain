@@ -181,8 +181,8 @@ fn void App.draw_settings(&self)
 	if (u.slider(i18n::tr("settings.piano_volume"), &s.piano_volume, 0, 1.5f, "%.2f", 0.05f)) changed = true;
 	if (u.slider(i18n::tr("settings.metronome_volume"), &s.metronome_volume, 0, 1.5f, "%.2f", 0.05f)) changed = true;
 	u.label(string::tformat(i18n::tr("settings.audio_info"), s.audio_backend, s.soundfont), u.theme.text_dim, 14);
-	// Android: no SoundFont comes with mtrain (D57) and none is installed; the player picks one.
-	if (gfx::SYSTEM_PICKER && u.button(i18n::tr("settings.choose_soundfont"), 0)) gfx::pick_files();
+	// No SoundFont comes with mtrain (D57); the player can pick one (D355, D358; Android: the system's picker).
+	if (u.button(i18n::tr("settings.choose_soundfont"), 0, false, self.sf_copy.busy())) self.open_soundfont_browser();
 	u.label(i18n::tr("settings.restart_note"), u.theme.text_dim, 14);
 	u.space(8);
 	u.label(i18n::tr("settings.timing"), u.theme.text_dim, 15);

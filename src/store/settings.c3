@@ -42,7 +42,7 @@ struct Settings
 	bool play_keyboard;      // the keyboard strip under the sheet on the play screen (owner's request: can be hidden)
 	bool show_fingering;     // D168: fingering numbers from the file on the sheet
 	// [audio]
-	String audio_backend;    // default | alsa | pulse | jack
+	String audio_backend;    // default | alsa | pulse | jack | wasapi | dsound
 	String soundfont;        // "auto" = first installed of the D57 list, or a path
 	float master_volume;
 	bool ui_sounds;          // D57: on by default

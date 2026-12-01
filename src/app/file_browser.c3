@@ -7,6 +7,7 @@
 *>
 module mtrain::app;
 import mtrain::gfx, mtrain::ui, mtrain::store::dirs, mtrain::importer, mtrain::score, mtrain::library, mtrain::i18n;
+import mtrain::audio, mtrain::store::paths;
 import std::io, std::math, std::thread, std::collections::list, std::os::env;
 
 const float BROWSER_ROW_H = 34;
@@ -173,9 +174,17 @@ enum BrowserCmd : char
 	CLOSE,
 }
 
+<* What the browser picks: pieces to import, or the SoundFont to play with (D355). *>
+enum BrowseFor : char
+{
+	PIECES,
+	SOUNDFONT,
+}
+
 struct FileBrowser
 {
 	bool is_open;
+	BrowseFor purpose;
 	String dir;             // current folder (owned)
 	DirEntries entries;     // folders + supported files of dir
 	String list_error;      // why dir could not be listed ("" = fine), owned
@@ -259,9 +268,10 @@ fn void FileBrowser.command(&self, BrowserCmd c, String arg = "")
 }
 
 <* Opens the browser in start_dir (home if that fails). recent: folders for the sidebar, newest first. *>
-fn void FileBrowser.open(&self, String start_dir, bool show_hidden, String[] recent)
+fn void FileBrowser.open(&self, String start_dir, bool show_hidden, String[] recent, BrowseFor purpose = PIECES)
 {
 	self.is_open = true;
+	self.purpose = purpose;
 	self.show_hidden = show_hidden;
 	self.set_message("", false);
 	self.cmd = NONE;
@@ -299,6 +309,10 @@ fn void FileBrowser.clear_preview(&self)
 }
 
 fn bool keep_supported(String name) @private => importer::is_supported(name);
+fn bool keep_soundfont(String name) @private => audio::is_soundfont(name);
+
+<* Whether the browser lists (and accepts) the file name. *>
+fn bool FileBrowser.accepts(&self, String name) => self.purpose == SOUNDFONT ? keep_soundfont(name) : keep_supported(name);
 
 <*
  Shows folder dir. Returns false (and changes nothing) if it is not a folder. A folder that exists but
@@ -330,7 +344,7 @@ fn void FileBrowser.relist(&self)
 {
 	dirs::free_entries(&self.entries);
 	set_owned(&self.list_error, "");
-	DirEntries? l = dirs::list(self.dir, self.show_hidden, &keep_supported);
+	DirEntries? l = dirs::list(self.dir, self.show_hidden, self.purpose == SOUNDFONT ? &keep_soundfont : &keep_supported);
 	if (catch err = l)
 	{
 		self.entries.init(mem);
@@ -521,6 +535,7 @@ fn int FileBrowser.selected_count(&self)
 <* Starts parsing the file under the cursor if it changed, and picks up a finished result. *>
 fn void FileBrowser.update_preview(&self)
 {
+	if (self.purpose == SOUNDFONT) return; // no preview to parse
 	DirEntry* e = self.cursor_entry();
 	@pool()
 	{
@@ -593,6 +608,25 @@ fn void App.open_file_browser(&self)
 		String start = self.settings.last_folder;
 		if (start.len == 0) start = env::tget_var("HOME") ?? "/";
 		self.browser.open(start, self.settings.show_hidden, self.recent_import_folders(tmem).array_view());
+	};
+	self.browser.return_focus = self.ui.nav_focus;
+	self.ui.focus = self.ui.id(BROWSER_FILTER);
+	self.ui.nav_focus = self.ui.id(BROWSER_LIST_NAV);
+}
+
+<* D355: the SoundFont chooser (Windows, Linux); Android uses the system's picker. *>
+fn void App.open_soundfont_browser(&self)
+{
+	if (gfx::SYSTEM_PICKER)
+	{
+		gfx::pick_files();
+		return;
+	}
+	@pool()
+	{
+		String start = self.settings.last_folder;
+		if (start.len == 0) start = paths::home();
+		self.browser.open(start, self.settings.show_hidden, {}, SOUNDFONT);
 	};
 	self.browser.return_focus = self.ui.nav_focus;
 	self.ui.focus = self.ui.id(BROWSER_FILTER);
@@ -683,13 +717,20 @@ fn void App.browser_submit_path(&self, String typed)
 			b.set_message(string::tformat(i18n::tr("browser.not_found"), p), true);
 			return;
 		}
-		if (!importer::is_supported(p))
+		if (!b.accepts(p))
 		{
-			b.set_message(string::tformat(i18n::tr("browser.not_supported"), dirs::base_name(p)), true);
+			String key = b.purpose == SOUNDFONT ? "browser.not_soundfont" : "browser.not_supported";
+			b.set_message(string::tformat(i18n::tr(key), dirs::base_name(p)), true);
 			return;
 		}
 		String[1] one = { p };
+		BrowseFor purpose = b.purpose;
 		self.close_file_browser();
+		if (purpose == SOUNDFONT)
+		{
+			self.install_soundfont(p);
+			return;
+		}
 		self.import_paths(&one);
 	};
 }
@@ -699,7 +740,13 @@ fn void App.browser_import(&self, bool whole_folder)
 	FileBrowser* b = &self.browser;
 	List{String} paths = whole_folder ? b.folder_files(tmem) : b.targets(tmem);
 	if (paths.len() == 0) return;
+	BrowseFor purpose = b.purpose;
 	self.close_file_browser();
+	if (purpose == SOUNDFONT)
+	{
+		self.install_soundfont(paths[0]); // one SoundFont: the selected one, or the one under the cursor
+		return;
+	}
 	self.import_paths(paths.array_view());
 }
 
@@ -820,7 +867,8 @@ fn void App.draw_file_browser(&self)
 	float ph = math::min(self.r.view_h - 48, 860.0f);
 	gfx::Rect panel = { (self.r.view_w - pw) / 2, (self.r.view_h - ph) / 2, pw, ph };
 	self.r.rounded_rect(panel, u.theme.radius + 4, u.theme.panel.with_alpha(1)); // opaque: the screen below must not show through
-	u.begin_panel(panel, i18n::tr("browser.title"));
+	bool sf = b.purpose == SOUNDFONT;
+	u.begin_panel(panel, i18n::tr(sf ? "browser.soundfont_title" : "browser.title"));
 
 	// Up button + path field
 	u.begin_row(u.theme.widget_h);
@@ -851,14 +899,18 @@ fn void App.draw_file_browser(&self)
 	int n_sel = b.selected_count();
 	int n_targets = b.target_count();
 	int n_folder = b.file_count();
-	String import_label = n_targets > 1 ? string::tformat(i18n::tr("browser.import_n"), n_targets) : i18n::tr("browser.import");
+	if (sf) n_sel = n_targets = math::min(n_targets, 1); // one SoundFont at a time
+	String import_label = sf ? i18n::tr("browser.use_soundfont")
+	                    : n_targets > 1 ? string::tformat(i18n::tr("browser.import_n"), n_targets) : i18n::tr("browser.import");
 	import_label = string::tformat("%s###browser-import", import_label); // the id survives the count changing
 	String folder_label = string::tformat("%s##browser-import-folder", i18n::tr("browser.import_folder"));
 	String cancel_label = string::tformat("%s##browser-cancel", i18n::tr("browser.cancel"));
-	float buttons_w = u.button_width(folder_label) + u.button_width(cancel_label) + u.button_width(import_label) + 3 * u.theme.spacing;
+	float buttons_w = (sf ? 0 : u.button_width(folder_label) + u.theme.spacing) + u.button_width(cancel_label)
+	                  + u.button_width(import_label) + 2 * u.theme.spacing;
 	Layout* row = u.layout();
 	gfx::Rect status = u.next_rect(math::max(1.0f, row.area.right() - row.x - buttons_w), u.theme.widget_h);
 	String status_text = b.message.len ? b.message
+	                   : sf ? (n_folder == 1 ? i18n::tr("browser.soundfonts_here_one") : string::tformat(i18n::tr("browser.soundfonts_here"), n_folder))
 	                   : n_sel == 1 ? i18n::tr("browser.selected_one")
 	                   : n_sel > 1 ? string::tformat(i18n::tr("browser.selected"), n_sel)
 	                   : n_folder == 1 ? i18n::tr("browser.files_here_one")
@@ -866,7 +918,7 @@ fn void App.draw_file_browser(&self)
 	self.r.push_clip(status);
 	u.text_in(u.font, status_text, status, 15, b.message_bad ? u.theme.bad : u.theme.text_dim);
 	self.r.pop_clip();
-	if (u.button(folder_label, 0, false, n_folder == 0)) b.command(IMPORT_FOLDER);
+	if (!sf && u.button(folder_label, 0, false, n_folder == 0)) b.command(IMPORT_FOLDER);
 	if (u.button(cancel_label)) b.command(CLOSE);
 	if (u.button(import_label, 0, true, n_targets == 0)) b.command(IMPORT);
 	u.end_row();
@@ -954,7 +1006,8 @@ fn void App.browser_list(&self, gfx::Rect area, ulong filter_id)
 	else if (b.visible.len() == 0)
 	{
 		String f = b.filter.str_view().trim();
-		u.label(f.len ? string::tformat(i18n::tr("browser.no_match"), f) : i18n::tr("browser.empty"), u.theme.text_dim, 15);
+		String empty = b.purpose == SOUNDFONT ? i18n::tr("browser.empty_soundfont") : i18n::tr("browser.empty");
+		u.label(f.len ? string::tformat(i18n::tr("browser.no_match"), f) : empty, u.theme.text_dim, 15);
 	}
 	gfx::Rect clip = self.r.current_clip();
 	foreach (vi, idx : b.visible)
@@ -1044,7 +1097,11 @@ fn void App.browser_preview(&self, gfx::Rect area)
 		u.label(e.name, u.theme.text, 18);
 		u.label(string::tformat("%s  ·  %s", dirs::format_size(tmem, e.size), dirs::format_time(tmem, e.mtime)), u.theme.text_dim, 14);
 		u.space(6);
-		if (!b.preview_done)
+		if (b.purpose == SOUNDFONT)
+		{
+			u.label(i18n::tr("browser.soundfont_hint"), u.theme.text_dim, 14); // D356: it is copied
+		}
+		else if (!b.preview_done)
 		{
 			u.label(i18n::tr("browser.reading"), u.theme.text_dim, 15);
 		}
