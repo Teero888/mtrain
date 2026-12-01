@@ -1376,3 +1376,9 @@ desktop, but **none of it has run on a device yet**. `scripts/android/build.sh`,
   instead of "Launchkey MK4 49: Launchkey MK4 49"); this also affects Android.
 - **PV318 SDL struct check:** csrc/sdl_check.c uses a negative-size array instead of _Static_assert, which MSVC's
   C compiler only knows with /std:c11. This was the first CI failure.
+
+## Windows port, step 6 (2026-12-01)
+
+- **PV319 Frame pacing on Windows:** the first capped frame sets the system timer to 1 ms (timeBeginPeriod; Windows
+  drops it when mtrain ends), and the busy-wait covers the last 2 ms instead of 1.5 ms. Without this, Windows' default
+  15.6 ms sleep would cut a 240 fps cap to about 64 fps.
