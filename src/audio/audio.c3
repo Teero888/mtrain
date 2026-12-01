@@ -150,7 +150,7 @@ fn void? Audio.init(&self, Backend backend = DEFAULT, uint sample_rate = DEFAULT
 }
 
 <* Opens and starts the device at self.sample_rate (the synth keeps rendering at the rate it was made for). *>
-fn void? Audio.open_device(&self) @private
+fn void? Audio.open_device(&self)
 {
 	uint sample_rate = self.sample_rate;
 	uint period = self.want_period;
