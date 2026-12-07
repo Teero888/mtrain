@@ -326,6 +326,57 @@ struct PedalMark
 	bool sign;   // drawn as Ped. / ✱
 }
 
+<* How a part (an instrument of a MIDI file) is used: played by you on the sheet, played along, or left out. *>
+enum PartMode : char (String key)
+{
+	PLAY { "play" },
+	LISTEN { "listen" },
+	MUTED { "muted" },
+}
+
+<* One instrument of a MIDI file: the notes of one track on one channel. *>
+struct Part
+{
+	int track;
+	char channel;   // 0-15 (9: drums)
+	char program;   // General MIDI program at its first note
+	int notes;
+	char lo;
+	char hi;
+	String name;    // the track's name (owned; often not an instrument's)
+	PartMode mode;
+}
+
+fn bool Part.drums(&self) => self.channel == 9;
+
+<* A note of a part played along (PartMode.LISTEN): it sounds, but is not on the sheet. *>
+struct BackingNote
+{
+	long tick;
+	long duration;
+	char midi;
+	char velocity;
+	char channel;   // the file's (0-15)
+}
+
+enum BackingKind : char
+{
+	PROGRAM, // a = program
+	CONTROL, // a = controller, b = value
+	BEND,    // a = low 7 bits, b = high 7 bits
+}
+
+<* A program, controller or pitch bend change of a channel played along. *>
+struct BackingEvent
+{
+	long tick;
+	char channel;
+	BackingKind kind;
+	char a;
+	char b;
+	int seq; // order in the file, for changes at the same tick
+}
+
 struct Score
 {
 	String title;
@@ -348,7 +399,39 @@ struct Score
 	bool has_beams;       // the file gives beam groups
 	bool has_stems;       // the file gives stem directions
 	float loose_beats;    // converted MIDI: share of beats needing very fine grids or fitting none (D155)
+	// MIDI files with more than one instrument: their parts, and what the parts played along sound.
+	List{Part} parts;
+	List{BackingNote} backing;        // sorted by tick
+	List{BackingEvent} backing_events; // sorted by tick, then seq
 }
+
+<* D365: what each part does, for a piece's setup: "play,listen,muted" ("" when the piece has one part or none). *>
+fn String Score.parts_setup(&self, Allocator allocator)
+{
+	if (self.parts.len() < 2) return "".copy(allocator);
+	DString out;
+	out.init(allocator);
+	foreach (i, &p : self.parts)
+	{
+		if (i) out.append(",");
+		out.append(p.mode.key);
+	}
+	return out.str_view();
+}
+
+<*
+ D365: a MIDI file of more than one instrument: parts other than piano-family ones (drums too). A piano piece
+ written on several tracks has nothing to choose: its parts are all played, as before.
+*>
+fn bool Score.has_instruments(&self)
+{
+	if (self.parts.len() < 2) return false;
+	foreach (&p : self.parts) if (p.drums() || !gm_keyboard(p.program)) return true;
+	return false;
+}
+
+<* D365: the parts played along, as the backing has them. *>
+fn bool Score.has_backing(&self) => self.backing.len() > 0;
 
 <* D155: a free performance (no beat grid in the file): the converted notation is only approximate. *>
 const float LOOSE_PERFORMANCE = 0.4f;
@@ -369,6 +452,9 @@ fn void Score.init(&self, SourceFormat source, int ppq)
 	self.directions.init(mem);
 	self.spans.init(mem);
 	self.pedal_marks.init(mem);
+	self.parts.init(mem);
+	self.backing.init(mem);
+	self.backing_events.init(mem);
 	self.staves = 2;
 	self.title = "".copy(mem);
 	self.composer = "".copy(mem);
@@ -393,6 +479,10 @@ fn void Score.free(&self)
 	self.directions.free();
 	self.spans.free();
 	self.pedal_marks.free();
+	foreach (&pt : self.parts) free(pt.name);
+	self.parts.free();
+	self.backing.free();
+	self.backing_events.free();
 	free(self.title);
 	free(self.composer);
 }

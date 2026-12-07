@@ -83,6 +83,9 @@ struct SongSelect
 	bool more_open;        // D316: the ⋯ menu (Edit, Remove)
 	bool range_edit;       // D316: the bars typed (from / to fields) instead of the selection's label
 	int seg_menu;          // D316: the segment whose right-click menu is open (-1 = none)
+	bool parts_open;       // D365: the instruments panel is open (over the list of pieces)
+	ulong parts_gen;       // ... the piece being read again with other parts (the loader's request; 0: none)
+	String parts_pending;  // ... and the parts it is read with (owned; shown on the switches until it is in)
 	float seg_menu_x, seg_menu_y;
 	bool seg_renaming;     // the selected segment's chip is a name field
 	bool preview_paused;   // D318: the preview doesn't play (until unpaused; kept from piece to piece)
@@ -129,6 +132,7 @@ fn void SongSelect.free(&self)
 {
 	self.loader.stop();
 	self.drop_preview();
+	if (self.parts_pending.ptr) free(self.parts_pending);
 	self.search.free();
 	self.edit_title.free();
 	self.edit_composer.free();
@@ -659,6 +663,41 @@ fn void App.songs_remove(&self)
 }
 
 // ---------------------------------------------------------------------------------------------
+// D365: instruments
+
+<* Drops a piece being read again with other parts (another piece was chosen, or it is in). *>
+fn void SongSelect.cancel_parts(&self)
+{
+	self.parts_gen = 0;
+	if (self.parts_pending.ptr) free(self.parts_pending);
+	self.parts_pending = {};
+}
+
+<* The piece read again with other parts, once the loader has it (play_set_part asked for it). *>
+fn void App.songs_take_parts(&self)
+{
+	SongSelect* ss = &self.songs;
+	if (!ss.parts_gen) return;
+	// The loader keeps only its newest request: once another piece was asked for, this one is gone.
+	if (ss.loader.want_gen != ss.parts_gen || !self.songs_loaded())
+	{
+		ss.cancel_parts();
+		return;
+	}
+	Score s;
+	bool ok;
+	fault err;
+	if (!ss.loader.take(ss.parts_gen, &s, &ok, &err)) return;
+	ss.cancel_parts();
+	if (!ok)
+	{
+		ss.set_status(string::tformat(i18n::tr("common.read_failed"), self.play_screen.source, err), true);
+		return;
+	}
+	self.play_apply_parts(s);
+}
+
+// ---------------------------------------------------------------------------------------------
 // D176 preview
 
 <* The selected piece is the one loaded on the play screen. *>
@@ -675,6 +714,7 @@ fn bool App.songs_loaded(&self)
 fn void App.songs_preview(&self)
 {
 	SongSelect* ss = &self.songs;
+	self.songs_take_parts();
 	double t = gfx::time();
 	library::Entry* e = ss.selected.len ? self.library.find(ss.selected) : null;
 	if (e && ss.loading != ss.selected && t - ss.changed_at >= PREVIEW_DELAY)
@@ -687,7 +727,7 @@ fn void App.songs_preview(&self)
 		}
 		else
 		{
-			ss.gen = ss.loader.request(e.file);
+			ss.gen = ss.loader.request(e.file, self.piece_parts_setup(e.hash));
 		}
 	}
 	if (e && ss.loading == ss.selected && !self.songs_loaded())
@@ -780,13 +820,14 @@ fn void App.songs_flush(&self)
 				case CLEAR: a.clear_scheduled();
 				case SILENCE:
 					a.clear_scheduled();
-					a.channel_notes_off(play::CHANNEL_RIGHT);
-					a.channel_notes_off(play::CHANNEL_LEFT);
+					silence_score(a);
 				case CHANNEL_OFF: a.channel_notes_off(o.channel);
 				case NOTE_ON: a.schedule({ .kind = NOTE_ON, .channel = o.channel, .a = o.a, .b = o.b }, frame);
 				case NOTE_OFF: a.schedule({ .kind = NOTE_OFF, .channel = o.channel, .a = o.a }, frame);
 				case PEDAL: a.schedule({ .kind = CONTROL, .channel = o.channel, .a = 64, .b = o.a ? (char)127 : (char)0 }, frame);
 				case CONTROL: a.schedule({ .kind = CONTROL, .channel = o.channel, .a = o.a, .b = o.b }, frame);
+				case PROGRAM: a.schedule({ .kind = PROGRAM, .channel = o.channel, .a = o.a, .b = o.b }, frame);
+				case BEND: a.schedule({ .kind = PITCH_BEND, .channel = o.channel, .a = o.a, .b = o.b }, frame);
 				case CLICK: break;
 			}
 		}
@@ -816,7 +857,11 @@ fn void App.draw_song_select(&self)
 	if (self.screen != SONGS) return; // left by a key
 	self.songs_preview();
 	// D177: under the remove dialog the screen gets no input.
-	bool modal = ss.confirm_remove;
+	// D365: neither under the instruments panel (it lies over the list of pieces).
+	bool instruments = self.songs_loaded() && self.play_screen.score.has_instruments();
+	if (ss.parts_open && self.songs_loaded() && !instruments) ss.parts_open = false;
+	bool parts_panel = ss.parts_open && instruments && !ss.confirm_remove;
+	bool modal = ss.confirm_remove || parts_panel;
 	UiInput saved;
 	if (modal) saved = u.suspend_input();
 
@@ -860,7 +905,14 @@ fn void App.draw_song_select(&self)
 	if (modal)
 	{
 		u.resume_input(saved);
-		self.draw_remove_confirm(w, h);
+		if (parts_panel)
+		{
+			self.draw_parts_panel(carousel);
+		}
+		else
+		{
+			self.draw_remove_confirm(w, h);
+		}
 	}
 }
 
@@ -873,6 +925,10 @@ fn void App.songs_back(&self)
 	if (ss.confirm_remove)
 	{
 		ss.confirm_remove = false;
+	}
+	else if (ss.parts_open)
+	{
+		ss.parts_open = false;
 	}
 	else if (ss.editing)
 	{

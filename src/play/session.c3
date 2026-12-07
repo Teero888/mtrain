@@ -33,6 +33,8 @@ const double CHORD_WINDOW = 0.12;   // D160: a chord's keys must be struck withi
 // can ever stop, bend or detune what the score plays.
 const char CHANNEL_RIGHT = 16;
 const char CHANNEL_LEFT = 17;
+// D365: the parts played along sound on 32 + their channel in the file (audio::SYNTH_CHANNELS has room for them).
+const char BACKING_CHANNEL = 32;
 
 enum HandMode : char (String key)
 {
@@ -60,6 +62,8 @@ enum OutKind : char
 	SILENCE,     // drop everything scheduled and stop all score notes
 	CHANNEL_OFF, // stop the notes of one channel
 	CONTROL,     // a controller (a) to a value (b): the file's volume, pan, reverb (D192)
+	PROGRAM,     // D365: a channel played along gets program a (b = 1: a drum kit)
+	BEND,        // D365: pitch bend of a channel played along (a: low 7 bits, b: high 7 bits)
 }
 
 <* Something to sound at audio-clock time `at` (seconds). *>
@@ -111,6 +115,10 @@ struct Session
 	sz next_pedal;
 	sz next_control;
 	sz next_beat;
+	sz next_back_on;       // D365: the parts played along
+	sz next_back_off;
+	sz next_back_event;
+	ushort back_channels;  // ... the file's channels they use
 	double scheduled_to;   // song seconds scheduled so far
 	double end;            // D224: where the run ends (song seconds; 0: at the piece's end)
 	// Judging (judge.c3): with a hand on Play and none waiting
@@ -146,6 +154,8 @@ fn void Session.init(&self, Timeline* tl, HandMode right, HandMode left, double 
 	self.errs.init(mem);
 	self.wrongs.init(mem);
 	self.tries.init(mem);
+	foreach (&n : tl.back) self.back_channels |= (ushort)(1 << (n.channel & 15));
+	foreach (&e : tl.back_events) self.back_channels |= (ushort)(1 << (e.channel & 15));
 }
 
 fn void Session.free(&self)
@@ -344,7 +354,80 @@ fn void Session.seek_schedule(&self, double sec, double now)
 	}
 	self.next_beat = 0;
 	while (self.next_beat < tl.beats.len() && tl.beats[self.next_beat].sec < sec - 1e-6) self.next_beat++;
+	self.seek_backing(sec, now);
 	self.scheduled_to = sec;
+}
+
+<* D365: a change of a channel played along, as an Out. *>
+fn void Session.push_back_event(&self, double at, BackEventAt* e)
+{
+	char ch = BACKING_CHANNEL + (e.channel & 15);
+	switch (e.kind)
+	{
+		case PROGRAM: self.out.push({ at, PROGRAM, ch, e.a, e.channel == 9 ? (char)1 : (char)0 });
+		case CONTROL: self.out.push({ at, CONTROL, ch, e.a, e.b });
+		case BEND: self.out.push({ at, BEND, ch, e.a, e.b });
+	}
+}
+
+const char[*] BACKING_RESET = { 1, 7, 10, 11, 64, 91 };       // D365: controllers set back where the file has not set them yet
+const char[*] BACKING_RESET_TO = { 0, 100, 64, 127, 0, 0 };
+
+<*
+ D365: the parts played along from song position sec: their cursors, and each channel's program, controllers and pitch
+ bend as the file has them there (defaults where it has not set them yet, so nothing carries over from elsewhere).
+*>
+fn void Session.seek_backing(&self, double sec, double now)
+{
+	Timeline* tl = self.tl;
+	self.next_back_on = 0;
+	while (self.next_back_on < tl.back.len() && tl.back[self.next_back_on].on < sec) self.next_back_on++;
+	self.next_back_off = 0;
+	while (self.next_back_off < tl.back_by_off.len() && tl.back[tl.back_by_off[self.next_back_off]].off < sec) self.next_back_off++;
+	self.next_back_event = 0;
+	while (self.next_back_event < tl.back_events.len() && tl.back_events[self.next_back_event].sec <= sec) self.next_back_event++;
+	for (char c = 0; c < 16; c++)
+	{
+		if (!(self.back_channels & (1 << c))) continue;
+		char ch = BACKING_CHANNEL + c;
+		foreach (k, ctrl : BACKING_RESET) self.out.push({ now, CONTROL, ch, ctrl, BACKING_RESET_TO[k] });
+		self.out.push({ now, BEND, ch, 0, 64 });
+		// The changes so far, each controller's last one, in the order they came.
+		int[128] last_ctrl;
+		last_ctrl[..] = -1;
+		int last_prog = -1;
+		int last_bend = -1;
+		int first_prog = -1;
+		foreach (i, &e : tl.back_events)
+		{
+			if (e.channel != c) continue;
+			if (e.kind == PROGRAM && first_prog < 0) first_prog = (int)i;
+			if (i >= self.next_back_event) continue;
+			switch (e.kind)
+			{
+				case PROGRAM: last_prog = (int)i;
+				case CONTROL: last_ctrl[e.a & 127] = (int)i;
+				case BEND: last_bend = (int)i;
+			}
+		}
+		int prog = last_prog >= 0 ? last_prog : first_prog;
+		if (prog >= 0) self.push_back_event(now, &tl.back_events[prog]);
+		foreach (i, &e : tl.back_events)
+		{
+			if (i >= self.next_back_event) break;
+			if (e.channel == c && e.kind == CONTROL && last_ctrl[e.a & 127] == (int)i) self.push_back_event(now, e);
+		}
+		if (last_bend >= 0) self.push_back_event(now, &tl.back_events[last_bend]);
+	}
+}
+
+<* D365: the notes of the parts played along stop. *>
+fn void Session.backing_off(&self, double now)
+{
+	for (char c = 0; c < 16; c++)
+	{
+		if (self.back_channels & (1 << c)) self.out.push({ now, CHANNEL_OFF, BACKING_CHANNEL + c, 0, 0 });
+	}
 }
 
 fn void Session.pause(&self, double now)
@@ -497,6 +580,7 @@ fn void Session.finish(&self, double now)
 	{
 		self.push_pedal(now, false);
 		foreach (h : (Hand[2]){ RIGHT, LEFT }) self.out.push({ now, CHANNEL_OFF, channel_of(h), 0, 0 });
+		self.backing_off(now);
 	}
 	else
 	{
@@ -536,11 +620,27 @@ fn void Session.schedule(&self, double now, double until = -1)
 		ControlAt* c = &tl.controls[self.next_control++];
 		self.push_control(self.when(c.sec), c.controller, c.value);
 	}
+	// D365: the parts played along: releases, their channels' changes, then new notes, as for the hands.
+	while (self.next_back_off < tl.back_by_off.len() && tl.back[tl.back_by_off[self.next_back_off]].off < until)
+	{
+		BackNote* n = &tl.back[tl.back_by_off[self.next_back_off++]];
+		self.out.push({ self.when(n.off), NOTE_OFF, BACKING_CHANNEL + n.channel, n.midi, 0 });
+	}
+	while (self.next_back_event < tl.back_events.len() && tl.back_events[self.next_back_event].sec < until)
+	{
+		BackEventAt* e = &tl.back_events[self.next_back_event++];
+		self.push_back_event(self.when(e.sec), e);
+	}
 	while (self.next_on < tl.notes.len() && tl.notes[self.next_on].on < until)
 	{
 		PlayNote* n = &tl.notes[self.next_on++];
 		if (!self.sounds(n)) continue;
 		self.out.push({ self.when(n.on), NOTE_ON, channel_of(n.hand), n.midi, n.velocity });
+	}
+	while (self.next_back_on < tl.back.len() && tl.back[self.next_back_on].on < until)
+	{
+		BackNote* n = &tl.back[self.next_back_on++];
+		self.out.push({ self.when(n.on), NOTE_ON, BACKING_CHANNEL + n.channel, n.midi, n.velocity });
 	}
 	if (self.metronome)
 	{

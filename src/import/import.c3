@@ -20,15 +20,18 @@ fn bool is_supported(String name)
 	return false;
 }
 
-<* Imports a MIDI or MusicXML (.musicxml, .xml, .mxl) file by its extension (D04). *>
-fn void? import_file(Score* score, String path)
+<*
+ Imports a MIDI or MusicXML (.musicxml, .xml, .mxl) file by its extension (D04). parts: what each part of a MIDI file
+ does, as Score.parts_setup writes it ("" or one that doesn't fit the file: the defaults, D365).
+*>
+fn void? import_file(Score* score, String path, String parts = "")
 {
 	String lower = path.to_lower_tcopy();
 	char[] data = file::load(mem, path)!;
 	defer free(data);
 	if (lower.ends_with(".mid") || lower.ends_with(".midi") || lower.ends_with(".kar"))
 	{
-		import_midi(score, data)!;
+		import_midi(score, data, parse_part_modes(parts))!;
 		return;
 	}
 	if (lower.ends_with(".musicxml") || lower.ends_with(".xml"))

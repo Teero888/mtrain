@@ -62,6 +62,8 @@ enum CommandKind : char
 	CLICK,             // one metronome click (a = 1: accented); used with a frame
 	CHANNEL_NOTES_OFF, // all notes of one channel off
 	CLEAR_SCHEDULED,   // drops every command still waiting for its frame
+	PROGRAM,           // D365: a channel played along gets program a (b = 1: a drum kit)
+	PITCH_BEND,        // D365: a = low 7 bits, b = high 7 bits
 }
 
 struct Command
@@ -127,6 +129,10 @@ struct Audio
 	float ui_volume;           // audio thread only
 	float metronome_volume;    // audio thread only
 	float piano_volume;        // audio thread only
+	char[16] back_program;     // D365, audio thread only: the programs of the channels played along (32 + i) ...
+	ushort back_drums;         // ... which are drum kits
+	ushort back_set;           // ... which were set
+	bool gm_applied;           // ... and set again once the General MIDI SoundFont is in
 	float[MAX_BLOCK * 2] scratch;
 	// Stats (written by the audio thread)
 	Atomic{long} callback_ns_last;
@@ -285,7 +291,7 @@ fn void audio_callback(void* user, float* out, uint frames, uint channels) @priv
 
 fn void Audio.apply_command(&self, Command* c)
 {
-	bool synth_ok = self.synth.ready();
+	bool synth_ok = self.synth.usable();
 	switch (c.kind)
 	{
 		case NOTE_ON: if (synth_ok) fluid_synth_noteon(self.synth.synth, c.channel, c.a, c.b);
@@ -317,8 +323,33 @@ fn void Audio.apply_command(&self, Command* c)
 				fluid_synth_cc(self.synth.synth, c.channel, 64, 0);
 			}
 		case CLEAR_SCHEDULED: self.pending_n = 0;
+		case PROGRAM:
+			int i = c.channel - 32;
+			if (i >= 0 && i < 16)
+			{
+				self.back_program[i] = c.a;
+				if (c.b) { self.back_drums |= (ushort)(1 << i); } else { self.back_drums &= (ushort)~(1 << i); }
+				self.back_set |= (ushort)(1 << i);
+			}
+			if (synth_ok) self.synth.select_program(c.channel, c.a, c.b != 0);
+		case PITCH_BEND: if (synth_ok) fluid_synth_pitch_bend(self.synth.synth, c.channel, (CInt)c.b << 7 | c.a);
 	}
 }
+
+<* D365 (audio thread): once the General MIDI SoundFont is in, the channels played along take their instruments from it. *>
+fn void Audio.apply_gm(&self)
+{
+	if (self.gm_applied || !self.synth.gm_ready() || !self.synth.usable()) return;
+	self.gm_applied = true;
+	fluid_synth_all_notes_off(self.synth.synth, -1); // what began before the load and lost its release
+	for (int i = 0; i < 16; i++)
+	{
+		if (self.back_set & (1 << i)) self.synth.select_program(32 + i, self.back_program[i], (self.back_drums & (1 << i)) != 0);
+	}
+}
+
+<* D365: the General MIDI SoundFont for a piece with parts played along (loaded once, in the background). *>
+fn void Audio.want_gm(&self) => self.synth.want_gm();
 
 <* Audio thread: keeps a scheduled command until its frame (sorted insert; usually it goes at the end). *>
 fn void Audio.add_pending(&self, Command* c)
@@ -354,7 +385,7 @@ fn void Audio.apply_due(&self)
 
 fn void Audio.apply_midi(&self, MidiEvent* ev)
 {
-	if (!self.synth.ready()) return;
+	if (!self.synth.usable()) return;
 	FluidSynth* s = self.synth.synth;
 	switch (ev.kind)
 	{
@@ -385,6 +416,7 @@ fn void Audio.render(&self, float* out, uint frames, uint channels = 2)
 	}
 	MidiEvent ev;
 	while (self.live_midi.pop(&ev)) self.apply_midi(&ev);
+	self.apply_gm();
 
 	uint done = 0;
 	while (done < frames)
@@ -394,7 +426,7 @@ fn void Audio.render(&self, float* out, uint frames, uint channels = 2)
 		uint n = math::min(frames - done, MAX_BLOCK);
 		if (self.pending_n && self.pending[0].frame < self.frames_done + n) n = (uint)(self.pending[0].frame - self.frames_done);
 		float* buf = &self.scratch;
-		if (self.synth.ready())
+		if (self.synth.usable())
 		{
 			self.synth.render(buf, n);
 			if (self.piano_volume != 1) foreach (&v : buf[:n * 2]) *v *= self.piano_volume;

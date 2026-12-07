@@ -1445,3 +1445,36 @@ Owner: "why are there artifacts in the font rendering" (grey dots where the stro
   (consecutive ones merged back into one segment); inside/outside still comes from the whole outline. Glyph
   generation costs about 15-30 % more (ASCII in Nunito: 96 → 123 ms, then cached on disk). The glyph cache version
   goes to 5, so old caches are rebuilt.
+
+## Instruments of MIDI files (2026-12-07)
+
+Building D365/D366 (round 85).
+- **PV335 A part:** the notes of one track on one channel (so format 0 files with an instrument per channel have parts
+  too); its program is the channel's at its first note. A part that is an exact copy of an earlier one on the same
+  channel (Tropic Fever has one) is left out. Files with one part show nothing new; their sheet and sound are as before.
+- **PV336 Defaults without a piano-family part:** the part with the most notes is played, a bass (General MIDI 32-39) or
+  drum part only when there is nothing else. A drum part (channel 10) can't be played when the file has anything
+  else, and one part is always played (the switch refuses to take the last one off Play).
+- **PV337 Where it is kept:** `[parts] modes = play,listen,muted,...` in the profile's file for the piece, next to the
+  hands' modes; a list that doesn't fit the file gives the defaults. piece.ini's note counts and range stay those of
+  the defaults.
+- **PV338 Sound of the parts played along:** on synth channels 32 + their channel in the file (SYNTH_CHANNELS 32 → 48),
+  with their programs, pitch bends and controllers 1, 6, 7, 10, 11, 38, 64, 91, 100, 101; a seek or a start in the
+  middle sets each channel as the file has it there. The hands get the pedal and controllers of the channels played
+  (and of channels without notes), no longer those of every channel.
+- **PV339 Their instruments:** from a General MIDI SoundFont loaded beside the player's when a piece with parts played
+  along opens: the first of /usr/share/soundfonts/FluidR3_GM.sf2, FluidR3_GM.sf3, freepats-general-midi.sf2 that
+  exists and isn't the player's own, its banks moved up by 200 so the hands and live playing keep the player's
+  SoundFont. An instrument neither SoundFont has becomes the nearest one of its family of eight that one has, else the
+  piano; a drum kit the standard kit, else silence. While it loads (about 0.1 s for freepats) the synth is silent.
+  freepats has only 45 of the 128 instruments (no orchestral strings or brass): FluidR3 sounds much closer.
+- **PV340 Setup panel:** a row "Instruments" under Metronome / Rubato, only for files with an instrument other than
+  the piano family (a piano piece on several tracks has nothing to choose), shows the instruments played (each name
+  once; "2 of 11 played" when they don't fit) and how many there are. Clicking it opens a panel over the list of
+  pieces, so the sheet stays in view and follows the changes; a click outside, ✕ or Esc closes it. Each instrument has
+  its General MIDI name (drums: "Drums"), its notes and track name (when they fit) and a Play / Listen / Muted switch
+  (drums: Listen / Muted).
+- **PV341 Switching without a stall:** the switch moves at once; the piece is read again on song select's loader thread
+  and replaces the one loaded when it is in (a newer switch or another piece drops it). Building the timeline of the
+  parts played along uses insertion sorts (they come nearly in order; quicksort took 300 ms on On a Razor-Blade, now
+  the whole timeline takes at most 55 ms).

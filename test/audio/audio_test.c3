@@ -133,6 +133,38 @@ fn void score_channels_are_out_of_reach_of_live_input() @test
 	assert(bend == 8192, "the score channel is not bent: %d", bend);
 }
 
+<* D365: a channel played along gets its instrument, a missing one the nearest of its family; the drum channel a kit. *>
+fn void backing_channels_get_their_instruments() @test
+{
+	assert(play::BACKING_CHANNEL + 15 < audio::SYNTH_CHANNELS);
+	String? sf = test_soundfont();
+	if (catch sf) return;
+	Audio* a = mem::new(Audio);
+	defer { a.destroy(); free(a); }
+	a.init_offline(SR)!!;
+	assert(a.synth.load(sf));
+	// freepats has no String Ensemble 1 (48); Synth Strings 1 (50) is the nearest of its family it has.
+	char strings = play::BACKING_CHANNEL + 1;
+	a.commands.push({ .kind = PROGRAM, .channel = strings, .a = 48 });
+	a.commands.push({ .kind = PROGRAM, .channel = play::BACKING_CHANNEL + 9, .a = 0, .b = 1 });
+	a.note_on(strings, 60, 110);
+	float[] on = render_left(a, SR / 2);
+	defer free(on);
+	assert(peak(on) > 0.01f, "the strings sound (peak %f)", peak(on));
+	CInt font;
+	CInt bank;
+	CInt program;
+	audio::fluid_synth_get_program(a.synth.synth, strings, &font, &bank, &program);
+	assert(program >= 48 && program < 56 && program != 48 && bank == 0, "a string instrument: %d:%d", bank, program);
+	a.note_off(strings, 60);
+	a.note_on(play::BACKING_CHANNEL + 9, 38, 110); // a snare
+	float[] drum = render_left(a, SR / 4);
+	defer free(drum);
+	assert(peak(drum) > 0.01f, "the drum kit sounds (peak %f)", peak(drum));
+	audio::fluid_synth_get_program(a.synth.synth, play::BACKING_CHANNEL + 9, &font, &bank, &program);
+	assert(bank == 128, "a drum kit: bank %d", bank);
+}
+
 fn void live_midi_reaches_the_synth() @test
 {
 	String? sf = test_soundfont();

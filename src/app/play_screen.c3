@@ -181,6 +181,94 @@ fn void App.play_load_score(&self, Score score, String path, String dir)
 	p.tl.build(&p.score, p.rubato);
 	self.play_load_options(true);
 	self.setup_reveal_bars();
+	// D365: the parts played along take their instruments from a General MIDI SoundFont.
+	if (self.audio && p.score.has_backing()) self.audio.want_gm();
+}
+
+<* D365: what each part of the piece loaded does as the switches show it: the parts it is being read again with, if so (temp memory). *>
+fn PartMode[] App.shown_part_modes(&self)
+{
+	Part[] parts = self.play_screen.score.parts.array_view();
+	PartMode[] modes = mem::temp_array(PartMode, parts.len);
+	foreach (i, &q : parts) modes[i] = q.mode;
+	if (self.songs.parts_gen)
+	{
+		PartMode[] pending = importer::parse_part_modes(self.songs.parts_pending);
+		if (pending.len == parts.len) modes[..] = pending[..];
+	}
+	return modes;
+}
+
+<* D365: what the parts of a library piece do, as the profile's setup of it has them ("": the defaults). Temp memory. *>
+fn String App.piece_parts_setup(&self, String hash)
+{
+	if (!hash.len || !self.profile_dir.len) return "";
+	IniDoc doc = store::load_piece_doc(self.profile_dir, hash);
+	defer doc.free();
+	return (doc.get("parts", "modes") ?? "").tcopy();
+}
+
+<*
+ D365: what a part of the piece does (in the setup). The piece is read again with it; the rest of the setup stays.
+ One part is always played, and a drum part only in a file without other parts.
+*>
+fn void App.play_set_part(&self, int index, PartMode m)
+{
+	PlayScreen* p = &self.play_screen;
+	SongSelect* ss = &self.songs;
+	if (self.screen == PLAY || !p.loaded || index < 0 || index >= (int)p.score.parts.len()) return;
+	Part[] parts = p.score.parts.array_view();
+	// What the switches show: a change while the piece is still being read again goes on from there.
+	PartMode[] modes = self.shown_part_modes();
+	if (modes[index] == m) return;
+	if (m == PLAY && !importer::part_playable(parts, index)) return;
+	if (modes[index] == PLAY)
+	{
+		int played = 0;
+		foreach (q : modes) if (q == PLAY) played++;
+		if (played <= 1) return;
+	}
+	modes[index] = m;
+	DString text;
+	text.tinit();
+	foreach (i, q : modes)
+	{
+		if (i) text.append(",");
+		text.append(q.key);
+	}
+	String setup = text.str_view();
+	// Read again in the background (switching must not stall the screen); at once without the loader.
+	if (ss.loader.started)
+	{
+		ss.cancel_parts();
+		ss.parts_pending = setup.copy(mem);
+		ss.parts_gen = ss.loader.request(p.source, setup);
+		return;
+	}
+	Score s;
+	if (catch err = importer::import_file(&s, p.source, setup))
+	{
+		s.free();
+		io::eprintfn("reading %s again failed: %s", p.source, err);
+		return;
+	}
+	self.play_apply_parts(s);
+}
+
+<* D365: the piece read again with other parts takes the place of the one loaded; the rest of the setup stays. *>
+fn void App.play_apply_parts(&self, Score s)
+{
+	PlayScreen* p = &self.play_screen;
+	self.play_save_options(); // the hands, tempo and bars come back from it
+	float preview_x = p.preview_x;
+	bool manual = p.preview_manual;
+	double at = self.songs.has_session ? self.songs.ses.pos : -1;
+	self.songs_stop_preview();
+	self.play_load_score(s, p.source.tcopy(), p.dir.tcopy());
+	p.preview_x = preview_x;
+	self.play_save_options(); // ... and now the parts
+	self.songs_restart_preview(at);
+	p.preview_manual = manual;
 }
 
 <* Reads and loads a piece (see play_load_score); false (with p.error set) if it can't be read. *>
@@ -188,7 +276,9 @@ fn bool App.play_load(&self, String path, String dir)
 {
 	PlayScreen* p = &self.play_screen;
 	Score score;
-	if (catch err = importer::import_file(&score, path))
+	String hash = "";
+	foreach (&e : self.library.entries) if (dir.len && e.dir == dir) hash = e.hash;
+	if (catch err = importer::import_file(&score, path, self.piece_parts_setup(hash)))
 	{
 		score.free();
 		p.free();
@@ -315,6 +405,7 @@ fn void App.play_save_options(&self)
 		doc.set_bool("play", "rubato", p.rubato);
 		doc.set_int("play", "from", p.seg_a); // the bars of the last setup (-1: the whole piece)
 		doc.set_int("play", "to", p.seg_b);
+		if (p.score.parts.len() > 1) doc.set("parts", "modes", p.score.parts_setup(tmem)); // D365
 		IniDoc out = self.play_with_segments(&doc);
 		defer out.free();
 		if (catch err = store::save_piece_doc(self.profile_dir, hash, &out)) io::eprintfn("saving the setup of %s failed: %s", hash, err);
@@ -337,13 +428,14 @@ fn void App.play_flush(&self)
 				case CLEAR: a.clear_scheduled();
 				case SILENCE:
 					a.clear_scheduled();
-					a.channel_notes_off(play::CHANNEL_RIGHT);
-					a.channel_notes_off(play::CHANNEL_LEFT);
+					silence_score(a);
 				case CHANNEL_OFF: a.channel_notes_off(o.channel);
 				case NOTE_ON: a.schedule({ .kind = NOTE_ON, .channel = o.channel, .a = o.a, .b = o.b }, frame);
 				case NOTE_OFF: a.schedule({ .kind = NOTE_OFF, .channel = o.channel, .a = o.a }, frame);
 				case PEDAL: a.schedule({ .kind = CONTROL, .channel = o.channel, .a = 64, .b = o.a ? (char)127 : (char)0 }, frame);
 				case CONTROL: a.schedule({ .kind = CONTROL, .channel = o.channel, .a = o.a, .b = o.b }, frame);
+				case PROGRAM: a.schedule({ .kind = PROGRAM, .channel = o.channel, .a = o.a, .b = o.b }, frame);
+				case BEND: a.schedule({ .kind = PITCH_BEND, .channel = o.channel, .a = o.a, .b = o.b }, frame);
 				case CLICK: a.schedule({ .kind = CLICK, .a = o.a }, frame);
 			}
 		}
@@ -355,8 +447,15 @@ fn void App.play_stop_sound(&self)
 {
 	if (!self.audio) return;
 	self.audio.clear_scheduled();
-	self.audio.channel_notes_off(play::CHANNEL_RIGHT);
-	self.audio.channel_notes_off(play::CHANNEL_LEFT);
+	silence_score(self.audio);
+}
+
+<* The notes of the score stop: both hands' channels and those of the parts played along (D365). *>
+fn void silence_score(Audio* a)
+{
+	a.channel_notes_off(play::CHANNEL_RIGHT);
+	a.channel_notes_off(play::CHANNEL_LEFT);
+	for (char c = 0; c < 16; c++) a.channel_notes_off(play::BACKING_CHANNEL + c);
 }
 
 <* The run's start and end (song seconds): the marked bars, or the whole piece (D239). *>

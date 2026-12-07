@@ -67,6 +67,26 @@ struct WaitChord
 	int orn_note;   // ... and the ornamented note
 }
 
+<* D365: a note of a part played along (the file's channel, 0-15). *>
+struct BackNote
+{
+	double on;
+	double off;
+	char channel;
+	char midi;
+	char velocity;
+}
+
+<* D365: a program, controller or pitch bend change of a channel played along. *>
+struct BackEventAt
+{
+	double sec;
+	char channel;
+	BackingKind kind;
+	char a;
+	char b;
+}
+
 struct BeatAt
 {
 	double sec;
@@ -99,6 +119,9 @@ struct Timeline
 	List{BeatAt} beats;     // sorted
 	List{Target} targets;   // the notes to play in tempo, sorted (judge.c3)
 	List{Zone} zones;       // D71: trills and tremolos
+	List{BackNote} back;    // D365: the parts played along, sorted by on
+	List{int} back_by_off;  // ... their indices sorted by off
+	List{BackEventAt} back_events; // ... their channels' changes, sorted
 	double length;          // song seconds
 	long end_tick;
 }
@@ -118,6 +141,9 @@ fn void Timeline.init(&self)
 	self.beats.init(mem);
 	self.targets.init(mem);
 	self.zones.init(mem);
+	self.back.init(mem);
+	self.back_by_off.init(mem);
+	self.back_events.init(mem);
 }
 
 fn void Timeline.free(&self)
@@ -134,6 +160,9 @@ fn void Timeline.free(&self)
 	self.beats.free();
 	self.targets.free();
 	self.zones.free();
+	self.back.free();
+	self.back_by_off.free();
+	self.back_events.free();
 }
 
 <* Song seconds at a play tick. *>
@@ -458,6 +487,8 @@ fn void Timeline.build(&self, Score* s, bool rubato)
 		}
 	}
 
+	self.realize_backing(s);
+
 	// Wait-mode steps (D28, D162): written notes struck together, grace notes and the notes of turns and mordents
 	// one after the other (tied continuations don't count; a key struck twice at once counts once).
 	int[] wfirst = mem::new_array(int, nm + 1);
@@ -556,4 +587,88 @@ struct Held
 	long end;
 	char midi;
 	Hand hand;
+}
+
+<*
+ D365: the parts played along, bar by bar in playing order like the pedal (the first bar also takes what comes before
+ it, the last what comes after it). On a channel a key struck again while it sounds ends the earlier note there.
+*>
+fn void Timeline.realize_backing(&self, Score* s)
+{
+	BackingNote[] bn = s.backing.array_view();
+	BackingEvent[] be = s.backing_events.array_view();
+	if (!bn.len && !be.len) return;
+	foreach (i, &bar : self.bars)
+	{
+		Measure* m = &s.measures[bar.measure];
+		long from = i == 0 ? long::min : m.tick;
+		long to = i + 1 == self.bars.len() ? long::max : m.tick + m.length;
+		sz lo = 0;
+		sz hi = bn.len;
+		while (lo < hi)
+		{
+			sz mid = (lo + hi) / 2;
+			if (bn[mid].tick < from) { lo = mid + 1; } else { hi = mid; }
+		}
+		for (sz k = lo; k < bn.len && bn[k].tick < to; k++)
+		{
+			BackingNote* n = &bn[k];
+			long at = math::max(bar.tick + (n.tick - m.tick), 0L);
+			self.back.push({ self.sec_at(at), self.sec_at(at + math::max(n.duration, 1L)), n.channel, n.midi, n.velocity });
+		}
+		foreach (&e : be)
+		{
+			if (e.tick < from || e.tick >= to) continue;
+			long at = math::max(bar.tick + (e.tick - m.tick), 0L);
+			self.back_events.push({ self.sec_at(at), e.channel, e.kind, e.a, e.b });
+		}
+	}
+	// Insertion sorts: bar by bar they come nearly in order already (quicksort is slow on that, with many equal times),
+	// and they are stable (a pitch bend range is set by several controllers at one time, in order).
+	BackNote[] notes = self.back.array_view();
+	for (sz a = 1; a < notes.len; a++)
+	{
+		BackNote v = notes[a];
+		sz b = a;
+		while (b > 0 && notes[b - 1].on > v.on)
+		{
+			notes[b] = notes[b - 1];
+			b--;
+		}
+		notes[b] = v;
+	}
+	BackEventAt[] ev = self.back_events.array_view();
+	for (sz a = 1; a < ev.len; a++)
+	{
+		BackEventAt v = ev[a];
+		sz b = a;
+		while (b > 0 && ev[b - 1].sec > v.sec)
+		{
+			ev[b] = ev[b - 1];
+			b--;
+		}
+		ev[b] = v;
+	}
+	int[128][16] last;
+	foreach (&c : last) (*c)[..] = -1;
+	foreach (i, &n : self.back)
+	{
+		int* prev = &last[n.channel & 15][n.midi & 127];
+		if (*prev >= 0 && n.on < self.back[*prev].off) self.back[*prev].off = n.on;
+		*prev = (int)i;
+	}
+	// By release: insertion sort too, the releases come nearly in the order of the notes.
+	for (int i = 0; i < (int)notes.len; i++) self.back_by_off.push(i);
+	int[] bo = self.back_by_off.array_view();
+	for (sz a = 1; a < bo.len; a++)
+	{
+		int v = bo[a];
+		sz b = a;
+		while (b > 0 && notes[bo[b - 1]].off > notes[v].off)
+		{
+			bo[b] = bo[b - 1];
+			b--;
+		}
+		bo[b] = v;
+	}
 }

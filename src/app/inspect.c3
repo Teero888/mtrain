@@ -33,6 +33,17 @@ fn int inspect_file(String path)
 		io::printfn("clefs:     %d rests %d%s", s.clefs.len(), s.rests.len(), clefs.str_view());
 		if (s.source == MIDI) io::printfn("loose:     %.1f%% of the beats need finer than 16ths/sextuplets or fit no grid", s.loose_beats * 100);
 	};
+	// D365: the parts of a MIDI file with more than one instrument.
+	if (s.parts.len() > 1)
+	{
+		double until = s.backing.len() ? s.tick_to_seconds(s.backing[s.backing.len() - 1].tick) : 0;
+		io::printfn("parts:     %d, %d notes and %d events played along (to %.1f s)", s.parts.len(), s.backing.len(), s.backing_events.len(), until);
+		foreach (&p : s.parts)
+		{
+			io::printfn("  %-6s track %2d ch %2d  %-22s %5d notes %3d-%-3d %s", p.mode.key, p.track, p.channel + 1,
+			            p.drums() ? "Drums" : score::gm_name(p.program), p.notes, p.lo, p.hi, p.name);
+		}
+	}
 	List{int} order = s.play_order(mem);
 	defer order.free();
 	io::printfn("play order: %d measures", order.len());

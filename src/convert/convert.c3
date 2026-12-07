@@ -281,6 +281,13 @@ fn void scale_ppq(Score* s)
 		r.duration *= f;
 	}
 	foreach (&cl : s.clefs) cl.tick *= f;
+	// D365: the parts played along keep time with the rest.
+	foreach (&bn : s.backing)
+	{
+		bn.tick *= f;
+		bn.duration *= f;
+	}
+	foreach (&e : s.backing_events) e.tick *= f;
 }
 
 <* Beat length of a time signature: the denominator's note, or a dotted one in compound meters. *>

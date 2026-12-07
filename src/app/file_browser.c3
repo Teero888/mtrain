@@ -30,6 +30,7 @@ struct PreviewLoader
 	// Guarded by mu:
 	bool quit;
 	String want;      // newest requested path (owned)
+	String want_parts; // ... and what its parts do (owned; D365)
 	ulong want_gen;   // request number of want
 	bool ready;       // a result is waiting
 	ulong ready_gen;
@@ -68,18 +69,21 @@ fn void PreviewLoader.stop(&self)
 	(void)self.thread.join();
 	if (self.ready && self.ok) self.score.free();
 	if (self.want.ptr) free(self.want);
+	if (self.want_parts.ptr) free(self.want_parts);
 	(void)self.cv.destroy();
 	self.mu.destroy();
 	*self = {};
 }
 
-<* Asks for path to be parsed, replacing any request still waiting. Returns the request number. *>
-fn ulong PreviewLoader.request(&self, String path)
+<* Asks for path to be parsed (parts: what its parts do, D365), replacing any request still waiting. Returns the request number. *>
+fn ulong PreviewLoader.request(&self, String path, String parts = "")
 {
 	if (!self.started) return 0;
 	self.mu.lock();
 	if (self.want.ptr) free(self.want);
+	if (self.want_parts.ptr) free(self.want_parts);
 	self.want = path.copy(mem);
+	self.want_parts = parts.copy(mem);
 	ulong gen = ++self.want_gen;
 	(void)self.cv.signal();
 	self.mu.unlock();
@@ -133,19 +137,21 @@ fn int preview_loop(PreviewLoader* pl) @private
 		}
 		ulong gen = pl.want_gen;
 		String p = pl.want.copy(mem);
+		String parts = pl.want_parts.copy(mem);
 		pl.mu.unlock();
 		Score s;
 		fault err;
 		bool ok = true;
 		@pool()
 		{
-			if (catch e = importer::import_file(&s, p))
+			if (catch e = importer::import_file(&s, p, parts))
 			{
 				ok = false;
 				err = e;
 			}
 		};
 		free(p);
+		free(parts);
 		if (!ok) s.free();
 		pl.mu.lock();
 		if (pl.ready && pl.ok) pl.score.free();

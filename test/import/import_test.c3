@@ -574,3 +574,120 @@ fn void library_favorites_edits_and_meta_refresh() @test
 	e = third.find(hash);
 	assert(e.edited && e.title == "KV 330 first movement" && e.composer == "W. A. Mozart", "%s / %s", e.title, e.composer);
 }
+
+// D365: parts. A track: a name, a program change on its channel, notes (tick 0 then every quarter), end.
+fn char[] part_track(String name, char channel, int program, char[] keys, char volume = 0)
+{
+	DString out;
+	out.tinit();
+	out.append_char(0x00);
+	out.append_char(0xFF);
+	out.append_char(0x03);
+	out.append_char((char)name.len);
+	out.append(name);
+	if (program >= 0)
+	{
+		out.append_char(0x00);
+		out.append_char(0xC0 | channel);
+		out.append_char((char)program);
+	}
+	if (volume)
+	{
+		out.append_char(0x00);
+		out.append_char(0xB0 | channel);
+		out.append_char(7);
+		out.append_char(volume);
+	}
+	foreach (k : keys)
+	{
+		out.append_char(0x00); // at once after the last one
+		out.append_char(0x90 | channel);
+		out.append_char(k);
+		out.append_char(0x50);
+		out.append_char(0x83); // +480
+		out.append_char(0x60);
+		out.append_char(0x80 | channel);
+		out.append_char(k);
+		out.append_char(0x00);
+	}
+	out.append_char(0x00);
+	out.append_char(0xFF);
+	out.append_char(0x2F);
+	out.append_char(0x00);
+	return (char[])out.str_view();
+}
+
+const char[*] TEMPO_TRACK = { 0x00, 0xFF, 0x51, 0x03, 0x07, 0xA1, 0x20, 0x00, 0xFF, 0x2F, 0x00 };
+
+fn void midi_parts_piano_played_rest_along() @test
+{
+	char[] piano = part_track("Spur 1", 0, 0, { 60, 62, 64, 65 });
+	char[] strings = part_track("Strings", 1, 48, { 48, 50 }, 90);
+	char[] drums = part_track("Drums", 9, -1, { 36, 38, 36 });
+	Score s;
+	importer::import_midi(&s, smf(1, { &TEMPO_TRACK, piano, strings, drums }))!!;
+	defer s.free();
+	assert(s.parts.len() == 3, "parts %d", s.parts.len());
+	assert(s.parts[0].mode == PLAY && s.parts[0].program == 0 && s.parts[0].notes == 4 && s.parts[0].name == "Spur 1");
+	assert(s.parts[1].mode == LISTEN && s.parts[1].program == 48 && s.parts[1].lo == 48 && s.parts[1].hi == 50);
+	assert(s.parts[2].mode == LISTEN && s.parts[2].drums());
+	assert(s.played_count() == 4, "only the piano on the sheet: %d", s.played_count());
+	assert(s.backing.len() == 5, "strings and drums played along: %d", s.backing.len());
+	foreach (i, &b : s.backing) if (i) assert(b.tick >= s.backing[i - 1].tick, "sorted");
+	// They keep time with the sheet (the converter scales the file's ticks): the strings' second note is a quarter in.
+	bool second = false;
+	foreach (&b : s.backing) if (b.midi == 50) second = b.tick == s.ppq && b.duration == s.ppq;
+	assert(second, "ppq %d", s.ppq);
+	// The strings' volume is theirs, not the piano's; each channel played along has its program.
+	assert(s.controls.len() == 0, "controls %d", s.controls.len());
+	int programs = 0;
+	bool volume = false;
+	foreach (&e : s.backing_events)
+	{
+		if (e.kind == PROGRAM) programs++;
+		if (e.kind == PROGRAM && e.channel == 1) assert(e.a == 48 && e.tick == 0);
+		if (e.kind == CONTROL && e.channel == 1 && e.a == 7) volume = e.b == 90;
+	}
+	assert(programs == 2 && volume, "programs %d", programs);
+	assert(s.parts_setup(tmem) == "play,listen,listen", "%s", s.parts_setup(tmem));
+	// The setup read back: the strings played, the piano along, the drums left out.
+	Score t;
+	importer::import_midi(&t, smf(1, { &TEMPO_TRACK, piano, strings, drums }), importer::parse_part_modes("listen, play,muted"))!!;
+	defer t.free();
+	assert(t.parts[1].mode == PLAY && t.played_count() == 2 && t.backing.len() == 4, "%d %d", t.played_count(), t.backing.len());
+	foreach (&n : t.notes) assert(n.midi == 48 || n.midi == 50);
+	// One that doesn't fit (too short, drums played, nothing played): the defaults.
+	foreach (bad : (String[*]){ "listen,play", "listen,listen,play", "listen,listen,listen", "" })
+	{
+		Score u;
+		importer::import_midi(&u, smf(1, { &TEMPO_TRACK, piano, strings, drums }), importer::parse_part_modes(bad))!!;
+		assert(u.parts_setup(tmem) == "play,listen,listen", "%s: %s", bad, u.parts_setup(tmem));
+		u.free();
+	}
+}
+
+fn void midi_parts_without_a_piano_and_copies() @test
+{
+	char[] bass = part_track("Bass", 0, 33, { 36, 38, 40, 41, 43 });
+	char[] lead = part_track("Lead", 1, 81, { 72, 74, 76 });
+	char[] lead_copy = part_track("Lead again", 1, -1, { 72, 74, 76 });
+	char[] drums = part_track("Drums", 9, -1, { 36, 38, 36, 38, 36, 38 });
+	Score s;
+	importer::import_midi(&s, smf(1, { &TEMPO_TRACK, bass, lead, lead_copy, drums }))!!;
+	defer s.free();
+	assert(s.parts.len() == 3, "the copy of the lead is left out: %d", s.parts.len());
+	assert(s.parts[0].mode == LISTEN && s.parts[1].mode == PLAY && s.parts[2].mode == LISTEN,
+	       "the busiest part that is no bass or drums: %s", s.parts_setup(tmem));
+	assert(!importer::part_playable(s.parts.array_view(), 2) && importer::part_playable(s.parts.array_view(), 0));
+	// A piano file of one part: no parts to choose, nothing played along.
+	Score p;
+	importer::import_midi(&p, smf(1, { &TEMPO_TRACK, part_track("Piano", 0, -1, { 60, 64 }) }))!!;
+	defer p.free();
+	assert(p.parts.len() == 1 && p.parts[0].mode == PLAY && p.backing.len() == 0 && p.parts_setup(tmem) == "");
+	assert(!p.has_instruments() && s.has_instruments());
+	// A piano piece on several tracks: all played, nothing to choose.
+	Score q;
+	importer::import_midi(&q, smf(1, { &TEMPO_TRACK, part_track("RH", 0, 0, { 72, 76 }), part_track("LH", 1, 1, { 48 }) }))!!;
+	defer q.free();
+	assert(q.parts.len() == 2 && q.played_count() == 3 && !q.has_instruments());
+}

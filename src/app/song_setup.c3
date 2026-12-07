@@ -10,7 +10,7 @@
  or past the preview's left or right edge scrolls it that way (D249). A thin line shows where the preview plays.
 *>
 module mtrain::app;
-import mtrain::gfx, mtrain::ui, mtrain::engrave, mtrain::score, mtrain::i18n, mtrain::play, mtrain::bind, mtrain::stats;
+import mtrain::gfx, mtrain::ui, mtrain::engrave, mtrain::score, mtrain::i18n, mtrain::play, mtrain::bind, mtrain::stats, mtrain::importer;
 import std::math;
 
 const String SETUP_FROM = "##setup-from";
@@ -70,6 +70,7 @@ fn void App.draw_song_setup(&self)
 	bool rubato = p.rubato;
 	if (u.toggle(i18n::tr("play.rubato"), &rubato, 170)) self.play_set_rubato(rubato);
 	u.end_row();
+	if (p.score.has_instruments()) self.draw_parts_row(row, label_w);
 	u.space(4);
 	// D316: what to play: the whole piece, a saved segment or + (the bars selected) as tabs above the sheet.
 	self.draw_segment_tabs(row);
@@ -92,6 +93,121 @@ fn void App.draw_song_setup(&self)
 	u.theme = t;
 	u.end_row();
 	if (ss.seg_menu >= 0) self.draw_segment_menu();
+}
+
+<* D365: a part's name: its General MIDI instrument (the track names of such files are often something else). *>
+fn String part_label(Part* p) => p.drums() ? i18n::tr("songs.drums") : score::gm_name(p.program);
+
+<* D365: the instruments of a piece with more than one: the ones played, and a button that shows them all in the sheet's place. *>
+fn void App.draw_parts_row(&self, float row, float label_w)
+{
+	Ui* u = &self.ui;
+	PlayScreen* p = &self.play_screen;
+	SongSelect* ss = &self.songs;
+	u.begin_row(row);
+	String name = i18n::tr("songs.parts");
+	gfx::Rect lr = u.next_rect(math::max(label_w, u.font.measure(name, u.theme.text_size) + 18 + 12), row);
+	u.text_in(u.font, name, { lr.x + 18, lr.y, lr.w - 18, lr.h }, u.theme.text_size, u.theme.text, 0);
+	// The instruments played (each name once), and how many there are; just the counts when the names don't fit.
+	Part[] parts = p.score.parts.array_view();
+	PartMode[] modes = self.shown_part_modes();
+	DString played;
+	played.tinit();
+	int n_played = 0;
+	foreach (i, &pt : parts)
+	{
+		if (modes[i] != PLAY) continue;
+		n_played++;
+		String inst = part_label(pt);
+		bool seen = false;
+		foreach (k, &q : parts[:i]) if (modes[k] == PLAY && part_label(q) == inst) seen = true;
+		if (seen) continue;
+		if (played.len()) played.append(", ");
+		played.append(inst);
+	}
+	String count = string::tformat(i18n::tr("songs.parts_count"), parts.len);
+	String label = string::tformat("%s  ·  %s  ▾##parts-open", played.str_view(), count);
+	float room = u.layout().area.right() - u.layout().x;
+	if (u.button_width(label) > room) label = string::tformat("%s  ▾##parts-open", string::tformat(i18n::tr("songs.parts_played"), n_played, parts.len));
+	if (u.button(label, math::min(u.button_width(label), room), ss.parts_open)) ss.parts_open = !ss.parts_open;
+	u.end_row();
+}
+
+<*
+ D365: the instruments panel, over the list of pieces (the sheet stays in view and follows the changes): every
+ instrument with what it does, Play (on the sheet, for you), Listen (played along) or Muted; a drum part only Listen or
+ Muted when there is anything else. A click outside it or Esc closes it.
+*>
+fn void App.draw_parts_panel(&self, gfx::Rect area)
+{
+	Ui* u = &self.ui;
+	PlayScreen* p = &self.play_screen;
+	SongSelect* ss = &self.songs;
+	Part[] parts = p.score.parts.array_view();
+	PartMode[] modes = self.shown_part_modes();
+	float row = u.theme.widget_h;
+	float head = 44;
+	float list_h = parts.len * (row + u.theme.spacing) + 16;
+	gfx::Rect box = { area.x, area.y, area.w, math::min(area.h, u.theme.padding * 2 + head + list_h) };
+	if ((u.in.pressed || u.in.right_pressed) && !u.mouse_over(box))
+	{
+		ss.parts_open = false;
+		return;
+	}
+	self.r.rounded_rect(box, u.theme.radius + 4, u.theme.bg_bottom); // the list of pieces doesn't show through
+	u.begin_panel(box, i18n::tr("songs.parts"));
+	// ✕ on the top right.
+	gfx::Rect close = { box.right() - u.theme.padding - 32, box.y + u.theme.padding, 32, 32 };
+	ulong close_id = u.id("##parts-close");
+	bool closing = u.clickable(close_id, close, i18n::tr("songs.cancel"));
+	float hover = u.animate(close_id, u.mouse_over(close) ? 1 : 0);
+	self.r.circle(close.x + 16, close.y + 16, 16, u.theme.panel_hover.mix(u.theme.accent, 0.3f * hover));
+	u.text_in(u.font, "✕", close, u.theme.text_size, u.theme.text, 0.5f);
+	Layout* l = u.layout();
+	gfx::Rect list = { l.area.x, l.y, l.area.w, math::max(row, box.bottom() - u.theme.padding - l.y) };
+	u.begin_scroll("##parts-list", list);
+	float switch_w = math::min(300.0f, u.layout().area.w * 0.55f);
+	int change = -1;
+	PartMode to;
+	foreach (i, &pt : parts)
+	{
+		u.begin_row(row);
+		float name_w = math::max(80.0f, u.layout().area.w - switch_w - 24);
+		gfx::Rect r = u.next_rect(name_w, row);
+		String name = part_label(pt);
+		float nw = u.font_semibold.measure(name, u.theme.text_size);
+		u.text_in(u.font_semibold, name, r, u.theme.text_size, modes[i] == MUTED ? u.theme.text_dim : u.theme.text, 0);
+		// How many notes, and the track's name, as far as they fit.
+		float info_size = u.theme.text_size * 0.8f;
+		float room = r.w - nw - 12;
+		String info = string::tformat(i18n::tr("songs.part_notes"), pt.notes);
+		String named = pt.name.len ? string::tformat("%s  ·  %s", info, pt.name) : info;
+		if (u.font.measure(named, info_size) <= room) info = named;
+		if (u.font.measure(info, info_size) <= room)
+		{
+			u.text_in(u.font, info, { r.x + nw + 10, r.y, room, r.h }, info_size, u.theme.text_dim, 0);
+		}
+		bool playable = importer::part_playable(parts, i);
+		PartMode[3] all = { PLAY, LISTEN, MUTED };
+		PartMode[] shown = playable ? all[..] : all[1..];
+		String[3] labels;
+		int sel = 0;
+		foreach (k, m : shown)
+		{
+			labels[k] = hand_mode_label(m == PLAY ? HandMode.PLAY : m == LISTEN ? HandMode.LISTEN : HandMode.MUTED);
+			if (m == modes[i]) sel = (int)k;
+		}
+		if (self.switch_row(string::tformat("##part-%d", i), labels[:shown.len], &sel, switch_w))
+		{
+			change = (int)i;
+			to = shown[sel];
+		}
+		u.end_row();
+	}
+	u.end_scroll(list);
+	u.end_panel();
+	if (closing) ss.parts_open = false;
+	if (change >= 0) self.play_set_part(change, to);
 }
 
 <* D316: one connected switch of the hand modes; true when another was picked. *>

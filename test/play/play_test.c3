@@ -1332,3 +1332,58 @@ fn void calibration_median() @test
 	assert(spread <= 0.004 + 1e-9, "spread %f", spread);
 	assert(!play::calibration_result(errs[:11], &median, &spread), "11 taps aren't enough");
 }
+
+<* D365: the parts played along sound on their own channels with their programs, also after a seek. *>
+fn void backing_parts_play_along() @test
+{
+	Score s = bars(2);
+	defer s.free();
+	s.tempos.push({ 0, 1e6 }); // a quarter is a second
+	note(&s, 0, 1, 60);
+	finish(&s);
+	s.backing.push({ 0, Q, 48, 90, 1 });
+	s.backing.push({ 4 * Q, Q, 50, 90, 1 });
+	s.backing.push({ 2 * Q, Q / 2, 36, 100, 9 });
+	s.backing_events.push({ 0, 1, PROGRAM, 48, 0, 0 });
+	s.backing_events.push({ 0, 9, PROGRAM, 0, 0, 1 });
+	s.backing_events.push({ 4 * Q, 1, PROGRAM, 49, 0, 2 });
+	s.backing_events.push({ 4 * Q, 1, BEND, 0, 80, 3 });
+	Timeline t;
+	t.build(&s, false);
+	defer t.free();
+	assert(t.back.len() == 3 && t.back_events.len() == 4);
+	assert(math::abs(t.back[2].on - 4) < 1e-9 && math::abs(t.back[2].off - 5) < 1e-9, "bar 2 at 4 s");
+	Session ses;
+	ses.init(&t, MUTED, MUTED, 1, false);
+	defer ses.free();
+	ses.start(10);
+	for (double now = 10; now < 19; now += 0.01) ses.update(now);
+	bool strings = false;
+	bool drum = false;
+	bool second_program = false;
+	bool bend = false;
+	foreach (&o : ses.out)
+	{
+		if (o.kind == NOTE_ON && o.a == 48) strings = o.channel == play::BACKING_CHANNEL + 1 && math::abs(o.at - 10) < 1e-9;
+		if (o.kind == NOTE_ON && o.a == 36) drum = o.channel == play::BACKING_CHANNEL + 9 && math::abs(o.at - 12) < 1e-9;
+		if (o.kind == PROGRAM && o.a == 49) second_program = o.channel == play::BACKING_CHANNEL + 1 && math::abs(o.at - 14) < 1e-9;
+		if (o.kind == BEND && o.b == 80) bend = math::abs(o.at - 14) < 1e-9;
+		assert(!(o.kind == NOTE_ON && o.a == 60), "the hands are muted");
+	}
+	assert(strings && drum && second_program && bend);
+	// Started in bar 2: the strings have their program there, the drums their kit, the bend as it is.
+	ses.free();
+	ses.init(&t, MUTED, MUTED, 1, false);
+	ses.start(20, 4.5);
+	int prog_strings = -1;
+	int prog_drums = -1;
+	bool kit = false;
+	bool bent = false;
+	foreach (&o : ses.out)
+	{
+		if (o.kind == PROGRAM && o.channel == play::BACKING_CHANNEL + 1) prog_strings = o.a;
+		if (o.kind == PROGRAM && o.channel == play::BACKING_CHANNEL + 9) { prog_drums = o.a; kit = o.b == 1; }
+		if (o.kind == BEND && o.channel == play::BACKING_CHANNEL + 1 && o.b == 80) bent = true;
+	}
+	assert(prog_strings == 49 && prog_drums == 0 && kit && bent, "%d %d", prog_strings, prog_drums);
+}

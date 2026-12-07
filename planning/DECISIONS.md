@@ -1160,6 +1160,13 @@ lowest value on the graph?" (with vsync, the target was still the cap, so every 
 - **D364 FPS graph:** **Keep target-based (rec)**, the target being the refresh rate with vsync · Red-green min/max
   gradient · Gradient against the target.
 
+### Round 85 (2026-12-07): instruments of MIDI files with more than one
+- **D365 Parts:** a MIDI file's parts are its tracks' notes per channel. Each part is **Play** (on the sheet, given to the
+  hands as before), **Listen** (played along with its own instrument, controllers and pitch bends) or **Muted**, set in
+  song select's setup while the preview plays, and kept per piece in the profile's setup. By default the piano-family
+  parts (General MIDI 0-7) are played and the rest is played along. Changing a part reads the piece again.
+- **D366 Parts played along on the sheet:** **audio only (rec)** · drawn on extra staves.
+
 ## 4. Pending proposals
 
 None. All proposals from the planning session (P01–P12) were decided in rounds 13–16 (D49–D62). PV47 (menu
