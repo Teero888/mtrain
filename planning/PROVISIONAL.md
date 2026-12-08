@@ -1516,4 +1516,7 @@ fork's master, which is 172 commits further) and mtrain's side of it.
   one of them, so they need not differ (a store would want different ones).
 - **PV347 CI:** a `c3c` job builds the fork at `C3_COMMIT` for Linux (Ubuntu 22.04) and Windows with c3c's own prebuilt
   LLVM (`C3_FETCH_LLVM`, pinned to llvm_23.1.5, the version on the owner's machine), cached per commit, handed to the other
-  jobs as an artifact. Release files: mtrain-<version>-arm64.apk and mtrain-<version>-armv7.apk.
+  jobs as an artifact. Release files: mtrain-<version>-arm64.apk and mtrain-<version>-armv7.apk. c3c's CMake always adds
+  -Werror; Ubuntu 22.04's GCC 11 stopped on a false maybe-uninitialized warning in upstream's sema_expr.c (upstream builds
+  on 24.04), so CI deletes that line before configuring (not built on 24.04: that compiler might need a newer glibc than
+  the 22.04 Linux job has).

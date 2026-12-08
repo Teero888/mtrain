@@ -27,6 +27,7 @@ jobs:
     # Built once per commit (cached), handed to the other jobs as an artifact. On Ubuntu 22.04, so it also runs there.
     name: c3c-${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: linux
@@ -61,6 +62,10 @@ jobs:
           cd c3c-src
           git fetch -q --depth 1 "$C3_REPO" "$C3_COMMIT"
           git checkout -q FETCH_HEAD
+          # Without -Werror: Ubuntu 22.04's GCC 11 warns where upstream's newer compilers don't (a false
+          # maybe-uninitialized in sema_expr.c), and this build is only for using the compiler
+          sed -i '/^[[:space:]]*-Werror$/d' CMakeLists.txt
+          if grep -q -- '-Werror$' CMakeLists.txt; then echo "-Werror still in CMakeLists.txt"; exit 1; fi
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DC3_FETCH_LLVM=ON -DC3_LLVM_TAG="$C3_LLVM_TAG"
           cmake --build build
           cmake --install build --prefix "$GITHUB_WORKSPACE/c3"
