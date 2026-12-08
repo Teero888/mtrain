@@ -10,20 +10,22 @@
 #define SAME_NAME2(line) sdl_check_##line
 #define SAME_NAME(line) SAME_NAME2(line)
 #define SAME(a, b) typedef char SAME_NAME(__LINE__)[((a) == (b)) ? 1 : -1]
+// Where a pointer after `n` bytes of fields starts: 8-byte aligned on 64-bit, 4-byte on 32-bit ARM (D367).
+#define PTR_AFTER(n) (((n) + sizeof(void *) - 1) / sizeof(void *) * sizeof(void *))
 
 SAME(sizeof(SDL_Event), 128);
 SAME(offsetof(SDL_KeyboardEvent, scancode), 24);
 SAME(offsetof(SDL_KeyboardEvent, mod), 32);
 SAME(offsetof(SDL_KeyboardEvent, down), 36);
 SAME(offsetof(SDL_KeyboardEvent, repeat), 37);
-SAME(offsetof(SDL_TextInputEvent, text), 24);
+SAME(offsetof(SDL_TextInputEvent, text), PTR_AFTER(20));
 SAME(offsetof(SDL_MouseMotionEvent, x), 28);
 SAME(offsetof(SDL_MouseButtonEvent, button), 24);
 SAME(offsetof(SDL_MouseButtonEvent, down), 25);
 SAME(offsetof(SDL_MouseButtonEvent, x), 28);
 SAME(offsetof(SDL_MouseWheelEvent, x), 24);
 SAME(offsetof(SDL_MouseWheelEvent, direction), 32);
-SAME(offsetof(SDL_DropEvent, data), 40);
+SAME(offsetof(SDL_DropEvent, data), PTR_AFTER(28) + sizeof(void *));
 SAME(offsetof(SDL_DisplayMode, refresh_rate), 20);
 
 SAME(SDL_INIT_VIDEO, 0x20);

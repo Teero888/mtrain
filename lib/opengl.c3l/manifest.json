@@ -104,6 +104,13 @@
         "opengl32"
       ]
     },
+    "android-arm": {
+      "link-args": [],
+      "dependencies": [],
+      "linked-libraries": [
+        "GLESv3"
+      ]
+    },
     "android-aarch64": {
       "link-args": [],
       "dependencies": [],

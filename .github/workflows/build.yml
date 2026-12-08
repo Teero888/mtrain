@@ -1,4 +1,4 @@
-# Builds mtrain for Linux (tarball + AppImage), Windows (x64, ARM64) and Android (APK) on every push and pull request,
+# Builds mtrain for Linux (tarball + AppImage), Windows (x64, ARM64) and Android (arm64 and armv7 APKs) on every push and pull request,
 # runs the unit tests and keeps the files as the run's artifacts; when a GitHub release is published, every job also
 # attaches them to it.
 # Release signing (Android): secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS; without
@@ -16,13 +16,65 @@ permissions:
   contents: write # gh release upload
 
 env:
-  C3_VERSION: v0.8.6
-  C3_SHA256: 64aa41273bf49a28b052cf7ea0597bb8a303035162a0ecb287921336f4e827d5
+  # D367, D369: every build uses the c3c fork (0.8.6 + the android-arm target), built from this commit with c3c's own
+  # prebuilt LLVM
+  C3_REPO: https://github.com/Teero888/c3c.git
+  C3_COMMIT: 87fc272bac5d6ca8980b78923ab209d86d7f4d15
+  C3_LLVM_TAG: llvm_23.1.5
 
 jobs:
+  c3c:
+    # Built once per commit (cached), handed to the other jobs as an artifact. On Ubuntu 22.04, so it also runs there.
+    name: c3c-${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - os: linux
+            runner: ubuntu-22.04
+          - os: windows
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Cache
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: c3
+          key: c3c-${{ matrix.os }}-${{ env.C3_COMMIT }}-${{ env.C3_LLVM_TAG }}
+
+      - name: Packages
+        if: steps.cache.outputs.cache-hit != 'true' && matrix.os == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build cmake libcurl4-openssl-dev
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: steps.cache.outputs.cache-hit != 'true' && matrix.os == 'windows'
+        with:
+          arch: amd64
+
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          git init -q c3c-src
+          cd c3c-src
+          git fetch -q --depth 1 "$C3_REPO" "$C3_COMMIT"
+          git checkout -q FETCH_HEAD
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DC3_FETCH_LLVM=ON -DC3_LLVM_TAG="$C3_LLVM_TAG"
+          cmake --build build
+          cmake --install build --prefix "$GITHUB_WORKSPACE/c3"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c3c-${{ matrix.os }}
+          path: c3
+          if-no-files-found: error
+
   linux:
     # Ubuntu 22.04 (glibc 2.35), so the AppImage also runs on older distributions
     runs-on: ubuntu-22.04
+    needs: c3c
     steps:
       - uses: actions/checkout@v4
 
@@ -36,12 +88,15 @@ jobs:
             libgles2-mesa-dev libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev libudev-dev libwayland-dev \
             libdecor-0-dev
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: c3c-linux
+          path: ${{ runner.temp }}/c3
+
       - name: C3 compiler
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/c3.tar.gz" "https://github.com/c3lang/c3c/releases/download/$C3_VERSION/c3-linux.tar.gz"
-          echo "$C3_SHA256  $RUNNER_TEMP/c3.tar.gz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/c3.tar.gz" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/c3" >> "$GITHUB_PATH"
+          chmod +x "$RUNNER_TEMP/c3/bin/c3c"
+          echo "$RUNNER_TEMP/c3/bin" >> "$GITHUB_PATH"
 
       - name: Cache SDL3 and FluidSynth
         uses: actions/cache@v4
@@ -94,8 +149,7 @@ jobs:
           - arch: arm64
             msvc_arch: amd64_arm64
     runs-on: windows-latest
-    env:
-      C3_WINDOWS_SHA256: 72437e98d127f41cb8ba0e6b760f14f9f40551e130c661a0859dc8a94bb2197b
+    needs: c3c
     steps:
       - uses: actions/checkout@v4
 
@@ -104,13 +158,14 @@ jobs:
         with:
           arch: ${{ matrix.msvc_arch }}
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: c3c-windows
+          path: ${{ runner.temp }}/c3
+
       - name: C3 compiler
         shell: bash
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/c3.zip" "https://github.com/c3lang/c3c/releases/download/$C3_VERSION/c3-windows.zip"
-          echo "$C3_WINDOWS_SHA256  $RUNNER_TEMP/c3.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/c3.zip" -d "$RUNNER_TEMP"
-          cygpath -w "$RUNNER_TEMP/c3" >> "$GITHUB_PATH"
+        run: cygpath -w "$RUNNER_TEMP/c3/bin" >> "$GITHUB_PATH"
 
       - name: SDL3 and FluidSynth
         shell: bash
@@ -158,6 +213,7 @@ jobs:
 
   android:
     runs-on: ubuntu-24.04
+    needs: c3c
     steps:
       - uses: actions/checkout@v4
 
@@ -177,12 +233,15 @@ jobs:
             "platforms;android-37.0" "build-tools;37.0.0" "ndk;30.0.16248370" > /dev/null
           echo "NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: c3c-linux
+          path: ${{ runner.temp }}/c3
+
       - name: C3 compiler
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/c3.tar.gz" "https://github.com/c3lang/c3c/releases/download/$C3_VERSION/c3-linux.tar.gz"
-          echo "$C3_SHA256  $RUNNER_TEMP/c3.tar.gz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/c3.tar.gz" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/c3" >> "$GITHUB_PATH"
+          chmod +x "$RUNNER_TEMP/c3/bin/c3c"
+          echo "$RUNNER_TEMP/c3/bin" >> "$GITHUB_PATH"
 
       - name: Cache SDL3 and FluidSynth
         uses: actions/cache@v4
@@ -190,7 +249,7 @@ jobs:
           path: |
             build/android/dl
             build/android/src
-            build/android/prefix
+            build/android/*/prefix
           key: android-deps-${{ hashFiles('scripts/android/build.sh') }}
 
       - name: Release key
@@ -218,7 +277,8 @@ jobs:
         run: |
           scripts/android/build.sh
           mkdir -p build/dist
-          cp build/android/mtrain.apk "build/dist/mtrain-$VERSION.apk"
+          cp build/android/mtrain-arm64.apk "build/dist/mtrain-$VERSION-arm64.apk"
+          cp build/android/mtrain-armv7.apk "build/dist/mtrain-$VERSION-armv7.apk"
 
       - uses: actions/upload-artifact@v4
         with:

@@ -35,6 +35,19 @@ fn uint? MidiReader.be(&self, int bytes)
 	return v;
 }
 
+<* Where a chunk of `len` bytes from here ends, at most the end of the data (no overflow where sz is 32 bits). *>
+fn sz MidiReader.end_after(&self, uint len)
+{
+	usz left = self.data.len - (usz)self.pos;
+	return (usz)len < left ? self.pos + (sz)len : (sz)self.data.len;
+}
+
+<* Skips `len` bytes, stopping at the end of the data. *>
+fn void MidiReader.skip(&self, uint len)
+{
+	self.pos = self.end_after(len);
+}
+
 fn uint? MidiReader.varlen(&self)
 {
 	uint v = 0;
@@ -107,7 +120,7 @@ fn void? import_midi(Score* score, char[] data, PartMode[] modes = {})
 		bool is_track = (String)data[r.pos:4] == "MTrk";
 		r.pos += 4;
 		uint len = r.be(4)!;
-		sz end = math::min(r.pos + len, data.len);
+		sz end = r.end_after(len);
 		if (!is_track)
 		{
 			r.pos = end; // unknown chunk
@@ -177,9 +190,9 @@ fn void? import_midi(Score* score, char[] data, PartMode[] modes = {})
 					{
 						uint mtype = r.u8()!;
 						uint mlen = r.varlen()!;
-						if (r.pos + mlen > data.len) return TRUNCATED_MIDI~;
+						if (r.pos + (sz)mlen > data.len) return TRUNCATED_MIDI~;
 						char[] m = data[r.pos:mlen];
-						r.pos += mlen;
+						r.pos += (sz)mlen;
 						switch (mtype)
 						{
 							case 0x03: // track name
@@ -200,7 +213,7 @@ fn void? import_midi(Score* score, char[] data, PartMode[] modes = {})
 					}
 					else if (status == 0xF0 || status == 0xF7)
 					{
-						r.pos += r.varlen()!;
+						r.skip(r.varlen()!);
 						running = 0;
 					}
 					else

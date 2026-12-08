@@ -9,7 +9,7 @@ const uint SR = 48000;
 <* Renders `frames` frames in device-sized blocks and returns the left channel. *>
 fn float[] render_left(Audio* a, uint frames, uint block = 256)
 {
-	float[] left = mem::new_array(float, frames);
+	float[] left = mem::new_array(float, (sz)frames);
 	float[512] buf;
 	uint done = 0;
 	while (done < frames)

@@ -22,9 +22,19 @@
       "name": "mtrain-android",
       "opt": "O2",
       "target": "android-aarch64",
-      "c-include-dirs-override": [ "lib/miniaudio", "lib/stb", "build/android/prefix/include" ],
+      "c-include-dirs-override": [ "lib/miniaudio", "lib/stb", "build/android/arm64-v8a/prefix/include" ],
       "cflags": "-O2",
-      "linker-search-paths": [ "build/android/prefix/lib" ],
+      "linker-search-paths": [ "build/android/arm64-v8a/prefix/lib" ],
+      "linked-libraries-override": [ "SDL3", "fluidsynth", "amidi", "android", "log", "m", "dl" ]
+    },
+    "mtrain-android-arm": {
+      "type": "static-lib",
+      "name": "mtrain-android-arm",
+      "opt": "O2",
+      "target": "android-arm",
+      "c-include-dirs-override": [ "lib/miniaudio", "lib/stb", "build/android/armeabi-v7a/prefix/include" ],
+      "cflags": "-O2",
+      "linker-search-paths": [ "build/android/armeabi-v7a/prefix/lib" ],
       "linked-libraries-override": [ "SDL3", "fluidsynth", "amidi", "android", "log", "m", "dl" ]
     },
     "mtrain-windows": {

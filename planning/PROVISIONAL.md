@@ -1478,3 +1478,42 @@ Building D365/D366 (round 85).
   and replaces the one loaded when it is in (a newer switch or another piece drops it). Building the timeline of the
   parts played along uses insertion sorts (they come nearly in order; quicksort took 300 ms on On a Razor-Blade, now
   the whole timeline takes at most 55 ms).
+
+## 32-bit ARM Android (D367-D372; 2026-12-08)
+
+The c3c fork (~/software/c3c, branch `android-arm`, based on the 0.8.6 commit f86ceff that mtrain used, not on the
+fork's master, which is 172 commits further) and mtrain's side of it.
+- **PV342 The target:** `android-arm`, triple `armv7a-unknown-linux-androideabi`; CPU features as the NDK's clang uses
+  for armeabi-v7a (VFPv3 with 32 registers, NEON, thread pointer from TPIDRURO), floats passed in core registers
+  (androideabi is a soft-float ABI); ARM mode, not Thumb. jmp_buf 64 words (bionic's _JBLEN on arm).
+- **PV343 The calling convention:** a new `c_abi_arm.c` following Clang's ARMABIInfo for AAPCS and AAPCS-VFP:
+  aggregates up to 4 bytes returned in r0, larger ones in memory; arguments as [N x i32] (or [N x i64] when 8-byte
+  aligned), over 64 bytes byval; small ints extended. Checked by comparing the LLVM IR of matching C (NDK clang) and C3
+  functions, and by a static armv7 test binary under qemu-arm: structs both ways, varargs, threads, 64-bit atomics.
+  (32-bit bionic aborts when the host's pids are over 65535; the test runs in a new pid namespace: `unshare -Urp --fork
+  --mount-proc qemu-arm ./rt`.)
+- **PV344 Fixed along the way in c3c:** ARM's setup treated every OS as Windows (`if (os)`) and ended in an UNREACHABLE;
+  the names of the VFP4 features were missing; `$$syscall` on ARM (svc #0, number in r7), which std::thread needs;
+  linking for android-arm with c3c itself (NDK folder arm-linux-androideabi, /system/bin/linker, compiler-rt's builtins
+  for __aeabi_idiv and the like; mtrain links with the NDK's clang, this is for `c3c test` and other users).
+  Stdlib, wrong for 32-bit bionic: `struct stat` (bionic's ARM layout, 104 bytes: st_mode was read from the wrong place,
+  so nothing was a directory), `dirent.d_off` (64 bits on every Android), `Pthread_key_t` (int on Android, passed by
+  value). Layouts checked against the NDK's clang (offsetof) and with real stat/readdir/pthread-key calls under qemu.
+- **PV348 Testing armv7 without a phone:** the unit tests built for android-arm (and for android-aarch64, to tell
+  32-bit bugs from Android-under-qemu artifacts), linked static with the NDK's clang (android_glue.o left out: it moves
+  stdout to logcat; SDL/FluidSynth left unresolved), each test run alone under qemu with `--test-noleak` (the leak
+  tracker calls backtrace(), which bionic for API 29 lacks) and a throwaway HOME, one architecture at a time (the tests
+  share build/test-tmp). Before the stdlib fixes armv7 failed 13 tests more than arm64 (all file related); after them
+  both give the same result: 193 of 199 pass. The 6 others fail the same way on both and are not 32-bit bugs: 4 synth
+  tests (FluidSynth isn't linked into this test binary), the settings defaults test (it expects the desktop's vsync off;
+  Android's is on, D344) and resource unpacking (it reads through SDL, not linked either).
+- **PV345 mtrain's 32-bit fixes:** only the MIDI reader: chunk and meta lengths are uint, the position sz (32 bits on
+  ARM), so `MidiReader.end_after` / `skip` clamp to the end of the data instead of adding (a huge length from a broken
+  file could otherwise move the position backwards).
+- **PV346 Build layout:** SDL3 and FluidSynth per ABI in build/android/<abi>/prefix (arm64 moved from build/android/prefix),
+  sources and Java built once; `--abi` builds one; `--install` / `--run` without `--abi` build only the phone's ABI
+  (`ro.product.cpu.abi`). Both APKs get the same versionCode (D342's run number): sideloaded, each phone only ever has
+  one of them, so they need not differ (a store would want different ones).
+- **PV347 CI:** a `c3c` job builds the fork at `C3_COMMIT` for Linux (Ubuntu 22.04) and Windows with c3c's own prebuilt
+  LLVM (`C3_FETCH_LLVM`, pinned to llvm_23.1.5, the version on the owner's machine), cached per commit, handed to the other
+  jobs as an artifact. Release files: mtrain-<version>-arm64.apk and mtrain-<version>-armv7.apk.

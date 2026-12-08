@@ -38,7 +38,7 @@ It was written for future AI agents (and humans) starting without any chat histo
    D264–D267 (built); keeping the monitor on is D268 (built); the chart's tempo colour
    and axis D269 (built); what a Wait run times and how it plays is D272–D274 (built);
    playtime and attempts are D275–D280 (built); the German translation is
-   D281–D285 (built). The Android port (D323–D338): desktop moved from GLFW to SDL3 behind mtrain's own layer (built); the Android build (scripts/android/build.sh) and its choices are PV272–PV289; it runs on the owner's phone (round 78, D339).
+   D281–D285 (built). The Android port (D323–D338): desktop moved from GLFW to SDL3 behind mtrain's own layer (built); the Android build (scripts/android/build.sh) and its choices are PV272–PV289; it runs on the owner's phone (round 78, D339). 32-bit ARM (armeabi-v7a) is D367–D372 (round 86): every build uses the c3c fork with the android-arm target (git@github.com:Teero888/c3c.git, branch android-arm), see PV342–PV347.
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -399,7 +399,7 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D334 | .gitattributes | **LF line endings** (`* text=auto eol=lf`), **lib/ vendored** for GitHub's language bar, **binaries marked** (fonts, png, sf2, .a/.lib), **C3 language** for .c3/.c3i |
 | D335 | Android SDK/NDK install | **AUR packages in /opt:** android-ndk (r30), android-sdk-cmdline-tools-latest, android-sdk-build-tools, android-sdk-platform-tools, android-platform → /opt/android-sdk, /opt/android-ndk; android-udev for USB access |
 | D336 | Android API levels | **minSdk 29** (Android 10, D325's AMidi) · **compile and target API 37** |
-| D337 | Android ABIs | **arm64-v8a only** |
+| D337 | Android ABIs (changed by D367-D371) | **arm64-v8a only**; armeabi-v7a added in round 86 |
 | D338 | Android test device | **The owner's phone/tablet over USB** (adb, USB debugging); no emulator |
 | D339 | Android screen edges (owner, first run on the phone: "there are borders on the side where system UI elements pop up, which shouldn't be there"; replaces PV283) | **The UI fills the whole screen**, also where the hidden system bars and the camera hole are; no safe-area inset |
 | D340 | Scrolling the piece list (owner: "right section on the play menu where you select your piece should be scrollable without selecting the pieces with the scroll wheel (or finger on android)"; changes the wheel moving the cursor) | **The wheel (touch: a finger drag, with a fling) moves only the view**, 1.5 cards per notch; the cursor and the selected piece stay. Moving the cursor (keys, MIDI, a click on a card) brings the view back to it. On touch screens a card acts on a tap, so a drag never picks one |
@@ -1166,6 +1166,26 @@ lowest value on the graph?" (with vsync, the target was still the cap, so every 
   song select's setup while the preview plays, and kept per piece in the profile's setup. By default the piano-family
   parts (General MIDI 0-7) are played and the rest is played along. Changing a part reads the piece again.
 - **D366 Parts played along on the sheet:** **audio only (rec)** · drawn on extra staves.
+
+### Round 86 (2026-12-08): 32-bit ARM Android
+Owner: "We need to port this to 32bit ARM android" (changes D337, arm64-v8a only). c3c 0.8.6 and upstream master have
+no 32-bit ARM target and no ARM32 calling-convention code (c3lang/c3c issue #2692 is open); mtrain itself also isn't
+32-bit clean yet (64-bit atomics, `sz`/`usz` narrowing).
+- **D367 Compiler:** **Add an android-arm (armv7a) target to c3c (rec)**, in the owner's fork
+  (git@github.com:Teero888/c3c.git), used for local and CI builds and offered upstream · Ask upstream first · Emit LLVM IR
+  for another 32-bit target and retarget it.
+- **D368 Why:** **64-bit CPUs running a 32-bit Android** (arm64 APKs don't install there) · A specific device · Wider reach
+  in general. So minSdk stays 29 (D336).
+- **D369 Which compiler builds what** (stock c3c 0.8.6 refuses a project.json that names the android-arm target):
+  **The fork everywhere (rec)**: Linux, Windows and both Android ABIs, locally and in CI (built from the fork at a
+  pinned commit) · The fork only for ARM32, with that target outside project.json.
+- **D370 64-bit atomics on 32-bit ARM** (c3c's stdlib allows only atomics up to pointer size; ARMv7-A has
+  ldrexd/strexd): **Allow 8-byte atomics on ARM in the fork's stdlib (rec)**, mtrain's code unchanged · Rewrite mtrain's
+  64-bit atomics (seqlock for the clock, 32-bit bitsets and counters).
+- **D371 Android downloads:** **Two APKs**, mtrain-arm64.apk and mtrain-armv7.apk · One APK with both ABIs (rec).
+- **D372 The fork on the owner's machine:** **Installed under ~/.local (rec)** (`cmake --install --prefix ~/.local`:
+  ~/.local/bin/c3c, stdlib in ~/.local/lib/c3), ahead of pacman's /usr/bin/c3c in PATH · Scripts take $C3C · A
+  package from the fork replacing pacman's.
 
 ## 4. Pending proposals
 

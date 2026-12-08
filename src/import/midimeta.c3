@@ -42,13 +42,13 @@ fn MidiMeta midi_meta(char[] data, uint format)
 	while (r.pos + 8 <= data.len && (String)data[r.pos:4] != "MTrk")
 	{
 		r.pos += 4;
-		r.pos += (sz)(r.be(4) ?? (uint)data.len);
+		r.skip(r.be(4) ?? (uint)data.len);
 	}
 	if (r.pos + 8 <= data.len)
 	{
 		r.pos += 4;
 		uint len = r.be(4) ?? 0;
-		sz end = r.pos + len < data.len ? r.pos + len : data.len;
+		sz end = r.end_after(len);
 		uint running = 0;
 		while (r.pos < end)
 		{
@@ -86,9 +86,9 @@ fn MidiMeta midi_meta(char[] data, uint format)
 						uint? mtype = r.u8();
 						uint? mlen = r.varlen();
 						if (catch mtype, mlen) break;
-						if (r.pos + mlen > data.len) break;
+						if (r.pos + (sz)mlen > data.len) break;
 						char[] m = data[r.pos:mlen];
-						r.pos += mlen;
+						r.pos += (sz)mlen;
 						String text = clean_text(score::text_to_utf8(m, tmem));
 						switch (mtype)
 						{
@@ -102,7 +102,7 @@ fn MidiMeta midi_meta(char[] data, uint format)
 					}
 					else if (status == 0xF0 || status == 0xF7)
 					{
-						r.pos += (sz)(r.varlen() ?? (uint)data.len);
+						r.skip(r.varlen() ?? (uint)data.len);
 						running = 0;
 					}
 					else
