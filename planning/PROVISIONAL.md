@@ -1519,4 +1519,5 @@ fork's master, which is 172 commits further) and mtrain's side of it.
   jobs as an artifact. Release files: mtrain-<version>-arm64.apk and mtrain-<version>-armv7.apk. c3c's CMake always adds
   -Werror; Ubuntu 22.04's GCC 11 stopped on a false maybe-uninitialized warning in upstream's sema_expr.c (upstream builds
   on 24.04), so CI deletes that line before configuring (not built on 24.04: that compiler might need a newer glibc than
-  the 22.04 Linux job has).
+  the 22.04 Linux job has). The same for MSVC's /WX on Windows: windows-latest's MSVC 14.52 (Visual Studio 18) warns
+  C4047 where 0.8.6 returns pointers as bool (upstream moved to 14.52 only after 0.8.6).

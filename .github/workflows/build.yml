@@ -62,10 +62,11 @@ jobs:
           cd c3c-src
           git fetch -q --depth 1 "$C3_REPO" "$C3_COMMIT"
           git checkout -q FETCH_HEAD
-          # Without -Werror: Ubuntu 22.04's GCC 11 warns where upstream's newer compilers don't (a false
-          # maybe-uninitialized in sema_expr.c), and this build is only for using the compiler
-          sed -i '/^[[:space:]]*-Werror$/d' CMakeLists.txt
-          if grep -q -- '-Werror$' CMakeLists.txt; then echo "-Werror still in CMakeLists.txt"; exit 1; fi
+          # Warnings are not errors here (-Werror, MSVC's /WX): this build is only for using the compiler, and the
+          # runners' compilers warn where those 0.8.6 was checked with don't (Ubuntu 22.04's GCC 11: a false
+          # maybe-uninitialized; MSVC 14.52: C4047 on pointers returned as bool)
+          sed -i -e '/^[[:space:]]*-Werror$/d' -e '/^[[:space:]]*\/WX$/d' CMakeLists.txt
+          if grep -q -E -- '-Werror$|/WX$' CMakeLists.txt; then echo "-Werror or /WX still in CMakeLists.txt"; exit 1; fi
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DC3_FETCH_LLVM=ON -DC3_LLVM_TAG="$C3_LLVM_TAG"
           cmake --build build
           cmake --install build --prefix "$GITHUB_WORKSPACE/c3"
