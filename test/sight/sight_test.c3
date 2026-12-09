@@ -150,3 +150,64 @@ fn void adaptive_and_storage() @test
 	RoundRecord[] all = sight::load_rounds_temp(dir);
 	assert(all.len == 2 && all[1].setup.same(&r.setup) && all[1].fifths == -2 && all[1].avg_ms == 812.5 && all[1].notes == 30);
 }
+
+<* D384: the reference is the key's tonic, from middle C up (from C3 up on the bass staff). *>
+fn void references() @test
+{
+	Setup s = sight::DEFAULT_SETUP;
+	assert(sight::reference(&s, 0).name() == "C4" && sight::reference(&s, 0).midi == 60);
+	assert(sight::reference(&s, 6).name() == "F#4");
+	assert(sight::reference(&s, -2).name() == "Bb4");
+	assert(sight::reference(&s, -6).name() == "Gb4");
+	assert(sight::reference(&s, 5).name() == "B4");
+	assert(sight::reference(&s, -1).name() == "F4");
+	s.clef = BASS;
+	assert(sight::reference(&s, 0).name() == "C3" && sight::reference(&s, 3).name() == "A3");
+}
+
+<* D380, D385: listening, a prompt's time starts when it is heard, not at the hit before; its notes count apart. *>
+fn void a_listening_round() @test
+{
+	Setup s = sight::DEFAULT_SETUP;
+	s.mode = LISTEN;
+	s.length = 2;
+	Stats st;
+	st.init();
+	defer st.free();
+	Round r;
+	r.start(s, &st, 7);
+	defer r.free();
+	int a = r.current().p[0].midi;
+	assert(r.key_down(a, 500_000_000) == NOTHING, "nothing counts before it is heard");
+	r.key_up(a);
+	r.shown(1_000_000_000, 30); // played now, heard 30 ms later (the audio offset)
+	assert(r.key_down(a, 1_630_000_000) == HIT && math::abs(r.hits[0].ms - 600) < 0.01, "%f", r.hits[0].ms);
+	r.key_up(a);
+	int b = r.current().p[0].midi;
+	assert(r.shown_ns == 0, "the next one waits to be played");
+	assert(r.key_down(b, 1_700_000_000) == NOTHING, "not before it is heard");
+	r.key_up(b);
+	r.shown(2_200_000_000, 0);
+	assert(r.key_down(b, 2_600_000_000) == HIT && r.done && math::abs(r.hits[1].ms - 400) < 0.01);
+	assert(st.find(sight::stat_key(&r.row[0].p[0], &s)) != null && sight::stat_key(&r.row[0].p[0], &s).starts_with("L:"),
+	       "heard notes are kept apart from read ones");
+	Pitch gb = sight::make_pitch(4, -1, 4, 1); // G flat 4
+	Pitch fs = sight::make_pitch(3, 1, 4, 1);  // F sharp 4
+	assert(sight::stat_key(&gb, &s) == sight::stat_key(&fs, &s) && sight::stat_key(&fs, &s) == "L:F#4", "heard: the key, not the spelling");
+}
+
+<* D380: the mode is kept with a round; rounds from before it read as Read; the modes aren't compared. *>
+fn void rounds_keep_the_mode() @test
+{
+	String dir = fresh_dir("sight-mode");
+	String path = string::tformat("%s/sight.csv", dir);
+	file::save(path, "time,clef,lo,hi,accidentals,chord,span,length,fifths,avg_ms,median_ms,first_try,total_s,notes\n"
+	                 "5,treble,60,84,naturals,1,12,30,0,900.0,850.0,20,40.00,30\n")!!;
+	RoundRecord r = { .time = 99, .setup = sight::DEFAULT_SETUP, .avg_ms = 700, .notes = 30 };
+	r.setup.mode = LISTEN;
+	sight::append_round(dir, &r)!!;
+	RoundRecord[] all = sight::load_rounds_temp(dir);
+	assert(all.len == 2, "%d", all.len);
+	assert(all[0].setup.mode == READ && all[1].setup.mode == LISTEN);
+	assert(!all[0].setup.same(&all[1].setup), "a mode is compared only with itself");
+}

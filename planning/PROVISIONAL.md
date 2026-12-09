@@ -1557,3 +1557,25 @@ fork's master, which is 172 commits further) and mtrain's side of it.
   goes below the pixel size taken from the shape's local coordinates; edges of everything else draw as before.
 - **PV358 Leak fixed:** SightView.build initialised the engraving before engrave() initialised it again, leaking the
   first set of lists for every prompt built (each prompt before, the slowest notes now).
+
+## Sight-reading's Listen mode (D380-D386; 2026-12-09)
+
+- **PV359 The flow of a listening round:** after "Get ready" the reference plays; the first note 1.6 s later; each
+  next note 0.5 s after the one before is found (so the found note is written and the row has moved first). Keys
+  pressed before a note is heard don't count (as before a note is shown in reading).
+- **PV360 Notes heard and the staff:** the reference and the notes found are drawn in the ink, not dimmed (nothing
+  ahead to tell them from); the band at the point glows while the note sounds; a wrong key's ghost is drawn at the
+  point itself (the note isn't drawn there) and no room is opened for it. The staff still runs to the row's end.
+- **PV361 Channel and loudness:** the notes heard play on the play screen's right-hand channel (16), velocity 90;
+  one still ringing is struck again when it comes up again; leaving or restarting a round lets go of everything.
+- **PV362 Statistics apart (D300):** notes heard are kept in sight_notes.csv under their key alone ("L:F#4", for F#4
+  and Gb4 alike), so how well a note is read and how well it is heard adapt apart.
+- **PV363 Storage:** `mode = read | listen` in the profile's [sight]; sight.csv got a 15th column `mode`; rows
+  without it (all rounds so far) read as Read. The file's header line stays as it was written first.
+- **PV364 Strings:** Mode / Read / Listen, "reference", "higher" / "lower" (German: Modus / Lesen / Hören,
+  "Referenz", "höher" / "tiefer").
+- **PV365 The Size slider (D387):** shown as a percentage (100 % = Settings' 1.00), steps of 5 % for keys; the two
+  sliders share the room between the title and the numbers (each up to 320 px with its value), only Spacing when there
+  is no room for both, neither without room for Spacing. The limits 0.4-3.0 are now one pair of constants
+  (store::SHEET_ZOOM_MIN/MAX) used by Settings, the zoom keys, the sheet test and sight-reading. A size the row can't
+  fit (its ledger lines in the window's height) is still capped there, so the slider's top end may change nothing.

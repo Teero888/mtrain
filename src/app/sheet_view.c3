@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 module mtrain::app;
-import mtrain::gfx, mtrain::ui, mtrain::engrave, mtrain::score, mtrain::importer, mtrain::library, mtrain::i18n;
+import mtrain::gfx, mtrain::ui, mtrain::engrave, mtrain::score, mtrain::importer, mtrain::library, mtrain::i18n, mtrain::store;
 import std::io, std::math, std::time::clock;
 
 <*
@@ -245,7 +245,7 @@ fn void App.draw_sheet_test(&self)
 			if (u.in.mods & gfx::MOD_CONTROL)
 			{
 				float* z = &self.settings.sheet_zoom;
-				*z = math::clamp(*z * (u.in.scroll > 0 ? 1.1f : 1 / 1.1f), 0.4f, 3.0f);
+				*z = math::clamp(*z * (u.in.scroll > 0 ? 1.1f : 1 / 1.1f), store::SHEET_ZOOM_MIN, store::SHEET_ZOOM_MAX);
 			}
 			else
 			{

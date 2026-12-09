@@ -22,6 +22,9 @@ struct ThemeColors
 	Color judge_perfect, judge_great, judge_good, judge_meh; // D219 (a Miss is "bad")
 }
 
+const float SHEET_ZOOM_MIN = 0.4f; // D138: the sheet's size, as a factor
+const float SHEET_ZOOM_MAX = 3.0f;
+
 const String[22] THEME_KEYS = { "bg_top", "bg_bottom", "panel", "panel_hover", "accent", "accent2", "text",
                                 "text_dim", "border", "good", "bad", "overlay", "well", "key_white", "key_black",
                                 "paper", "paper_ink", "highlight", "judge_perfect", "judge_great", "judge_good",
@@ -64,6 +67,7 @@ struct Settings
 	// [replays]
 	bool auto_save_pb;       // D56
 	// [sight] D302: the sight-reading setup (sight::Setup; clef and accidentals by name)
+	String sight_mode;       // D380: read | listen
 	String sight_clef;       // treble | bass | grand
 	int sight_lo, sight_hi;  // MIDI notes
 	String sight_acc;        // naturals | written | keys
@@ -110,6 +114,7 @@ fn void Settings.set_defaults(&self)
 		.ramp_min = 40,
 		.ramp_max = 100,
 		.auto_save_pb = true,
+		.sight_mode = "read".copy(mem),
 		.sight_clef = "treble".copy(mem),
 		.sight_lo = 60,
 		.sight_hi = 84,
@@ -157,8 +162,9 @@ fn ThemeColors default_colors()
 
 fn void Settings.free_strings(&self)
 {
-	String[11] owned = { self.audio_backend, self.soundfont, self.disabled_sources, self.language, self.last_folder,
-	                     self.last_keyboard, self.key_ranges, self.sight_clef, self.sight_acc, self.songs_sort, self.profile };
+	String[12] owned = { self.audio_backend, self.soundfont, self.disabled_sources, self.language, self.last_folder,
+	                     self.last_keyboard, self.key_ranges, self.sight_mode, self.sight_clef, self.sight_acc, self.songs_sort,
+	                     self.profile };
 	foreach (s : owned)
 	{
 		if (s.ptr) free(s);
@@ -170,6 +176,7 @@ fn void Settings.free_strings(&self)
 	self.key_ranges = {};
 	self.language = {};
 	self.last_folder = {};
+	self.sight_mode = {};
 	self.sight_clef = {};
 	self.sight_acc = {};
 	self.songs_sort = {};
@@ -196,7 +203,7 @@ fn void Settings.apply_doc(&self, IniDoc* doc)
 	if (try v = doc.get_bool("display", "vsync")) self.vsync = v;
 	if (try v = doc.get_float("display", "ui_scale")) self.ui_scale = (float)math::clamp(v, 0.5, 3.0);
 	if (try v = doc.get_bool("display", "show_fps")) self.show_fps = v;
-	if (try v = doc.get_float("display", "sheet_zoom")) self.sheet_zoom = (float)math::clamp(v, 0.4, 3.0);
+	if (try v = doc.get_float("display", "sheet_zoom")) self.sheet_zoom = (float)math::clamp(v, (double)SHEET_ZOOM_MIN, (double)SHEET_ZOOM_MAX);
 	if (try v = doc.get("display", "sheet_colors")) self.sheet_paper = v == "paper";
 	if (try v = doc.get_bool("display", "play_keyboard")) self.play_keyboard = v;
 	if (try v = doc.get_bool("display", "show_fingering")) self.show_fingering = v;
@@ -210,6 +217,7 @@ fn void Settings.apply_doc(&self, IniDoc* doc)
 	if (try v = doc.get_bool("midi", "auto_connect")) self.auto_connect = v;
 	if (try v = doc.get("midi", "disabled_sources")) replace(&self.disabled_sources, v);
 	if (try v = doc.get("midi", "last_keyboard")) replace(&self.last_keyboard, v);
+	if (try v = doc.get("sight", "mode")) replace(&self.sight_mode, v);
 	if (try v = doc.get("sight", "clef")) replace(&self.sight_clef, v);
 	if (try v = doc.get("sight", "accidentals")) replace(&self.sight_acc, v);
 	if (try v = doc.get("songs", "sort")) replace(&self.songs_sort, v);
@@ -296,7 +304,8 @@ fn void Settings.to_doc(&self, IniDoc* doc)
 	doc.set_int("gameplay", "ramp_min", self.ramp_min);
 	doc.set_int("gameplay", "ramp_max", self.ramp_max);
 	doc.set_bool("replays", "auto_save_pb", self.auto_save_pb);
-	doc.set_comment("sight", "Sight-reading (D302): clef treble | bass | grand, accidentals naturals | written | keys");
+	doc.set_comment("sight", "Sight-reading (D302): mode read | listen, clef treble | bass | grand, accidentals naturals | written | keys");
+	doc.set("sight", "mode", self.sight_mode);
 	doc.set("sight", "clef", self.sight_clef);
 	@pool()
 	{

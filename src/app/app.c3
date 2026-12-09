@@ -597,8 +597,8 @@ fn void App.run_actions(&self)
 		self.bindings_screen.note_fired(a);
 		switch (a)
 		{
-			case SHEET_ZOOM_IN: self.settings.sheet_zoom = math::min(3.0f, self.settings.sheet_zoom * 1.1f);
-			case SHEET_ZOOM_OUT: self.settings.sheet_zoom = math::max(0.4f, self.settings.sheet_zoom / 1.1f);
+			case SHEET_ZOOM_IN: self.settings.sheet_zoom = math::min(store::SHEET_ZOOM_MAX, self.settings.sheet_zoom * 1.1f);
+			case SHEET_ZOOM_OUT: self.settings.sheet_zoom = math::max(store::SHEET_ZOOM_MIN, self.settings.sheet_zoom / 1.1f);
 			case TOGGLE_FPS: // D109
 				self.settings.show_fps = !self.settings.show_fps;
 			case TOGGLE_FULLSCREEN:

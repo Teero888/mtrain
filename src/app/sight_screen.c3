@@ -6,7 +6,8 @@
  its notes as a row of whole notes without bar lines (D375) that scrolls like Wait mode (D374), the note to play a
  third in, gliding on to the next when it is played on its exact keys (D298); a wrong key is one more attempt (D299).
  The Spacing slider in the top bar sets how far apart the notes are (D379). Each note is timed from the previous one
- played (D376). A hit's time and attempts pop up above the staff with a trail of the last ones below (D303); the end
+ played (D376). In the Listen mode (D380) the notes are played to be heard, each once (D382), after a reference note
+ (D384), and written on the staff once found (D381); a wrong key also says higher or lower (D383). A hit's time and attempts pop up above the staff with a trail of the last ones below (D303); the end
  of the round shows its numbers, the slowest notes and the history of rounds with the same setup (D304). The round
  logic is mtrain::sight.
 
@@ -40,6 +41,11 @@ const float SIGHT_GHOST_W = 1.6f;    // the ghost's notehead with its ledger lin
 const float SIGHT_SPACING_MIN = 3;   // D379: the spacing slider's range, staff spaces from note to note
 const float SIGHT_SPACING_MAX = 9;
 const float SIGHT_SPACING_DEFAULT = 4.5f;
+const char SIGHT_CHANNEL = play::CHANNEL_RIGHT; // D386: the notes heard, on a channel of their own (the keys can't cut them)
+const char SIGHT_VELOCITY = 90;
+const double SIGHT_RING_S = 1.5;     // D386: a note heard rings this long, then is let go
+const double SIGHT_REF_S = 1.6;      // D384: from the reference to the first note
+const double SIGHT_NEXT_S = 0.5;     // from a note found to the next one heard
 
 <*
  Prompts engraved (D375): each a bar of one whole note or chord, spaced like quarter notes (the bars are 1/4 with
@@ -213,6 +219,13 @@ fn void App.sight_draw_ghosts(&self, SightView* v, float[3] at, float ghost_x)
 	}
 }
 
+<* D386: a note played to be heard, let go at off_at (UI time). *>
+struct SightTone
+{
+	char midi;
+	double off_at;
+}
+
 <* A wrong key of the current prompt (D306). *>
 struct SightGhost
 {
@@ -237,6 +250,13 @@ struct SightScreen
 	double wrong_at;       // UI time of the last wrong key
 	double hit_at;         // UI time of the last hit
 	List{SightGhost} ghosts; // D306: wrong keys of the current prompt
+	int row_off;           // D384: bars of the row before the round's first prompt (the reference when listening)
+	bool ref_played;       // D380: listening: the reference was played,
+	double sound_at;       // the current prompt is played at this UI time,
+	double heard_at;       // and was (-10: not yet)
+	int last_wrong;        // D383: the last wrong key of the current prompt (-1 none)
+	SightTone[8] tones;    // D386: notes heard still ringing
+	int tone_count;
 	DString lo_text;       // the range fields (note names, D302)
 	DString hi_text;
 	String note;           // a line under the setup (e.g. the range was narrowed to the keyboard's), owned
@@ -268,6 +288,7 @@ fn Setup App.sight_setup(&self)
 {
 	Settings* st = &self.settings;
 	Setup s = sight::DEFAULT_SETUP;
+	foreach (m : sight::Mode::values) if (m.key[11..] == st.sight_mode) s.mode = m;
 	foreach (c : sight::Clef::values) if (c.key[11..] == st.sight_clef) s.clef = c;
 	foreach (a : sight::Accidentals::values) if (a.key[10..] == st.sight_acc) s.acc = a;
 	s.lo = math::clamp(st.sight_lo, 0, 127);
@@ -281,6 +302,8 @@ fn Setup App.sight_setup(&self)
 fn void App.sight_store(&self, Setup s)
 {
 	Settings* st = &self.settings;
+	free(st.sight_mode);
+	st.sight_mode = s.mode.key[11..].copy(mem);
 	free(st.sight_clef);
 	st.sight_clef = s.clef.key[11..].copy(mem);
 	free(st.sight_acc);
@@ -354,8 +377,24 @@ fn void App.sight_start(&self)
 	if (ss.has_round) ss.round.free();
 	ss.round.start(s, &ss.stats, self.opt.sight_bot ? 0x5157 : (ulong)clock::now() ^ 0x5157); // the bot: the same round every time
 	ss.has_round = true;
-	ss.view.build(ss.round.row.array_view(), s.clef, ss.round.fifths, true);
-	ss.scroll_from = ss.scroll_to = 0;
+	// D384: listening, the row starts with the reference.
+	List{Prompt} row;
+	row.tinit();
+	if (s.mode == LISTEN)
+	{
+		Prompt ref = { .count = 1 };
+		ref.p[0] = sight::reference(&s, ss.round.fifths);
+		row.push(ref);
+	}
+	ss.row_off = (int)row.len();
+	foreach (&p : ss.round.row) row.push(*p);
+	ss.view.build(row.array_view(), s.clef, ss.round.fifths, true);
+	self.sight_silence();
+	ss.ref_played = false;
+	ss.sound_at = 0;
+	ss.heard_at = -10;
+	ss.last_wrong = -1;
+	ss.scroll_from = ss.scroll_to = (float)ss.row_off;
 	ss.scroll_at = -10;
 	ss.room = 0;
 	ss.room_at = -1;
@@ -371,6 +410,7 @@ fn void App.sight_start(&self)
 fn void App.sight_back(&self)
 {
 	SightScreen* ss = &self.sight;
+	self.sight_silence();
 	if (ss.phase == SETUP)
 	{
 		self.screen = MENU;
@@ -379,6 +419,52 @@ fn void App.sight_back(&self)
 	}
 	ss.phase = SETUP;
 	self.ui.nav_focus = self.ui.id(SIGHT_START_ID);
+}
+
+<* D386: plays a prompt to be heard (each note rings SIGHT_RING_S; one still ringing is struck again). *>
+fn void App.sight_sound(&self, Prompt* p)
+{
+	SightScreen* ss = &self.sight;
+	if (!self.audio) return;
+	double now = gfx::time();
+	for (int i = 0; i < p.count; i++)
+	{
+		char m = p.p[i].midi;
+		for (int k = 0; k < ss.tone_count; k++)
+		{
+			if (ss.tones[k].midi != m) continue;
+			self.audio.note_off(SIGHT_CHANNEL, m);
+			ss.tones[k] = ss.tones[--ss.tone_count];
+			break;
+		}
+		if (ss.tone_count == ss.tones.len)
+		{
+			self.audio.note_off(SIGHT_CHANNEL, ss.tones[0].midi);
+			ss.tones[0] = ss.tones[--ss.tone_count];
+		}
+		self.audio.note_on(SIGHT_CHANNEL, m, SIGHT_VELOCITY);
+		ss.tones[ss.tone_count++] = { m, now + SIGHT_RING_S };
+	}
+}
+
+<* D386: lets go of the notes heard whose time is up (every frame on the screen). *>
+fn void App.sight_release(&self)
+{
+	SightScreen* ss = &self.sight;
+	double now = gfx::time();
+	for (int k = 0; k < ss.tone_count; k++)
+	{
+		if (ss.tones[k].off_at > now) continue;
+		if (self.audio) self.audio.note_off(SIGHT_CHANNEL, ss.tones[k].midi);
+		ss.tones[k--] = ss.tones[--ss.tone_count];
+	}
+}
+
+<* Every note heard let go at once (a round left or restarted). *>
+fn void App.sight_silence(&self)
+{
+	if (self.audio) self.audio.channel_notes_off(SIGHT_CHANNEL);
+	self.sight.tone_count = 0;
 }
 
 <* A key of the MIDI keyboard (D298, D299). *>
@@ -404,6 +490,7 @@ fn void App.sight_midi(&self, MidiEvent* ev)
 	{
 		case WRONG:
 			ss.wrong_at = gfx::time();
+			ss.last_wrong = ev.data1;
 			// D306: where it was played; the same key again just shows again.
 			foreach (i, &g : ss.ghosts) if (g.midi == ev.data1) { ss.ghosts.remove_at(i); break; }
 			ss.ghosts.push({ ev.data1, ss.wrong_at });
@@ -411,6 +498,8 @@ fn void App.sight_midi(&self, MidiEvent* ev)
 		case HIT:
 			ss.hit_at = gfx::time();
 			ss.ghosts.clear();
+			ss.last_wrong = -1;
+			ss.sound_at = ss.hit_at + SIGHT_NEXT_S; // listening: the next one after a moment
 			if (self.settings.ui_sounds && self.audio) self.audio.ui_sound(CLICK);
 			if (ss.round.done) self.sight_finish();
 		case NOTHING:
@@ -473,6 +562,7 @@ fn void App.draw_sight(&self)
 	SightScreen* ss = &self.sight;
 	Ui* u = &self.ui;
 	u.background();
+	self.sight_release();
 	// D303: during a round the MIDI keyboard plays; its keys bound to menu actions don't steer the screen.
 	if (ss.phase == READY || ss.phase == RUN) self.set_binding_context(bind::Context.PLAY);
 	switch (ss.phase)
@@ -514,10 +604,18 @@ fn void App.draw_sight_setup(&self)
 	Setup before = s;
 	u.begin_panel(left, i18n::tr("sight.setup"));
 	u.space(8);
-	String[*] row_keys = { "sight.clef", "sight.range", "sight.accidentals", "sight.notes_at_once", "sight.span", "sight.length" };
+	String[*] row_keys = { "sight.mode", "sight.clef", "sight.range", "sight.accidentals", "sight.notes_at_once", "sight.span", "sight.length" };
 	float label_w = 0;
 	foreach (k : row_keys) label_w = math::max(label_w, u.font.measure(i18n::tr(k), u.theme.text_size));
 	label_w += 20;
+	// D380: read the notes or hear them.
+	u.begin_row(row);
+	self.sight_row_label(i18n::tr("sight.mode"), label_w);
+	String[sight::Mode::values.len] modes;
+	foreach (i, m : sight::Mode::values) modes[i] = i18n::tr(m.key);
+	int mode = s.mode.ordinal;
+	if (self.switch_row("##sight-mode", &modes, &mode)) s.mode = sight::Mode::values[mode];
+	u.end_row();
 	// Clef: picking one sets its usual range.
 	u.begin_row(row);
 	self.sight_row_label(i18n::tr("sight.clef"), label_w);
@@ -764,27 +862,49 @@ fn void App.draw_sight_round(&self)
 	}
 	String top = string::tformat(i18n::tr("sight.top_line"), done, rd.setup.length, done ? sum / done : 0.0, first);
 	u.text_in(&self.fonts.semibold, top, { 40, 16, w - 80, 34 }, 20, t.text_dim, 1);
-	// D379 (owner: "should be configurable as a visual in the top bar while playing"): the row's spacing, a slider
-	// between the title and the numbers (placed for the widest numbers, so it stays put), applied at once.
+	// D379 (owner: "should be configurable as a visual in the top bar while playing"): the row's spacing, and D387
+	// (owner: "the scale of the sheet should also be able to be controlled while playing"): the sheet's size (D138's,
+	// shared with the play screen and Settings), as sliders between the title and the numbers (placed for the widest
+	// numbers, so they stay put), applied at once. Without room for both, only Spacing; without room for that, none.
 	String widest = string::tformat(i18n::tr("sight.top_line"), rd.setup.length, rd.setup.length, 9999.0, rd.setup.length);
 	float title_r = 40 + self.fonts.bold.measure(i18n::tr("screen.sight"), 26) + 40;
 	float nums_l = w - 40 - self.fonts.semibold.measure(widest, 20) - 40;
-	String label = i18n::tr("sight.spacing");
-	float label_w = u.font.measure(label, t.text_size) + 12;
-	float slider_w = math::min(320.0f, nums_l - title_r - label_w); // track and value
-	if (slider_w >= 200)
+	String[2] labels = { i18n::tr("sight.spacing"), i18n::tr("sight.size") };
+	float[2] label_w;
+	foreach (i, l : labels) label_w[i] = u.font.measure(l, t.text_size) + 12;
+	float bar_gap = 32;
+	float room = nums_l - title_r;
+	int count = room >= label_w[0] + label_w[1] + 2 * 180 + bar_gap ? 2 : (room >= label_w[0] + 200 ? 1 : 0);
+	// Each slider (track and value) as wide as the room allows, up to 320.
+	float labels_w = label_w[0] + (count > 1 ? label_w[1] : 0);
+	float slider_w = count ? math::min(320.0f, (room - (float)(count - 1) * bar_gap - labels_w) / (float)count) : 0;
+	float total = (float)(count - 1) * bar_gap + slider_w * (float)count + labels_w;
+	float gx = title_r + (room - total) / 2;
+	float gy = 16 + (34 - t.widget_h) / 2;
+	for (int i = 0; i < count; i++)
 	{
-		float gx = title_r + (nums_l - title_r - label_w - slider_w) / 2;
-		float gy = 16 + (34 - t.widget_h) / 2;
-		u.text_in(u.font, label, { gx, gy, label_w, t.widget_h }, t.text_size, t.text_dim, 0);
-		u.push_layout({ gx + label_w, gy, slider_w, t.widget_h });
-		float spacing = math::clamp(self.settings.sight_spacing, SIGHT_SPACING_MIN, SIGHT_SPACING_MAX);
-		String shown = string::tformat("%.0f %%", spacing / SIGHT_SPACING_DEFAULT * 100);
-		if (u.slider("##sight-spacing", &spacing, SIGHT_SPACING_MIN, SIGHT_SPACING_MAX, "", 0.25f, shown))
+		u.text_in(u.font, labels[i], { gx, gy, label_w[i], t.widget_h }, t.text_size, t.text_dim, 0);
+		u.push_layout({ gx + label_w[i], gy, slider_w, t.widget_h });
+		if (i == 0)
 		{
-			self.settings.sight_spacing = spacing;
+			float spacing = math::clamp(self.settings.sight_spacing, SIGHT_SPACING_MIN, SIGHT_SPACING_MAX);
+			String shown = string::tformat("%.0f %%", spacing / SIGHT_SPACING_DEFAULT * 100);
+			if (u.slider("##sight-spacing", &spacing, SIGHT_SPACING_MIN, SIGHT_SPACING_MAX, "", 0.25f, shown))
+			{
+				self.settings.sight_spacing = spacing;
+			}
+		}
+		else
+		{
+			float zoom = math::clamp(self.settings.sheet_zoom, store::SHEET_ZOOM_MIN, store::SHEET_ZOOM_MAX);
+			String shown = string::tformat("%.0f %%", zoom * 100);
+			if (u.slider("##sight-size", &zoom, store::SHEET_ZOOM_MIN, store::SHEET_ZOOM_MAX, "", 0.05f, shown))
+			{
+				self.settings.sheet_zoom = zoom;
+			}
 		}
 		u.pop_layout();
+		gx += label_w[i] + slider_w + bar_gap;
 	}
 	// The pop-up's band under the top line, the staff below it (high ledger lines stay clear of the pop-up).
 	float pop_y = 64;
@@ -797,14 +917,43 @@ fn void App.draw_sight_round(&self)
 	}
 	if (self.opt.sight_bot) self.sight_bot_step();
 	if (ss.phase != RUN) return; // (the bot finished the round)
+	bool listen = rd.setup.mode == LISTEN;
+	if (listen)
+	{
+		// D384: the reference first; D385, D386: then each note is played once, its clock started as it is heard.
+		if (!ss.ref_played)
+		{
+			ss.ref_played = true;
+			if (ss.row_off > 0 && ss.view.ok)
+			{
+				Prompt ref = { .count = 1 };
+				ref.p[0] = sight::reference(&rd.setup, rd.fifths);
+				self.sight_sound(&ref);
+			}
+			ss.sound_at = now + SIGHT_REF_S;
+		}
+		if (rd.shown_ns == 0 && now >= ss.sound_at)
+		{
+			self.sight_sound(rd.current());
+			ss.heard_at = now;
+			rd.shown((long)clock::now(), self.settings.audio_offset_ms);
+		}
+	}
 	// D373: the row, the first note's clock started the frame it is first drawn (D376: the others' at the hit before).
 	float wrong = (float)math::clamp(1 - (now - ss.wrong_at) / SIGHT_WRONG_S, 0.0, 1.0);
 	self.sight_draw_row(staff, t.text.mix(t.bad, wrong * 0.5f));
-	rd.shown((long)clock::now(), self.settings.visual_offset_ms);
+	if (!listen) rd.shown((long)clock::now(), self.settings.visual_offset_ms);
 	if (rd.attempts > 1)
 	{
-		u.text_in(&self.fonts.semibold, string::tformat(i18n::tr("sight.attempt"), rd.attempts), { staff.x, staff.bottom(), staff.w, 30 },
-		          18, t.bad.mix(t.text_dim, 0.3f), 0.5f);
+		String line = string::tformat(i18n::tr("sight.attempt"), rd.attempts);
+		// D383: listening, which way the note is from the last wrong key (none inside a chord's span).
+		Prompt* cur = rd.current();
+		if (listen && ss.last_wrong >= 0 && cur.count > 0)
+		{
+			if (ss.last_wrong < cur.p[0].midi) line = string::tformat("%s  ·  %s", line, i18n::tr("sight.higher"));
+			if (ss.last_wrong > cur.p[cur.count - 1].midi) line = string::tformat("%s  ·  %s", line, i18n::tr("sight.lower"));
+		}
+		u.text_in(&self.fonts.semibold, line, { staff.x, staff.bottom(), staff.w, 30 }, 18, t.bad.mix(t.text_dim, 0.3f), 0.5f);
 	}
 	// D303: the last hit's time and attempts, big above the staff, rising and fading.
 	float pop = (float)((now - ss.hit_at) / SIGHT_POP_S);
@@ -891,7 +1040,8 @@ fn float[] SightView.note_xs(&self, float spacing, int room_at, float room)
  D373-D375, D379: the round's row in r. Sized like the play screen's sheet (D138's zoom; smaller when the row's ledger
  lines need it), the clef and key kept at the left, the notes scrolling past, spaced by the Spacing slider: the note
  to play at the point a third in (on a soft band, in `cur_ink`), gliding on when it is played; the ones played
- dimmed, the ones to come in the ink. No bar lines but the row's end.
+ dimmed, the ones to come in the ink. No bar lines but the row's end. Listening (D381): the reference and the notes
+ found, in the ink; the note to find and the ones after it not drawn; the band glows while a note sounds.
 *>
 fn void App.sight_draw_row(&self, gfx::Rect r, Color cur_ink)
 {
@@ -907,10 +1057,13 @@ fn void App.sight_draw_row(&self, gfx::Rect r, Color cur_ink)
 	float oy = r.y + r.h / 2 - (e.top + e.bottom) / 2 * sp;
 	float notes_x = r.x + (v.has_head ? v.head.width : e.measures[0].x) * sp;
 	float point = math::max(r.x + r.w / 3, notes_x + 4 * sp);
-	int at = math::clamp(rd.at, 0, n - 1);
-	// Wrong keys open room after the note for their ghosts; it closes again once the note is played.
-	if (ss.ghosts.len()) ss.room_at = at;
-	ss.room += ((ss.ghosts.len() ? 1.0f : 0.0f) - ss.room) * (1 - (float)math::exp(-18 * self.ui.dt));
+	bool listen = rd.setup.mode == LISTEN;
+	int at = math::clamp(rd.at + ss.row_off, 0, n - 1);
+	// Wrong keys open room after the note for their ghosts; it closes again once the note is played (listening, the
+	// ghosts are at the point: the next notes aren't drawn yet).
+	bool room = ss.ghosts.len() > 0 && !listen;
+	if (room) ss.room_at = at;
+	ss.room += ((room ? 1.0f : 0.0f) - ss.room) * (1 - (float)math::exp(-18 * self.ui.dt));
 	float[] xs = v.note_xs(math::clamp(self.settings.sight_spacing, SIGHT_SPACING_MIN, SIGHT_SPACING_MAX), ss.room_at, ss.room);
 	// The glide, in notes: the point lies between two notes' places while it moves.
 	float pos = math::clamp(ss.scroll((float)at, gfx::time()), 0.0f, (float)(n - 1));
@@ -937,7 +1090,10 @@ fn void App.sight_draw_row(&self, gfx::Rect r, Color cur_ink)
 	}
 	self.r.push_clip({ notes_x, 0, math::max(r.right() - notes_x, 0.0f), self.r.view_h });
 	float cx = ox + xs[at] * sp;
-	self.r.rounded_rect({ cx - 1.2f * sp, oy + (e.top - 0.5f) * sp, 3.6f * sp, (e.bottom - e.top + 1) * sp }, sp, t.accent.with_alpha(0.10f));
+	double now = gfx::time();
+	float glow = listen && rd.shown_ns != 0 ? (float)math::clamp(1 - (now - ss.heard_at) / SIGHT_RING_S, 0.0, 1.0) : 0;
+	self.r.rounded_rect({ cx - 1.2f * sp, oy + (e.top - 0.5f) * sp, 3.6f * sp, (e.bottom - e.top + 1) * sp }, sp,
+	                    t.accent.with_alpha(0.10f + 0.2f * glow));
 	float x0 = (notes_x - ox) / sp;
 	float x1 = (r.right() - ox) / sp;
 	float row_x = e.measures[0].x;
@@ -949,9 +1105,18 @@ fn void App.sight_draw_row(&self, gfx::Rect r, Color cur_ink)
 		int k = sight_bar_at(e, (it.min_x + it.max_x) / 2);
 		float shift = xs[k] - e.measures[k].content_x;
 		if (it.max_x + shift < x0 || it.min_x + shift > x1) continue;
-		draw_item(&self.r, &self.fonts, e, it, ox + shift * sp, oy, sp, k < at ? dim : (k == at ? cur_ink : ink));
+		if (listen && k >= at) continue; // D381: not heard yet, or not found
+		Color c = listen ? ink : (k < at ? dim : (k == at ? cur_ink : ink));
+		draw_item(&self.r, &self.fonts, e, it, ox + shift * sp, oy, sp, c);
 	}
-	self.sight_draw_ghosts(v, { ox, oy, sp }, xs[at] + v.right[at] + SIGHT_GHOST_GAP);
+	if (listen && ss.row_off > 0)
+	{
+		// D384: the reference, named over the staff.
+		float rx = ox + (xs[0] + 0.85f) * sp;
+		self.ui.text_in(&self.fonts.regular, i18n::tr("sight.reference"), { rx - 80, oy + (e.staff_y[0] - 3.2f) * sp, 160, 2 * sp },
+		                math::max(12.0f, 0.9f * sp), t.text_dim, 0.5f);
+	}
+	self.sight_draw_ghosts(v, { ox, oy, sp }, listen ? xs[at] : xs[at] + v.right[at] + SIGHT_GHOST_GAP);
 	self.r.pop_clip();
 }
 

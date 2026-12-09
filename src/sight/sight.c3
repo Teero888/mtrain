@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 <*
- Sight-reading training (D295-D305, D373-D378): a round of notes (or chords, D297) shown as a row on a staff (D373),
+ Sight-reading training (D295-D305, D373-D379): a round of notes (or chords, D297) shown as a row on a staff (D373),
  played left to right; each must be played on its exact keys (D298); the time to it (from the previous note played,
  the first from the row appearing, D376) and the attempts it took are measured (D299: a wrong key is one more attempt,
- the note stays). Notes the player is slow on or misses come up more often (D300), remembered across rounds in
- sight_notes.csv; every round is kept in sight.csv (D304).
+ the note stays). In the Listen mode (D380) each note is played to be heard instead, timed from when it sounds
+ (D385), after a reference note (D384). Notes the player is slow on or misses come up more often (D300), remembered
+ across rounds in sight_notes.csv; every round is kept in sight.csv (D304).
  This module has no UI: the screen is src/app/sight_screen.c3.
 *>
 module mtrain::sight;
@@ -27,10 +28,18 @@ enum Accidentals : char (String key)
 	KEYS { "sight.acc_keys" },           // a key signature per round, the notes of that key
 }
 
+<* D380: read the notes on the staff, or hear them. *>
+enum Mode : char (String key)
+{
+	READ { "sight.mode_read" },
+	LISTEN { "sight.mode_listen" },
+}
+
 const int MAX_CHORD = 4;
 
 struct Setup
 {
+	Mode mode;
 	Clef clef;
 	int lo, hi;           // the range, MIDI notes (within the keyboard's, D302)
 	Accidentals acc;
@@ -39,7 +48,7 @@ struct Setup
 	int length;           // prompts per round (the row's length, D373)
 }
 
-const Setup DEFAULT_SETUP = { .clef = TREBLE, .lo = 60, .hi = 84, .acc = NATURALS, .chord = 1, .span = 12, .length = 30 };
+const Setup DEFAULT_SETUP = { .mode = READ, .clef = TREBLE, .lo = 60, .hi = 84, .acc = NATURALS, .chord = 1, .span = 12, .length = 30 };
 
 <* The default range for a clef (a staff and a ledger line or two around it). *>
 fn void Clef.default_range(self, int* lo, int* hi)
@@ -157,9 +166,16 @@ fn void Stats.free(&self)
 	self.notes.free();
 }
 
-fn String stat_key(Pitch* p, Clef clef)
+const String[12] SHARP_NAMES = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+
+<*
+ A note's key in the statistics: as read on its staff ("G:F#4", "F:Bb2"); heard (D380), by its key alone, however it
+ is written ("L:F#4" for F#4 and Gb4), so reading and hearing are learnt apart.
+*>
+fn String stat_key(Pitch* p, Setup* s)
 {
-	char sign = clef == BASS || (clef == GRAND && p.staff == 2) ? 'F' : 'G';
+	if (s.mode == LISTEN) return string::tformat("L:%s%d", SHARP_NAMES[p.midi % 12], p.midi / 12 - 1);
+	char sign = s.clef == BASS || (s.clef == GRAND && p.staff == 2) ? 'F' : 'G';
 	return string::tformat("%c:%s", sign, p.name());
 }
 
@@ -291,6 +307,20 @@ fn Pitch[] candidates(Setup* s, int fifths)
 <* A key for the round (D301): any from 6 flats to 6 sharps with key signatures, else C. *>
 fn int choose_key(Setup* s, Rng* rng) => s.acc == KEYS ? rng.below(13) - 6 : 0;
 
+<*
+ D384: the reference a listening round starts with: the key's tonic (C without a key signature), from middle C up on
+ the treble and grand staff (on the top staff), from C3 up on the bass staff.
+*>
+fn Pitch reference(Setup* s, int fifths)
+{
+	int lof = math::clamp(fifths, -6, 6) + 1;   // the tonic on the line of fifths, from F (0) on: F C G D A E B ...
+	char letter = "FCGDAEB"[((lof % 7) + 7) % 7];
+	int alter = lof >= 7 ? 1 : (lof < 0 ? -1 : 0);
+	int step = 0;
+	foreach (i, c : STEP_NAMES) if (c == letter) step = (int)i;
+	return make_pitch(step, alter, s.clef == BASS ? 3 : 4, 1);
+}
+
 fn int pick_weighted(double[] w, Rng* rng)
 {
 	double total = 0;
@@ -316,7 +346,7 @@ fn Prompt next_prompt(Setup* s, int fifths, Stats* stats, Rng* rng, Prompt* prev
 	if (cands.len == 0) return best;
 	double typical = stats.typical_ms();
 	double[] w = mem::talloc_array(double, cands.len);
-	foreach (i, &c : cands) w[i] = stats.weight(stat_key(c, s.clef), typical);
+	foreach (i, &c : cands) w[i] = stats.weight(stat_key(c, s), typical);
 	for (int attempt = 0; attempt < 24; attempt++)
 	{
 		Prompt pr;
@@ -384,7 +414,8 @@ struct Round
 	Stats* stats;
 	List{Prompt} row;  // D373: the whole round, chosen at its start
 	int at;            // the prompt to play next
-	long shown_ns;     // D376: when its time started (the first: appeared on screen; then the previous hit; 0 = not yet)
+	long shown_ns;     // D376: when its time started (the first: appeared on screen; then the previous hit; 0 = not yet;
+	                   // D385: listening, when it sounds)
 	int attempts;
 	bool[128] down;    // keys held
 	bool[128] fresh;   // keys of the prompt struck since it appeared
@@ -427,16 +458,19 @@ fn void Round.free(&self)
 <* The prompt to play now. *>
 fn Prompt* Round.current(&self) => &self.row[self.at];
 
-<* D376: the next prompt's time starts with the hit at t_ns (it was already on screen). *>
+<* D376: the next prompt's time starts with the hit at t_ns (it was already on screen); D385: listening, once it sounds. *>
 fn void Round.next(&self, long t_ns)
 {
 	self.at++;
-	self.shown_ns = t_ns;
+	self.shown_ns = self.setup.mode == LISTEN ? 0 : t_ns;
 	self.attempts = 1;
 	self.fresh = {};
 }
 
-<* The row is on screen now (it appears visual_ms later than drawn, D72): the first prompt's time starts. *>
+<*
+ The row is on screen now (it appears visual_ms later than drawn, D72): the first prompt's time starts. Listening
+ (D385), the prompt is played now and heard offset_ms later (the audio offset, D72).
+*>
 fn void Round.shown(&self, long now_ns, double visual_ms)
 {
 	if (self.shown_ns != 0 || self.done) return;
@@ -467,7 +501,7 @@ fn KeyResult Round.key_down(&self, int midi, long t_ns)
 	self.last_ns = t_ns;
 	if (self.stats)
 	{
-		for (int i = 0; i < cur.count; i++) self.stats.record(stat_key(&cur.p[i], self.setup.clef), ms, self.attempts > 1);
+		for (int i = 0; i < cur.count; i++) self.stats.record(stat_key(&cur.p[i], &self.setup), ms, self.attempts > 1);
 	}
 	if (self.at + 1 >= (int)self.row.len())
 	{
@@ -505,9 +539,9 @@ fn double median(double[] v)
 // ---------------------------------------------------------------------------------------------
 // D304: finished rounds
 
-const String[14] ROUND_HEADER = {
+const String[15] ROUND_HEADER = {
 	"time", "clef", "lo", "hi", "accidentals", "chord", "span", "length", "fifths",
-	"avg_ms", "median_ms", "first_try", "total_s", "notes",
+	"avg_ms", "median_ms", "first_try", "total_s", "notes", "mode",
 };
 
 struct RoundRecord
@@ -539,10 +573,13 @@ fn RoundRecord Round.record(&self, long time)
 	return r;
 }
 
-<* Rounds with the same setup are compared (the history chart, D304); the key of a key-signature round is not part of it. *>
+<*
+ Rounds with the same setup are compared (the history chart, D304), the mode included (D380); the key of a
+ key-signature round is not part of it.
+*>
 fn bool Setup.same(&self, Setup* o)
 {
-	return self.clef == o.clef && self.lo == o.lo && self.hi == o.hi && self.acc == o.acc && self.chord == o.chord &&
+	return self.mode == o.mode && self.clef == o.clef && self.lo == o.lo && self.hi == o.hi && self.acc == o.acc && self.chord == o.chord &&
 	       (self.chord == 1 || self.span == o.span) && self.length == o.length;
 }
 
@@ -551,11 +588,12 @@ fn void? append_round(String data_dir, RoundRecord* r)
 	@pool()
 	{
 		Setup* s = &r.setup;
-		String[14] f = {
+		String[15] f = {
 			string::tformat("%d", r.time), s.clef.key[11..], string::tformat("%d", s.lo), string::tformat("%d", s.hi),
 			s.acc.key[10..], string::tformat("%d", s.chord), string::tformat("%d", s.span), string::tformat("%d", s.length),
 			string::tformat("%d", r.fifths), string::tformat("%.1f", r.avg_ms), string::tformat("%.1f", r.median_ms),
 			string::tformat("%d", r.first_try), string::tformat("%.2f", r.total_s), string::tformat("%d", r.notes),
+			s.mode.key[11..],
 		};
 		store::csv_append(paths::join(tmem, data_dir, "sight.csv"), &ROUND_HEADER, &f)!;
 	};
@@ -583,6 +621,8 @@ fn RoundRecord? parse_round(String[] row) @private
 	r.first_try = row[11].to_int()!;
 	r.total_s = row[12].to_double()!;
 	r.notes = row[13].to_int()!;
+	// D380: rounds from before the Listen mode have no mode: read.
+	if (row.len > 14) foreach (m : Mode::values) if (m.key[11..] == row[14]) r.setup.mode = m;
 	return r;
 }
 
