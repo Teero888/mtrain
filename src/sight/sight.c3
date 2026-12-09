@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 <*
- Sight-reading training (D295-D305), like an aim trainer for reading: a round of notes (or chords, D297) shown one at
- a time; each must be played on its exact keys (D298); the time from it appearing to the hit and the attempts it
- took are measured (D299: a wrong key is one more attempt, the note stays). Notes the player is slow on or misses
- come up more often (D300), remembered across rounds in sight_notes.csv; every round is kept in sight.csv (D304).
+ Sight-reading training (D295-D305, D373-D378): a round of notes (or chords, D297) shown as a row on a staff (D373),
+ played left to right; each must be played on its exact keys (D298); the time to it (from the previous note played,
+ the first from the row appearing, D376) and the attempts it took are measured (D299: a wrong key is one more attempt,
+ the note stays). Notes the player is slow on or misses come up more often (D300), remembered across rounds in
+ sight_notes.csv; every round is kept in sight.csv (D304).
  This module has no UI: the screen is src/app/sight_screen.c3.
 *>
 module mtrain::sight;
@@ -35,7 +36,7 @@ struct Setup
 	Accidentals acc;
 	int chord;            // notes per prompt: 1 = single notes, 2-4 chords (D297)
 	int span;             // a chord's widest interval in semitones (7 = a fifth ... 16 = a tenth)
-	int length;           // prompts per round
+	int length;           // prompts per round (the row's length, D373)
 }
 
 const Setup DEFAULT_SETUP = { .clef = TREBLE, .lo = 60, .hi = 84, .acc = NATURALS, .chord = 1, .span = 12, .length = 30 };
@@ -381,8 +382,9 @@ struct Round
 	int fifths;
 	Rng rng;
 	Stats* stats;
-	Prompt cur;
-	long shown_ns;     // when the prompt appeared on screen (0 = not yet)
+	List{Prompt} row;  // D373: the whole round, chosen at its start
+	int at;            // the prompt to play next
+	long shown_ns;     // D376: when its time started (the first: appeared on screen; then the previous hit; 0 = not yet)
 	int attempts;
 	bool[128] down;    // keys held
 	bool[128] fresh;   // keys of the prompt struck since it appeared
@@ -392,27 +394,49 @@ struct Round
 	bool done;
 }
 
+<*
+ D373: the round's whole row is chosen at its start (so it can be shown ahead), each prompt by how the notes have gone
+ so far (D300) and different from the one before it.
+*>
 fn void Round.start(&self, Setup s, Stats* stats, ulong seed)
 {
 	*self = { .setup = s, .stats = stats };
 	self.rng.seed(seed);
 	self.hits.init(mem);
+	self.row.init(mem);
 	self.fifths = choose_key(&self.setup, &self.rng);
-	self.next();
+	Prompt prev;
+	for (int i = 0; i < math::max(s.length, 1); i++)
+	{
+		@pool()
+		{
+			Prompt p = next_prompt(&self.setup, self.fifths, stats, &self.rng, i ? &prev : null);
+			self.row.push(p);
+			prev = p;
+		};
+	}
+	self.attempts = 1;
 }
 
-fn void Round.free(&self) => self.hits.free();
-
-fn void Round.next(&self)
+fn void Round.free(&self)
 {
-	Prompt prev = self.cur;
-	self.cur = next_prompt(&self.setup, self.fifths, self.stats, &self.rng, self.hits.len() ? &prev : null);
-	self.shown_ns = 0;
+	self.hits.free();
+	self.row.free();
+}
+
+<* The prompt to play now. *>
+fn Prompt* Round.current(&self) => &self.row[self.at];
+
+<* D376: the next prompt's time starts with the hit at t_ns (it was already on screen). *>
+fn void Round.next(&self, long t_ns)
+{
+	self.at++;
+	self.shown_ns = t_ns;
 	self.attempts = 1;
 	self.fresh = {};
 }
 
-<* The prompt is on screen now (it appears visual_ms later than drawn, D72). *>
+<* The row is on screen now (it appears visual_ms later than drawn, D72): the first prompt's time starts. *>
 fn void Round.shown(&self, long now_ns, double visual_ms)
 {
 	if (self.shown_ns != 0 || self.done) return;
@@ -425,32 +449,33 @@ fn KeyResult Round.key_down(&self, int midi, long t_ns)
 	if (midi < 0 || midi > 127) return NOTHING;
 	self.down[midi] = true;
 	if (self.done || self.shown_ns == 0) return NOTHING;
-	if (!self.cur.has(midi))
+	Prompt* cur = self.current();
+	if (!cur.has(midi))
 	{
 		self.attempts++;
 		return WRONG;
 	}
 	self.fresh[midi] = true;
-	// D297: a chord counts when all its keys are down together, each struck since it appeared.
-	for (int i = 0; i < self.cur.count; i++)
+	// D297: a chord counts when all its keys are down together, each struck since its time started.
+	for (int i = 0; i < cur.count; i++)
 	{
-		int m = self.cur.p[i].midi;
+		int m = cur.p[i].midi;
 		if (!self.down[m] || !self.fresh[m]) return NOTHING;
 	}
 	double ms = math::max((double)(t_ns - self.shown_ns) / 1_000_000, 0.0);
-	self.hits.push({ self.cur, ms, self.attempts });
+	self.hits.push({ *cur, ms, self.attempts });
 	self.last_ns = t_ns;
 	if (self.stats)
 	{
-		for (int i = 0; i < self.cur.count; i++) self.stats.record(stat_key(&self.cur.p[i], self.setup.clef), ms, self.attempts > 1);
+		for (int i = 0; i < cur.count; i++) self.stats.record(stat_key(&cur.p[i], self.setup.clef), ms, self.attempts > 1);
 	}
-	if (self.hits.len() >= self.setup.length)
+	if (self.at + 1 >= (int)self.row.len())
 	{
 		self.done = true;
 	}
 	else
 	{
-		self.next();
+		self.next(t_ns);
 	}
 	return HIT;
 }

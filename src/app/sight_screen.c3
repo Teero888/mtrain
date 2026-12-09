@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Teero888
 <*
- Sight-reading (D295-D305), from the main menu: an aim trainer for reading notes. The setup (D302) picks the clef,
- the range, the sharps and flats (D301), single notes or chords (D297) and the round's length; Start begins a round
- of prompts shown one at a time on a staff, each timed from appearing to being played on its exact keys (D298), a
- wrong key one more attempt (D299). A hit's time and attempts pop up above the staff with a trail of the last ones
- below (D303); the end of the round shows its numbers, the slowest notes and the history of rounds with the same
- setup (D304). The round logic is mtrain::sight.
+ Sight-reading (D295-D305, D373-D379), from the main menu: training to read notes. The setup (D302) picks the clef,
+ the range, the sharps and flats (D301), single notes or chords (D297) and the round's length; Start begins a round:
+ its notes as a row of whole notes without bar lines (D375) that scrolls like Wait mode (D374), the note to play a
+ third in, gliding on to the next when it is played on its exact keys (D298); a wrong key is one more attempt (D299).
+ The Spacing slider in the top bar sets how far apart the notes are (D379). Each note is timed from the previous one
+ played (D376). A hit's time and attempts pop up above the staff with a trail of the last ones below (D303); the end
+ of the round shows its numbers, the slowest notes and the history of rounds with the same setup (D304). The round
+ logic is mtrain::sight.
 
- Keys: in the setup the menu keys and Enter on Start; during a round only the MIDI keyboard (Esc goes back to the
- setup, the round is dropped); on the results Enter plays another round, Esc goes back to the setup.
+ Keys: in the setup the menu keys and Enter on Start; during a round only the MIDI keyboard, and the mouse for the
+ Spacing slider (Esc goes back to the setup, the round is dropped); on the results Enter plays another round, Esc
+ goes back to the setup.
 *>
 module mtrain::app;
 import mtrain::gfx, mtrain::ui, mtrain::engrave, mtrain::i18n, mtrain::score, mtrain::importer, mtrain::sight, mtrain::midi, mtrain::bind, mtrain::store, mtrain::play;
@@ -30,87 +33,151 @@ const int SIGHT_TRAIL = 10;          // hits shown under the staff
 const int SIGHT_WORST = 5;           // slowest prompts on the results
 const double SIGHT_FAST_MS = 800;    // PV: green below, yellow below SIGHT_SLOW_MS, red above
 const double SIGHT_SLOW_MS = 1600;
+const double SIGHT_GLIDE_S = 0.15;   // D374: the row's glide to the next note
+const float SIGHT_NOTE_GAP = 1.0f;   // D379: the least room between a note's symbols and the next one's, staff spaces
+const float SIGHT_GHOST_GAP = 1.6f;  // D306: a wrong key's ghost this far right of the note (room for its accidental)
+const float SIGHT_GHOST_W = 1.6f;    // the ghost's notehead with its ledger lines
+const float SIGHT_SPACING_MIN = 3;   // D379: the spacing slider's range, staff spaces from note to note
+const float SIGHT_SPACING_MAX = 9;
+const float SIGHT_SPACING_DEFAULT = 4.5f;
 
-<* A prompt engraved: a bar of one whole note or chord, no time signature. *>
+<*
+ Prompts engraved (D375): each a bar of one whole note or chord, spaced like quarter notes (the bars are 1/4 with
+ the notes written as whole notes), no time signature. The round's row is drawn without bar lines and spaced as set
+ (sight_draw_row, D379), so each bar's reach left and right of its note is kept. With `head`, also the clef and key
+ of the line's start alone, kept at the left while the row scrolls (D374).
+*>
 struct SightView
 {
 	Engraving e;
+	Engraving head;
+	List{float} left;  // per bar: how far its symbols reach left of its note (accidentals), staff spaces
+	List{float} right; // and right (the notehead, a chord's seconds, ledger lines)
 	bool ok;
+	bool has_head;
 }
 
 fn void SightView.free(&self)
 {
-	if (self.ok) self.e.free();
+	if (self.ok)
+	{
+		self.e.free();
+		self.left.free();
+		self.right.free();
+	}
+	if (self.has_head) self.head.free();
 	self.ok = false;
+	self.has_head = false;
 }
 
-<* The prompt as a one-bar MusicXML piece (temp memory). *>
-fn String prompt_xml(Prompt* p, sight::Clef clef, int fifths)
+<* The prompts as a MusicXML piece of one bar each (temp memory). *>
+fn String prompts_xml(Prompt[] ps, sight::Clef clef, int fifths)
 {
 	DString d;
 	d.tinit();
 	int staves = clef == GRAND ? 2 : 1;
 	d.appendf("<?xml version=\"1.0\" encoding=\"UTF-8\"?><score-partwise version=\"4.0\"><part-list><score-part id=\"P1\">"
-	          "<part-name>Piano</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><attributes>"
-	          "<divisions>1</divisions><key><fifths>%d</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time>"
-	          "<staves>%d</staves>", fifths, staves);
-	if (clef == BASS)
+	          "<part-name>Piano</part-name></score-part></part-list><part id=\"P1\">");
+	foreach (k, &p : ps)
 	{
-		d.append("<clef><sign>F</sign><line>4</line></clef>");
+		d.appendf("<measure number=\"%d\">", k + 1);
+		if (k == 0)
+		{
+			d.appendf("<attributes><divisions>1</divisions><key><fifths>%d</fifths></key>"
+			          "<time><beats>1</beats><beat-type>4</beat-type></time><staves>%d</staves>", fifths, staves);
+			if (clef == BASS)
+			{
+				d.append("<clef><sign>F</sign><line>4</line></clef>");
+			}
+			else
+			{
+				d.append("<clef number=\"1\"><sign>G</sign><line>2</line></clef>");
+				if (clef == GRAND) d.append("<clef number=\"2\"><sign>F</sign><line>4</line></clef>");
+			}
+			d.append("</attributes>");
+		}
+		for (int i = 0; i < p.count; i++)
+		{
+			Pitch* n = &p.p[i];
+			d.appendf("<note>%s<pitch><step>%c</step>", i ? "<chord/>" : "", sight::STEP_NAMES[n.step]);
+			if (n.alter) d.appendf("<alter>%d</alter>", n.alter);
+			d.appendf("<octave>%d</octave></pitch><duration>1</duration><voice>1</voice><type>whole</type><staff>%d</staff></note>",
+			          n.octave, clef == GRAND ? n.staff : 1);
+		}
+		d.append("</measure>");
 	}
-	else
-	{
-		d.append("<clef number=\"1\"><sign>G</sign><line>2</line></clef>");
-		if (clef == GRAND) d.append("<clef number=\"2\"><sign>F</sign><line>4</line></clef>");
-	}
-	d.append("</attributes>");
-	for (int i = 0; i < p.count; i++)
-	{
-		Pitch* n = &p.p[i];
-		d.appendf("<note>%s<pitch><step>%c</step>", i ? "<chord/>" : "", sight::STEP_NAMES[n.step]);
-		if (n.alter) d.appendf("<alter>%d</alter>", n.alter);
-		d.appendf("<octave>%d</octave></pitch><duration>4</duration><voice>1</voice><type>whole</type><staff>%d</staff></note>",
-		          n.octave, clef == GRAND ? n.staff : 1);
-	}
-	d.append("</measure></part></score-partwise>");
+	d.append("</part></score-partwise>");
 	return d.str_view();
 }
 
-fn void SightView.build(&self, Prompt* p, sight::Clef clef, int fifths)
+fn void SightView.build(&self, Prompt[] ps, sight::Clef clef, int fifths, bool head = false)
 {
 	self.free();
+	if (ps.len == 0) return;
 	Score s;
-	if (catch err = importer::import_musicxml(&s, prompt_xml(p, clef, fifths)))
+	if (catch err = importer::import_musicxml(&s, prompts_xml(ps, clef, fifths)))
 	{
-		io::eprintfn("sight-reading: could not build the prompt %s: %s", p.name(), err);
+		io::eprintfn("sight-reading: could not build the notes %s...: %s", ps[0].name(), err);
 		s.free();
 		return;
 	}
 	defer s.free();
-	self.e.init();
-	engrave::engrave(&self.e, &s, { .no_time = true });
+	engrave::engrave(&self.e, &s, { .no_time = true }); // (initialises it)
 	self.ok = true;
+	Engraving* e = &self.e;
+	self.left.init(mem);
+	self.right.init(mem);
+	if (e.measures.len() == 0) return;
+	foreach (&m : e.measures)
+	{
+		self.left.push(0);
+		self.right.push(0);
+	}
+	foreach (&it : e.items)
+	{
+		if (it.what == BARLINE || it.min_x < e.measures[0].x) continue;
+		int k = sight_bar_at(e, (it.min_x + it.max_x) / 2);
+		float note = e.measures[k].content_x;
+		self.left[k] = math::max(self.left[k], note - it.min_x);
+		self.right[k] = math::max(self.right[k], it.max_x - note);
+	}
+	if (head)
+	{
+		engrave::engrave_line_start(&self.head, &s, &self.e, 0, { .no_time = true });
+		self.has_head = true;
+	}
 }
 
 <* Draws it centred in r, as large as fits (up to max_sp pixels per staff space); returns where (ox, oy, sp). *>
 fn float[3] App.sight_draw_view(&self, SightView* v, gfx::Rect r, float max_sp, Color ink)
 {
-	if (!v.ok) return {};
+	if (!v.ok || v.e.measures.len() == 0) return {};
 	Engraving* e = &v.e;
-	float sp = math::min(max_sp, math::min(r.h / (e.bottom - e.top + 2), r.w / (e.width + 2)));
-	float ox = r.x + (r.w - e.width * sp) / 2;
+	// As the row (D375): no bar lines, the staff ending where the bar does (not a space past a final bar line).
+	MeasureBox* last = &e.measures[^1];
+	float end = last.x + last.w;
+	float sp = math::min(max_sp, math::min(r.h / (e.bottom - e.top + 2), r.w / (end + 2)));
+	float ox = r.x + (r.w - end * sp) / 2;
 	float oy = r.y + r.h / 2 - (e.top + e.bottom) / 2 * sp;
-	Color[5] inks = { ink, ink, ink, ink, ink };
-	draw_engraving_inks(&self.r, &self.fonts, e, ox, oy, sp, -10, e.width + 10, inks);
+	for (int st = 0; st < e.staves; st++)
+	{
+		for (int l = 0; l < 5; l++)
+		{
+			float y = oy + (e.staff_y[st] + l) * sp;
+			self.r.bar(ox, y, ox + end * sp, y, engrave::STAFF_LINE_THICKNESS * sp, ink);
+		}
+	}
+	foreach (&it : e.items) if (it.what != BARLINE) draw_item(&self.r, &self.fonts, e, it, ox, oy, sp, ink);
 	return { ox, oy, sp };
 }
 
 <*
  D306 (owner: "it should show the note on screen that you pressed in red if you miss just like in the wait/train
- mode"): the wrong keys of this prompt as red noteheads at their pitch, just right of it, fading as in the play
- screen's ghosts (D131); on the grand staff on the staff the key belongs to (middle C up on top).
+ mode"): the wrong keys of the note to play as red noteheads at their pitch at ghost_x (in the engraving: just
+ right of the note, clear of its symbols and of the ghost's own accidental), fading as in the play screen's ghosts
+ (D131); on the grand staff on the staff the key belongs to (middle C up on top).
 *>
-fn void App.sight_draw_ghosts(&self, SightView* v, float[3] at)
+fn void App.sight_draw_ghosts(&self, SightView* v, float[3] at, float ghost_x)
 {
 	SightScreen* ss = &self.sight;
 	if (!v.ok) return;
@@ -120,7 +187,7 @@ fn void App.sight_draw_ghosts(&self, SightView* v, float[3] at)
 	float sp = at[2];
 	double now = gfx::time();
 	KeySig key = { .fifths = (ichar)ss.round.fifths };
-	foreach (i, &g : ss.ghosts)
+	foreach (&g : ss.ghosts)
 	{
 		float alpha = (float)math::clamp(1 - (now - g.born) / play::GHOST_SECONDS, 0.0, 1.0);
 		if (alpha <= 0) continue;
@@ -130,8 +197,7 @@ fn void App.sight_draw_ghosts(&self, SightView* v, float[3] at)
 		Note n = { .midi = (char)g.midi };
 		score::spell(&n, key);
 		float y = e.staff_y[staff - 1] + engrave::clef_y(clef, n.step, n.octave);
-		// Right of the prompt, later ones further right.
-		float x = e.x_at(0) + 3.8f + (float)(i % 3) * 2.8f; // clear of the chord and of its own accidental
+		float x = ghost_x;
 		Color col = self.ui.theme.bad.with_alpha(alpha);
 		float gx = ox + x * sp;
 		float gy = oy + y * sp;
@@ -162,8 +228,12 @@ struct SightScreen
 	Round round;
 	bool has_round;
 	double ready_until;    // UI time the first prompt appears
-	SightView view;        // the current prompt
-	int view_of;           // the prompt number it shows (-1 = none)
+	SightView view;        // D373: the round's row
+	float scroll_from;     // D374: the glide of the row (which note is at the point, a fraction while gliding) from, to,
+	float scroll_to;       // started at (UI time)
+	double scroll_at;
+	float room;            // D379: room opened after note room_at for its wrong keys' ghosts, 0-1 (eased)
+	int room_at;
 	double wrong_at;       // UI time of the last wrong key
 	double hit_at;         // UI time of the last hit
 	List{SightGhost} ghosts; // D306: wrong keys of the current prompt
@@ -241,7 +311,6 @@ fn void App.sight_open(&self)
 		ss.lo_text.init(mem);
 		ss.hi_text.init(mem);
 		ss.note = "".copy(mem);
-		ss.view_of = -1;
 		ss.ghosts.init(mem);
 		ss.ready = true;
 	}
@@ -285,7 +354,11 @@ fn void App.sight_start(&self)
 	if (ss.has_round) ss.round.free();
 	ss.round.start(s, &ss.stats, self.opt.sight_bot ? 0x5157 : (ulong)clock::now() ^ 0x5157); // the bot: the same round every time
 	ss.has_round = true;
-	ss.view_of = -1;
+	ss.view.build(ss.round.row.array_view(), s.clef, ss.round.fifths, true);
+	ss.scroll_from = ss.scroll_to = 0;
+	ss.scroll_at = -10;
+	ss.room = 0;
+	ss.room_at = -1;
 	ss.wrong_at = -10;
 	ss.hit_at = -10;
 	ss.phase = READY;
@@ -370,7 +443,7 @@ fn void App.sight_finish(&self)
 	{
 		if (ss.worst_count >= SIGHT_WORST) break;
 		sight::Hit* h = &ss.round.hits[k];
-		ss.worst[ss.worst_count].build(&h.prompt, ss.round.setup.clef, ss.round.fifths);
+		ss.worst[ss.worst_count].build((&h.prompt)[:1], ss.round.setup.clef, ss.round.fifths);
 		ss.worst_ms[ss.worst_count] = h.ms;
 		ss.worst_attempts[ss.worst_count] = h.attempts;
 		ss.worst_count++;
@@ -691,27 +764,42 @@ fn void App.draw_sight_round(&self)
 	}
 	String top = string::tformat(i18n::tr("sight.top_line"), done, rd.setup.length, done ? sum / done : 0.0, first);
 	u.text_in(&self.fonts.semibold, top, { 40, 16, w - 80, 34 }, 20, t.text_dim, 1);
+	// D379 (owner: "should be configurable as a visual in the top bar while playing"): the row's spacing, a slider
+	// between the title and the numbers (placed for the widest numbers, so it stays put), applied at once.
+	String widest = string::tformat(i18n::tr("sight.top_line"), rd.setup.length, rd.setup.length, 9999.0, rd.setup.length);
+	float title_r = 40 + self.fonts.bold.measure(i18n::tr("screen.sight"), 26) + 40;
+	float nums_l = w - 40 - self.fonts.semibold.measure(widest, 20) - 40;
+	String label = i18n::tr("sight.spacing");
+	float label_w = u.font.measure(label, t.text_size) + 12;
+	float slider_w = math::min(320.0f, nums_l - title_r - label_w); // track and value
+	if (slider_w >= 200)
+	{
+		float gx = title_r + (nums_l - title_r - label_w - slider_w) / 2;
+		float gy = 16 + (34 - t.widget_h) / 2;
+		u.text_in(u.font, label, { gx, gy, label_w, t.widget_h }, t.text_size, t.text_dim, 0);
+		u.push_layout({ gx + label_w, gy, slider_w, t.widget_h });
+		float spacing = math::clamp(self.settings.sight_spacing, SIGHT_SPACING_MIN, SIGHT_SPACING_MAX);
+		String shown = string::tformat("%.0f %%", spacing / SIGHT_SPACING_DEFAULT * 100);
+		if (u.slider("##sight-spacing", &spacing, SIGHT_SPACING_MIN, SIGHT_SPACING_MAX, "", 0.25f, shown))
+		{
+			self.settings.sight_spacing = spacing;
+		}
+		u.pop_layout();
+	}
 	// The pop-up's band under the top line, the staff below it (high ledger lines stay clear of the pop-up).
 	float pop_y = 64;
-	gfx::Rect staff = { 80, pop_y + 96, w - 160, math::max(120.0f, h - 150 - (pop_y + 96) - 40) };
+	gfx::Rect staff = { 40, pop_y + 96, w - 80, math::max(120.0f, h - 150 - (pop_y + 96) - 40) };
 	if (ss.phase == READY)
 	{
 		u.text_in(&self.fonts.bold, i18n::tr("sight.get_ready"), staff, 40, t.text_dim, 0.5f);
 		if (now < ss.ready_until) return;
 		ss.phase = RUN;
 	}
-	// The prompt: engraved when it changes, its clock started the frame it is first drawn.
-	if (ss.view_of != done)
-	{
-		ss.view.build(&rd.cur, rd.setup.clef, rd.fifths);
-		ss.view_of = done;
-	}
 	if (self.opt.sight_bot) self.sight_bot_step();
 	if (ss.phase != RUN) return; // (the bot finished the round)
+	// D373: the row, the first note's clock started the frame it is first drawn (D376: the others' at the hit before).
 	float wrong = (float)math::clamp(1 - (now - ss.wrong_at) / SIGHT_WRONG_S, 0.0, 1.0);
-	Color ink = t.text.mix(t.bad, wrong * 0.5f);
-	float[3] at = self.sight_draw_view(&ss.view, staff, 26, ink);
-	self.sight_draw_ghosts(&ss.view, at);
+	self.sight_draw_row(staff, t.text.mix(t.bad, wrong * 0.5f));
 	rd.shown((long)clock::now(), self.settings.visual_offset_ms);
 	if (rd.attempts > 1)
 	{
@@ -747,6 +835,124 @@ fn void App.draw_sight_round(&self)
 		u.text_in(&self.fonts.bold, v, { box.x, box.y + 24, box.w, 24 }, 18, t.text, 0.5f);
 		x += bw + gap;
 	}
+}
+
+<* D374: which note of the row is at the point (a fraction while gliding), gliding to `target` once it changes. *>
+fn float SightScreen.scroll(&self, float target, double now)
+{
+	if (target != self.scroll_to)
+	{
+		self.scroll_from = self.scroll(self.scroll_to, now);
+		self.scroll_to = target;
+		self.scroll_at = now;
+	}
+	float f = (float)math::clamp((now - self.scroll_at) / SIGHT_GLIDE_S, 0.0, 1.0);
+	float k = 1 - (1 - f) * (1 - f) * (1 - f); // ease out
+	return self.scroll_from + (self.scroll_to - self.scroll_from) * k;
+}
+
+<* The bar (prompt) of the engraved row that x lies in. *>
+fn int sight_bar_at(Engraving* e, float x)
+{
+	int lo = 0;
+	int hi = (int)e.measures.len() - 1;
+	while (lo < hi)
+	{
+		int mid = (lo + hi + 1) / 2;
+		if (e.measures[mid].x <= x) { lo = mid; } else { hi = mid - 1; }
+	}
+	return lo;
+}
+
+<*
+ D379: where each note of the row goes (staff spaces, from the engraving's first note on; temp memory): `spacing`
+ apart, more where a note's symbols and the next one's would come closer than SIGHT_NOTE_GAP; after note room_at,
+ `room` (0-1) of the room its wrong keys' ghosts need (D306), so they never cover the next note.
+*>
+fn float[] SightView.note_xs(&self, float spacing, int room_at, float room)
+{
+	Engraving* e = &self.e;
+	float[] xs = mem::talloc_array(float, e.measures.len());
+	xs[0] = e.measures[0].content_x;
+	for (sz k = 1; k < xs.len; k++)
+	{
+		float d = math::max(spacing, self.right[k - 1] + SIGHT_NOTE_GAP + self.left[k]);
+		if ((int)k - 1 == room_at && room > 0)
+		{
+			float ghosts = self.right[k - 1] + SIGHT_GHOST_GAP + SIGHT_GHOST_W + SIGHT_NOTE_GAP + self.left[k];
+			if (ghosts > d) d += (ghosts - d) * room;
+		}
+		xs[k] = xs[k - 1] + d;
+	}
+	return xs;
+}
+
+<*
+ D373-D375, D379: the round's row in r. Sized like the play screen's sheet (D138's zoom; smaller when the row's ledger
+ lines need it), the clef and key kept at the left, the notes scrolling past, spaced by the Spacing slider: the note
+ to play at the point a third in (on a soft band, in `cur_ink`), gliding on when it is played; the ones played
+ dimmed, the ones to come in the ink. No bar lines but the row's end.
+*>
+fn void App.sight_draw_row(&self, gfx::Rect r, Color cur_ink)
+{
+	SightScreen* ss = &self.sight;
+	SightView* v = &ss.view;
+	Round* rd = &ss.round;
+	Theme* t = &self.ui.theme;
+	if (!v.ok || v.e.measures.len() == 0) return;
+	Engraving* e = &v.e;
+	int n = (int)e.measures.len();
+	float nominal_h = 2 * 4 + engrave::STAFF_GAP;
+	float sp = math::min(self.r.view_h / 3 / nominal_h * self.settings.sheet_zoom, r.h / (e.bottom - e.top + 2));
+	float oy = r.y + r.h / 2 - (e.top + e.bottom) / 2 * sp;
+	float notes_x = r.x + (v.has_head ? v.head.width : e.measures[0].x) * sp;
+	float point = math::max(r.x + r.w / 3, notes_x + 4 * sp);
+	int at = math::clamp(rd.at, 0, n - 1);
+	// Wrong keys open room after the note for their ghosts; it closes again once the note is played.
+	if (ss.ghosts.len()) ss.room_at = at;
+	ss.room += ((ss.ghosts.len() ? 1.0f : 0.0f) - ss.room) * (1 - (float)math::exp(-18 * self.ui.dt));
+	float[] xs = v.note_xs(math::clamp(self.settings.sight_spacing, SIGHT_SPACING_MIN, SIGHT_SPACING_MAX), ss.room_at, ss.room);
+	// The glide, in notes: the point lies between two notes' places while it moves.
+	float pos = math::clamp(ss.scroll((float)at, gfx::time()), 0.0f, (float)(n - 1));
+	int i0 = (int)pos;
+	int i1 = math::min(i0 + 1, n - 1);
+	float ox = point - (xs[i0] + (xs[i1] - xs[i0]) * (pos - i0)) * sp;
+	Color ink = t.text;
+	Color dim = ink.mix(t.bg_top.mix(t.bg_bottom, 0.5f), 0.62f); // as the play screen's dimmed staves
+	// The clef and key, fixed.
+	if (v.has_head)
+	{
+		Color[5] inks = { ink, ink, ink, ink, ink };
+		draw_engraving_inks(&self.r, &self.fonts, &v.head, r.x, oy, sp, 0, v.head.width, inks);
+	}
+	// The staff on to the row's end.
+	float end_x = math::min(r.right(), ox + (e.width + xs[^1] - e.measures[^1].content_x) * sp);
+	for (int st = 0; st < e.staves; st++)
+	{
+		for (int l = 0; l < 5; l++)
+		{
+			float y = oy + (e.staff_y[st] + l) * sp;
+			if (end_x > notes_x) self.r.bar(notes_x, y, end_x, y, engrave::STAFF_LINE_THICKNESS * sp, ink);
+		}
+	}
+	self.r.push_clip({ notes_x, 0, math::max(r.right() - notes_x, 0.0f), self.r.view_h });
+	float cx = ox + xs[at] * sp;
+	self.r.rounded_rect({ cx - 1.2f * sp, oy + (e.top - 0.5f) * sp, 3.6f * sp, (e.bottom - e.top + 1) * sp }, sp, t.accent.with_alpha(0.10f));
+	float x0 = (notes_x - ox) / sp;
+	float x1 = (r.right() - ox) / sp;
+	float row_x = e.measures[0].x;
+	float last_x = e.measures[^1].x;
+	foreach (&it : e.items)
+	{
+		if (it.min_x < row_x) continue; // the line's start: the fixed header instead
+		if (it.what == BARLINE && it.min_x < last_x + 0.1f) continue; // D375: no bar lines but the end
+		int k = sight_bar_at(e, (it.min_x + it.max_x) / 2);
+		float shift = xs[k] - e.measures[k].content_x;
+		if (it.max_x + shift < x0 || it.min_x + shift > x1) continue;
+		draw_item(&self.r, &self.fonts, e, it, ox + shift * sp, oy, sp, k < at ? dim : (k == at ? cur_ink : ink));
+	}
+	self.sight_draw_ghosts(v, { ox, oy, sp }, xs[at] + v.right[at] + SIGHT_GHOST_GAP);
+	self.r.pop_clip();
 }
 
 <* A prompt's notes as the interface names them ("F♯4", "C4 E4 G4"; temp memory). *>
@@ -827,8 +1033,9 @@ fn void App.sight_bot_step(&self)
 	MidiEvent ev = { .kind = NOTE_ON, .data2 = 80, .time_ns = now };
 	if (n % 4 == 1 && rd.attempts == 1)
 	{
-		ev.data1 = (char)(rd.cur.p[0].midi == 127 ? 126 : rd.cur.p[0].midi + 1);
-		if (!rd.cur.has(ev.data1))
+		Prompt* cur = rd.current();
+		ev.data1 = (char)(cur.p[0].midi == 127 ? 126 : cur.p[0].midi + 1);
+		if (!cur.has(ev.data1))
 		{
 			self.sight_midi(&ev);
 			ev.kind = NOTE_OFF;
@@ -836,7 +1043,7 @@ fn void App.sight_bot_step(&self)
 			return;
 		}
 	}
-	Prompt p = rd.cur;
+	Prompt p = *rd.current();
 	for (int i = 0; i < p.count; i++)
 	{
 		ev.kind = NOTE_ON;

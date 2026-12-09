@@ -1521,3 +1521,39 @@ fork's master, which is 172 commits further) and mtrain's side of it.
   on 24.04), so CI deletes that line before configuring (not built on 24.04: that compiler might need a newer glibc than
   the 22.04 Linux job has). The same for MSVC's /WX on Windows: windows-latest's MSVC 14.52 (Visual Studio 18) warns
   C4047 where 0.8.6 returns pointers as bool (upstream moved to 14.52 only after 0.8.6).
+
+## Sight-reading as a row (D373-D379; 2026-12-09)
+
+- **PV349 The row is chosen at the start of a round:** all its prompts at once, each by the note statistics as they
+  were when the round started (D300) and different from the one before. Before, each prompt was chosen after the
+  previous hit, so a round adapted to itself; a row has to be on screen ahead. Alternative: choose a few notes ahead and
+  engrave again as the round goes on.
+- **PV350 Clef and key stay at the left:** the line's start (clef, key signature, brace) is drawn fixed at the left
+  and the notes scroll past it (clipped there), so the clef and key are always in view; the play screen lets them
+  scroll away. Engraved with `engrave_line_start`, which now takes the engrave options (no time signature).
+- **PV351 Size and place:** the row has the play screen's sheet size (D138's zoom; smaller when the row's ledger lines
+  need it), the note to play at a third of the width as the play screen's playhead (D129), on Wait mode's soft band; the
+  glide eases out over 0.15 s and moves by notes, so changing the spacing keeps the note to play at the point.
+  Played notes use the play screen's dim colour. "Get ready" hides the row as before; the first note's time starts
+  when the row is first drawn (D72's visual offset added, as before).
+- **PV352 How the row is laid out:** each prompt engraved as its own 1/4 bar with a whole-note head (so accidentals
+  never carry from note to note), no time signature, bar lines not drawn except the row's final one. The spacing is
+  done when drawing: each note's reach left (accidentals) and right (notehead, seconds, ledger lines) is measured
+  once, and notes are the slider's distance apart but never closer than 1 staff space between one note's symbols and
+  the next one's.
+- **PV353 Spacing slider:** labelled "Spacing" ("Abstand"), the value shown as a percentage of 4.5 staff spaces
+  (67-200 %), arrow keys in steps of 0.25; centred between the title and the numbers, placed for the widest numbers so
+  it doesn't move; left out when the window leaves it less than 200 px. Saved as `spacing` in the profile's [sight].
+- **PV354 Wrong keys' ghosts (D306) in a row:** in one column 1.6 staff spaces right of the note's symbols (before:
+  staggered up to three columns right of a lone prompt). A wrong key opens room after the note for them (eased in about
+  0.1 s), so they never cover the next note; it closes again once the note is played.
+- **PV355 Old note statistics:** sight_notes.csv is kept as it is; its times were reaction times, the row's are
+  times from the previous note, and the running averages (EMA 0.3) move to the new ones within a few hits of each note.
+- **PV356 Slowest notes on the results screen:** drawn like the row, without bar lines, the staff ending where the bar
+  does (before, the staff ran a space past the final bar line, which looked like stubs or a repeat sign).
+- **PV357 Thin lines vanishing (owner: "some of the staff lines aren't shown"):** the shape shader took its edge
+  softening from fwidth of the distance, which is about zero across the middle of a thin shape (the distance is
+  symmetric there), so a line under a pixel thick could vanish depending on where it fell. The softening now never
+  goes below the pixel size taken from the shape's local coordinates; edges of everything else draw as before.
+- **PV358 Leak fixed:** SightView.build initialised the engraving before engrave() initialised it again, leaking the
+  first set of lists for every prompt built (each prompt before, the slowest notes now).

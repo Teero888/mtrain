@@ -70,6 +70,7 @@ struct Settings
 	int sight_chord;         // 1-4
 	int sight_span;          // semitones
 	int sight_length;        // prompts per round
+	float sight_spacing;     // D379: the round's row, staff spaces from note to note (more where a note needs it)
 	// [profile] D312: the profile mtrain opens with (shared; the rest of [profile] is in profile.ini)
 	String profile;
 	// [songs]
@@ -116,6 +117,7 @@ fn void Settings.set_defaults(&self)
 		.sight_chord = 1,
 		.sight_span = 12,
 		.sight_length = 30,
+		.sight_spacing = 4.5,
 		.songs_sort = "title".copy(mem),
 		.profile = "".copy(mem),
 		.language = "en".copy(mem),
@@ -217,6 +219,7 @@ fn void Settings.apply_doc(&self, IniDoc* doc)
 	if (try v = doc.get_int("sight", "chord")) self.sight_chord = (int)math::clamp(v, 1L, 4L);
 	if (try v = doc.get_int("sight", "span")) self.sight_span = (int)math::clamp(v, 3L, 24L);
 	if (try v = doc.get_int("sight", "length")) self.sight_length = (int)math::clamp(v, 1L, 500L);
+	if (try v = doc.get_float("sight", "spacing")) self.sight_spacing = (float)math::clamp(v, 3.0, 9.0);
 	// D195: "C2-C6" per keyboard (the dash between the names is the one before a letter: "C-1-C2" works).
 	foreach (&sec : doc.sections)
 	{
@@ -304,6 +307,7 @@ fn void Settings.to_doc(&self, IniDoc* doc)
 	doc.set_int("sight", "chord", self.sight_chord);
 	doc.set_int("sight", "span", self.sight_span);
 	doc.set_int("sight", "length", self.sight_length);
+	doc.set_float("sight", "spacing", self.sight_spacing);
 	doc.set_comment("songs", "Song select: sort title | last_played");
 	doc.set("songs", "sort", self.songs_sort);
 	doc.set("interface", "language", self.language);

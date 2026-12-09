@@ -313,10 +313,11 @@ fn float Engraver.line_start(&self)
 
 <*
  D246: a line starting at measure `mi` (a segment played from the middle of a piece): the brace, the clefs, key
- signature and time signature in force there, in `out` (initialised here; free it with out.free()), on the staves
- of `like`. Its width is where the line's first bar starts: draw it that far left of the bar's left barline.
+ signature and time signature in force there (no time signature with opt.no_time), in `out` (initialised here; free
+ it with out.free()), on the staves of `like`. Its width is where the line's first bar starts: draw it that far left
+ of the bar's left barline. Also the clef and key kept at the left of sight-reading's scrolling row (D374).
 *>
-fn void engrave_line_start(Engraving* out, Score* s, Engraving* like, int mi)
+fn void engrave_line_start(Engraving* out, Score* s, Engraving* like, int mi, EngraveOptions opt = {})
 {
 	out.init();
 	out.staves = like.staves;
@@ -327,7 +328,7 @@ fn void engrave_line_start(Engraving* out, Score* s, Engraving* like, int mi)
 		return;
 	}
 	Engraver e;
-	e.init(s, out, {});
+	e.init(s, out, opt);
 	defer e.free();
 	Measure* m = &s.measures[mi];
 	for (int i = 0; i < out.staves; i++) e.clef[i] = s.clef_at(i + 1, m.tick);

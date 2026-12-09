@@ -73,7 +73,10 @@ void main()
 	else if (v_kind == 1)
 	{
 		float d = sd_round_box(v_uv, v_shape.xy, v_shape.z);
-		float aa = max(fwidth(d), 1e-4) * 0.75;
+		// fwidth(d) is about zero across the middle of a thin shape (d is symmetric there, so both rows of a 2x2
+		// pixel block get the same value): a line under a pixel thick lost its anti-aliasing and vanished. The local
+		// coordinates are linear, so their derivative is the pixel size everywhere.
+		float aa = max(max(fwidth(d), min(fwidth(v_uv.x), fwidth(v_uv.y))), 1e-4) * 0.75;
 		float a = 1.0 - smoothstep(-aa, aa, d);
 		if (v_shape.w > 0.0) a *= smoothstep(-aa, aa, d + v_shape.w);
 		o_color = vec4(v_color.rgb, v_color.a * a);

@@ -73,7 +73,10 @@ fn void chords() @test
 	}
 }
 
-<* D299, D297: wrong keys add attempts; a chord counts when all its keys are down, struck since it appeared. *>
+<*
+ D299, D297: wrong keys add attempts; a chord counts when all its keys are down, struck since its time started.
+ D373, D376: the row is chosen at the start; the first note is timed from appearing, the next from the hit before.
+*>
 fn void a_round() @test
 {
 	Setup s = sight::DEFAULT_SETUP;
@@ -86,7 +89,9 @@ fn void a_round() @test
 	Round r;
 	r.start(s, &st, 42);
 	defer r.free();
-	Prompt first = r.cur;
+	assert(r.row.len() == 2 && r.at == 0, "the whole row at the start");
+	assert(!r.row[1].same(&r.row[0]), "no prompt twice in a row");
+	Prompt first = *r.current();
 	int a = first.p[0].midi;
 	int b = first.p[1].midi;
 	assert(r.key_down(a, 1) == NOTHING, "nothing counts before it is shown");
@@ -98,10 +103,11 @@ fn void a_round() @test
 	assert(r.key_down(a, 1_200_000_000) == NOTHING, "half the chord");
 	assert(r.key_down(b, 1_500_000_000) == HIT);
 	assert(r.hits.len() == 1 && r.hits[0].attempts == 2 && math::abs(r.hits[0].ms - 500) < 0.01, "%f ms", r.hits[0].ms);
-	assert(!r.cur.same(&first), "the next prompt is a different one");
-	// Keys still held from the last chord don't play the next one.
+	assert(r.at == 1 && r.current().same(&r.row[1]), "on to the next in the row");
+	// It was on screen already: drawing it doesn't restart its time.
 	r.shown(2_000_000_000, 10);
-	Prompt next = r.cur;
+	Prompt next = *r.current();
+	// Keys still held from the last chord don't play the next one.
 	for (int i = 0; i < next.count; i++)
 	{
 		if (r.down[next.p[i].midi]) assert(r.key_down(next.p[i].midi, 2_100_000_000) == NOTHING || i < next.count - 1);
@@ -109,10 +115,10 @@ fn void a_round() @test
 	r.key_up(a);
 	r.key_up(b);
 	for (int i = 0; i < next.count; i++) r.key_down(next.p[i].midi, 2_510_000_000);
-	assert(r.done && r.hits.len() == 2 && math::abs(r.hits[1].ms - 500) < 0.01, "visual offset counted: %f", r.hits[1].ms);
+	assert(r.done && r.hits.len() == 2 && math::abs(r.hits[1].ms - 1010) < 0.01, "timed from the hit before: %f", r.hits[1].ms);
 	assert(r.hits[1].attempts == 1);
 	RoundRecord rec = r.record(1234);
-	assert(rec.notes == 2 && rec.first_try == 1 && math::abs(rec.avg_ms - 500) < 0.01 && math::abs(rec.total_s - 1.51) < 0.001,
+	assert(rec.notes == 2 && rec.first_try == 1 && math::abs(rec.avg_ms - 755) < 0.01 && math::abs(rec.total_s - 1.51) < 0.001,
 	       "%f %f", rec.avg_ms, rec.total_s);
 	assert(st.notes.len() >= 2, "the notes' times are kept");
 }

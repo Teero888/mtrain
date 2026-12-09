@@ -38,7 +38,7 @@ It was written for future AI agents (and humans) starting without any chat histo
    D264–D267 (built); keeping the monitor on is D268 (built); the chart's tempo colour
    and axis D269 (built); what a Wait run times and how it plays is D272–D274 (built);
    playtime and attempts are D275–D280 (built); the German translation is
-   D281–D285 (built). The Android port (D323–D338): desktop moved from GLFW to SDL3 behind mtrain's own layer (built); the Android build (scripts/android/build.sh) and its choices are PV272–PV289; it runs on the owner's phone (round 78, D339). 32-bit ARM (armeabi-v7a) is D367–D372 (round 86): every build uses the c3c fork with the android-arm target (git@github.com:Teero888/c3c.git, branch android-arm), see PV342–PV347.
+   D281–D285 (built). The Android port (D323–D338): desktop moved from GLFW to SDL3 behind mtrain's own layer (built); the Android build (scripts/android/build.sh) and its choices are PV272–PV289; it runs on the owner's phone (round 78, D339). 32-bit ARM (armeabi-v7a) is D367–D372 (round 86): every build uses the c3c fork with the android-arm target (git@github.com:Teero888/c3c.git, branch android-arm), see PV342–PV347. Sight-reading as a scrolling row of notes is D373–D379 (round 87, built; PV349–PV358).
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -360,13 +360,13 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D294 | How groups look (owner: "the groups needs to be visually different from the pieces") | **A different kind of card:** lower, flat bands in the accent colour with an open / closed arrow and the count at the right; pieces stay the round dark cards, further right |
 | D295 | Sight-reading training (owner: "random notes pop up on a sheet and you have to play them. it instantly tells you how many milliseconds and how many attempts you took ... basically like aimlabs aim trainer ... a separate page from the play page on the main menu") | **Its own screen from the main menu** (Sight-reading, under Play): setup, rounds, results |
 | D296 | How a session is made up | **Rounds of N notes:** each note's ms and attempts shown as soon as it is hit; a summary at the end (average, median, first-try %, slowest notes) kept in the history |
-| D297 | What appears | **Single notes, or chords as a setup option:** one prompt at a time; chords of 2–4 notes (setup) up to a set width (a fifth, sixth, octave or tenth), counted when all their keys are down together |
+| D297 | What appears (one at a time changed by D373: a row) | **Single notes, or chords as a setup option:** one prompt at a time; chords of 2–4 notes (setup) up to a set width (a fifth, sixth, octave or tenth), counted when all their keys are down together |
 | D298 | Octaves | **The exact key only** |
 | D299 | A wrong key | **The note stays, one more attempt:** the timer keeps running, the note flashes red |
 | D300 | Which notes come | **Adapting:** notes the player is slow on or misses come up more often, remembered across sessions |
 | D301 | Sharps and flats | **Three levels:** none (white keys), written on the notes, or a random key signature per round (the notes of that key) |
 | D302 | The setup | **Clef (treble, bass, grand staff), range (within the keyboard's), sharps and flats, notes at once, notes per round;** kept in settings.ini |
-| D303 | During a round | **Big feedback and a trail:** a hit's ms and attempts pop up big above the staff, coloured by speed; the last ~10 hits in a strip below; progress and the running average on top |
+| D303 | During a round (kept with the row, D376) | **Big feedback and a trail:** a hit's ms and attempts pop up big above the staff, coloured by speed; the last ~10 hits in a strip below; progress and the running average on top |
 | D304 | After a round | **Summary and history:** average, median, first-try %, total time, the slowest notes engraved, and a chart of the average across past rounds with the same setup; Another round / Setup |
 | D305 | Hints | **None:** the player keeps trying until it is found |
 | D306 | Wrong keys on the staff (owner: "it should show the note on screen that you pressed in red if you miss just like in the wait/train mode ... so we can know if we are below or above the correct note") | **Red ghosts as in Wait mode (D131):** each wrong key as a fading red notehead at its pitch beside the prompt |
@@ -410,6 +410,13 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D345 | Audio while in the background on Android (owner: "it should stop and close the audio stream when it goes to the background") | **The output stream closes on entering the background and reopens on coming back**; the synth and its SoundFont stay loaded, sounding notes are cut, live MIDI from the background is dropped. After mtrain was killed with a stream running, the phone's low-latency output hung and every later start failed (AUDIO_START_FAILED) until a reboot |
 | D346 | Screen orientation on Android (owner: "the default orientation should be landscape, although it should be able to be changed to portrait if rotation is on on the phone") | **Landscape while the phone's auto-rotate is off; any orientation (following the sensor) while it is on**, updated when the setting changes; replaces SDL's choice (any orientation, respecting the lock) |
 | D345 | Default accent colour (owner: "the default accent color should be #2961eb") | **#2961eb** (blue) instead of pink #ff66aa, for the theme's accent (also the right hand's colour); saved themes keep theirs |
+| D373 | Sight-reading as a row (owner: "show the actual notes on the staff from left to right and it advances as you click them, so you actually learn to sight-read instead of it being a reaction time test"; changes D297) | **Replaces the one-at-a-time prompt:** the round's notes (or chords) are a row on the staff, played left to right; the one-note mode is gone |
+| D374 | How the row moves | **Scrolls like Wait mode:** the note to play at a fixed point a third in, on a soft band; when it is played the row glides on to the next in about 0.15 s; the notes already played dimmed |
+| D375 | How the row's notes are written | **Whole notes, no bar lines** (no time signature; the row's end shows a final bar line) |
+| D376 | What a note's time is, and the feedback | **From the previous note played** (the first from the row appearing), since the next note is already on screen; the D303 pop-up and trail are kept |
+| D377 | Which notes follow each other | **Random, adaptive as before (D300):** any note in the range, weak ones more often |
+| D378 | Rounds from before the row in the history | **Kept together:** one chart and one set of tiles for old and new rounds with the same setup |
+| D379 | Spacing of the row (owner: "the notes are too far apart visually"; asked how close: "should be configurable as a visual in the top bar while playing") | **A Spacing slider in the round's top bar,** applied at once and kept in the profile's sight-reading setup: 67–200 % (3–9 staff spaces from note to note, 100 % = 4.5); a note's accidentals, a chord's seconds and wrong keys' ghosts always get their room |
 
 ---
 
@@ -1186,6 +1193,22 @@ no 32-bit ARM target and no ARM32 calling-convention code (c3lang/c3c issue #269
 - **D372 The fork on the owner's machine:** **Installed under ~/.local (rec)** (`cmake --install --prefix ~/.local`:
   ~/.local/bin/c3c, stdlib in ~/.local/lib/c3), ahead of pacman's /usr/bin/c3c in PATH · Scripts take $C3C · A
   package from the fork replacing pacman's.
+
+### Round 87 (2026-12-09): sight-reading as a row of notes
+Owner: "In the sight-reading mode, i want you to modify it show the actual notes on the staff from left to right and it
+advances as you click them, so you actually learn to sight-read instead of it being a reaction time test."
+- **D373 Mode:** **Replace it (rec)** · Setup switch (one at a time / a row).
+- **D374 Row layout:** Line by line (rec) · **Scrolls like Wait mode** · Two lines, page-style.
+- **D375 Notes as:** Quarters in 4/4 bars (rec) · **Whole notes, no bars**.
+- **D376 Feedback** (the question said each note is timed from the previous one played): Colour the notes (rec) ·
+  **Keep pop-up + trail** · Colours + trail.
+- **D377 Note choice:** **Random, adaptive (rec)** · Melodic · Setup switch.
+- **D378 Old rounds:** Start fresh (rec) · **Keep them together**.
+- **D374 Played notes:** **Dimmed (rec)** · Unchanged · Hidden. **Motion:** **Quick glide (rec)** · Jump · Slower glide.
+Owner, trying the first build: "the notes are too far apart visually" (about 6 staff spaces from note to note). Asked:
+About 3/4 as far (rec) · About half as far · Fixed, even steps → "should be configurable as a visual in the top bar while
+playing" → D379. Owner, on the results screen: "there is this bug in the end screen where some of the staff lines aren't
+shown" → a bug in the shape shader (PV357); the slowest notes are drawn like the row since (PV356).
 
 ## 4. Pending proposals
 
