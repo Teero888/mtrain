@@ -211,6 +211,40 @@ fn String song_sub(library::Entry* e, bool with_composer)
 }
 
 <*
+ D389: a file name that fits width: the extension kept, the end of the rest replaced by "…" when too long;
+ "" when not even "…" and the extension fit.
+*>
+fn String fit_file_name(Font* f, String s, float size, float width)
+{
+	if (f.measure(s, size) <= width) return s;
+	usz dot = s.len;
+	while (dot > 1 && s[dot - 1] != '.') dot--;
+	String ext = dot > 1 ? s[dot - 1..] : "";
+	String stem = s[:s.len - ext.len];
+	// Where characters end in the stem; the earlier it is cut, the narrower: a binary search for the latest cut
+	// that fits.
+	List{sz} ends;
+	ends.tinit();
+	for (sz i = 1; i < stem.len; i++) if ((stem[i] & 0xC0) != 0x80) ends.push(i);
+	if (f.measure(string::tformat("…%s", ext), size) > width) return "";
+	sz lo = 0;           // cuts that fit: ends[..lo - 1]
+	sz hi = ends.len();
+	while (lo < hi)
+	{
+		sz mid = (lo + hi) / 2;
+		if (f.measure(string::tformat("%s…%s", stem[:ends[mid]], ext), size) <= width)
+		{
+			lo = mid + 1;
+		}
+		else
+		{
+			hi = mid;
+		}
+	}
+	return lo == 0 ? string::tformat("…%s", ext) : string::tformat("%s…%s", stem[:ends[lo - 1]], ext);
+}
+
+<*
  The carousel's groups (D289-D291): the pieces matching the search (title or composer), a Favourites group first,
  then one group per composer, in the chosen order. The selection stays where it is when still shown; else the
  first piece is selected.
@@ -1125,8 +1159,16 @@ fn void App.draw_song_carousel(&self, gfx::Rect area, ulong list_id)
 		if (i == sel) self.r.rounded_rect({ card.x, card.y, 6, card.h }, 3, u.theme.accent); // the piece in the panel
 		float star_w = e.favorite ? 34 : 0;
 		u.text_in(&self.fonts.bold, e.title, { card.x + 22, card.y + 10, card.w - 40 - star_w, 28 }, 20, u.theme.text);
-		u.text_in(&self.fonts.regular, song_sub(e, g.favorites), { card.x + 22, card.y + 40, card.w - 40, 22 }, 15,
-		          u.theme.text_dim);
+		String sub = song_sub(e, g.favorites);
+		u.text_in(&self.fonts.regular, sub, { card.x + 22, card.y + 40, card.w - 40, 22 }, 15, u.theme.text_dim);
+		// D389: the file it was imported from, small at the line's right end.
+		float sub_w = self.fonts.regular.measure(sub, 15) + 20;
+		String file = fit_file_name(&self.fonts.regular, e.original_name, 13, card.w - 40 - sub_w);
+		if (file.len)
+		{
+			u.text_in(&self.fonts.regular, file, { card.x + 22 + sub_w, card.y + 40, card.w - 40 - sub_w, 22 }, 13,
+			          u.theme.text_dim.fade(0.8f), 1);
+		}
 		if (e.favorite) u.text_in(&self.fonts.regular, "★", { card.right() - 18 - star_w, card.y + 10, star_w, 28 }, 20, u.theme.accent, 1);
 		if (over && act)
 		{

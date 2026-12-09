@@ -40,6 +40,7 @@ It was written for future AI agents (and humans) starting without any chat histo
    playtime and attempts are D275–D280 (built); the German translation is
    D281–D285 (built). The Android port (D323–D338): desktop moved from GLFW to SDL3 behind mtrain's own layer (built); the Android build (scripts/android/build.sh) and its choices are PV272–PV289; it runs on the owner's phone (round 78, D339). 32-bit ARM (armeabi-v7a) is D367–D372 (round 86): every build uses the c3c fork with the android-arm target (git@github.com:Teero888/c3c.git, branch android-arm), see PV342–PV347. Sight-reading as a scrolling row of notes is D373–D379 (round 87, built; PV349–PV358); its Listen mode D380–D386
    and the Size slider D387, the note heard let go at a key D388 (round 88, built; PV359–PV365).
+   The file name on song select's piece cards is D389 (round 89, built; PV366–PV368).
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -427,6 +428,7 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D386 | How a note heard sounds (changed by D388) | **Like a struck key:** played and let ring 1.5 s, then let go, on a channel of its own so the player's keys don't cut it off |
 | D387 | The sheet's size while playing (owner: "i think the scale of the sheet should also be able to be controlled while playing, not just in the settings") | **A Size slider in sight-reading's top bar,** beside Spacing (40–300 %), applied at once; it is D138's size, shared with Settings and the play screen (and the zoom keys) |
 | D388 | The note heard and the keys played (owner: "the sound of me playing and mixes the with the played sound. how to solve this correctly"; changes D386) | **Cut when you play:** the note heard rings up to 1.5 s but is let go (its release, as a key let go) the moment any key is pressed, so you listen, then answer; your keys always sound |
+| D389 | The file a piece came from (owner: "the filename must be present on the piece in the play menu small, so you can see which file this was") | **On song select's piece cards only, small and dim at the right end of the second line** ("MusicXML · 0:08 … notation.musicxml"); the file name alone (as imported, not its path); the cards keep their height; a long name is cut with "…"; not in the panel |
 
 ---
 
@@ -1237,6 +1239,12 @@ the settings" (Ctrl+= / Ctrl+- already zoomed everywhere, with nothing on screen
 - **D387 Shared:** **One size everywhere (rec)** · Sight-reading's own.
 Owner, trying Listen: "the sound of me playing and mixes the with the played sound. how to solve this correctly" → D388.
 - **D388:** **Cut it when you play (rec)** · Mute keys while it rings · Shorter note · Different instrument.
+
+### Round 89 (2026-12-09): the file name on song select's cards
+Owner: "the filename must be present on the piece in the play menu small, so you can see which file this was."
+- **D389 Where:** **Right end of line 2 (rec)** · A third line (taller cards) · Instead of MIDI/MusicXML.
+- **D389 Which name:** **File name only (rec)** · Full original path.
+- **D389 Panel:** **Card only (rec)** · Card and panel.
 
 ## 4. Pending proposals
 

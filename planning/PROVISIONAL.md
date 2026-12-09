@@ -1579,3 +1579,12 @@ fork's master, which is 172 commits further) and mtrain's side of it.
   is no room for both, neither without room for Spacing. The limits 0.4-3.0 are now one pair of constants
   (store::SHEET_ZOOM_MIN/MAX) used by Settings, the zoom keys, the sheet test and sight-reading. A size the row can't
   fit (its ledger lines in the window's height) is still capped there, so the slider's top end may change nothing.
+
+## The file name on song select's cards (D389; 2026-12-09)
+
+- **PV366 Look:** 13 px (the line beside it is 15 px), the dim text colour at 80 % opacity, right-aligned to the line's
+  end, at least 20 px after the format and length.
+- **PV367 Too long:** the extension is kept and the end of the rest is cut with "…"
+  ("Hungarian_Rhapsody_No2_in_C-shar….musicxml"); when not even "…" and the extension fit, nothing is shown.
+- **PV368 The name:** the library entry's `original_name` (the name it was imported with; the library copy has the same
+  name).
