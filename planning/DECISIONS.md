@@ -41,6 +41,7 @@ It was written for future AI agents (and humans) starting without any chat histo
    D281–D285 (built). The Android port (D323–D338): desktop moved from GLFW to SDL3 behind mtrain's own layer (built); the Android build (scripts/android/build.sh) and its choices are PV272–PV289; it runs on the owner's phone (round 78, D339). 32-bit ARM (armeabi-v7a) is D367–D372 (round 86): every build uses the c3c fork with the android-arm target (git@github.com:Teero888/c3c.git, branch android-arm), see PV342–PV347. Sight-reading as a scrolling row of notes is D373–D379 (round 87, built; PV349–PV358); its Listen mode D380–D386
    and the Size slider D387, the note heard let go at a key D388 (round 88, built; PV359–PV365).
    The file name on song select's piece cards is D389 (round 89, built; PV366–PV368).
+   osu!'s judgement colours are D390 and sight-reading's speed in them D391 (round 90, built; PV369).
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -429,6 +430,8 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D387 | The sheet's size while playing (owner: "i think the scale of the sheet should also be able to be controlled while playing, not just in the settings") | **A Size slider in sight-reading's top bar,** beside Spacing (40–300 %), applied at once; it is D138's size, shared with Settings and the play screen (and the zoom keys) |
 | D388 | The note heard and the keys played (owner: "the sound of me playing and mixes the with the played sound. how to solve this correctly"; changes D386) | **Cut when you play:** the note heard rings up to 1.5 s but is let go (its release, as a key let go) the moment any key is pressed, so you listen, then answer; your keys always sound |
 | D389 | The file a piece came from (owner: "the filename must be present on the piece in the play menu small, so you can see which file this was") | **On song select's piece cards only, small and dim at the right end of the second line** ("MusicXML · 0:08 … notation.musicxml"); the file name alone (as imported, not its path); the cards keep their height; a long name is cut with "…"; not in the panel |
+| D390 | Judgement colours (owner: "the perfect/good/ etc. colors are incorrect. they should be the same as osus"; replaces PV199) | **osu!'s** (osu!lazer's colours for the same names): Perfect #99eeff, Great #66ccff, Good #b3d944, Meh #ffcc22 (osu!'s Ok, between Good and Meh, has no counterpart); Miss #ed1121 by making the theme's "Bad" osu!'s red everywhere (was #ff5a5a). A saved theme still holding the old defaults takes the new ones; colours picked by hand stay. Sight-reading's slow answers take Meh's yellow (were Good's colour; **all five steps since D391**); grades keep following the judgements (PV202) |
+| D391 | Sight-reading's speed as grades (owner: "why do i not get S speed in the sightreading" … "we already have grading, they are literally colored"; replaces PV242's three colours) | **The five judgement colours:** a first-try answer under 400 ms is Perfect, under 600 Great, under 800 Good, under 1600 Meh; from 1600 ms or after a wrong key Miss's red. Colour only, no word (the pop-up, the trail, the slowest notes and the results' average) |
 
 ---
 
@@ -1245,6 +1248,19 @@ Owner: "the filename must be present on the piece in the play menu small, so you
 - **D389 Where:** **Right end of line 2 (rec)** · A third line (taller cards) · Instead of MIDI/MusicXML.
 - **D389 Which name:** **File name only (rec)** · Full original path.
 - **D389 Panel:** **Card only (rec)** · Card and panel.
+
+### Round 90 (2026-12-09): osu!'s judgement colours
+Owner: "the perfect/good/ etc. colors are incorrect. they should be the same as osus" → D390 (the colours from osu!lazer's
+source, `OsuColour.ForHitResult`).
+- **D390 Miss:** Its own theme colour (rec) · **Change "Bad"** · Keep "Bad".
+- **D390 Saved themes:** **Replace the old defaults (rec)** · Keep saved (as D345).
+- **D390 Slow answers in sight-reading:** **Meh's yellow (rec)** · Good's colour · A fixed amber.
+- **D390 Grades:** **Follow the judgements (rec)** · osu!'s grade colours.
+
+Owner: "why do i not get S speed in the sightreading"; told there were no grades there: "but we already have grading,
+they are literally colored" (the speed had three colours: green, Meh's yellow, red; none of them Perfect's) → D391.
+- **D391 Steps:** **Perfect < 400, Great < 600, Good < 800, Meh < 1600 ms (rec)** · 300/500/800/1600 · 500/800/1200/2000.
+- **D391 Labels:** **Colour only (rec)** · The word in the pop-up.
 
 ## 4. Pending proposals
 

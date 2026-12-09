@@ -47,7 +47,7 @@ fn Theme default_theme()
 		.text_dim = gfx::rgba(160, 158, 180),
 		.border = gfx::rgba(255, 255, 255, 28),
 		.good = gfx::rgba(120, 220, 140),
-		.bad = gfx::rgba(255, 90, 90),
+		.bad = gfx::rgba(237, 17, 33), // D390: osu!'s Miss red #ed1121
 		.overlay = gfx::rgba(0, 0, 0, 120),
 		.well = gfx::rgba(10, 10, 18, 200),
 		.key_white = gfx::rgba(236, 236, 242),
@@ -55,10 +55,10 @@ fn Theme default_theme()
 		.paper = gfx::rgba(248, 246, 240),
 		.paper_ink = gfx::rgba(20, 20, 24),
 		.highlight = gfx::rgba(255, 196, 64),
-		.judge_perfect = gfx::rgba(51, 140, 237),
-		.judge_great = gfx::rgba(0, 168, 136),
-		.judge_good = gfx::rgba(210, 142, 5),
-		.judge_meh = gfx::rgba(152, 135, 239),
+		.judge_perfect = gfx::rgba(153, 238, 255), // D390: osu!'s colours, #99eeff
+		.judge_great = gfx::rgba(102, 204, 255), // #66ccff
+		.judge_good = gfx::rgba(179, 217, 68), // #b3d944
+		.judge_meh = gfx::rgba(255, 204, 34), // #ffcc22
 		.radius = 12,
 		.text_size = 18,
 		.spacing = 8,

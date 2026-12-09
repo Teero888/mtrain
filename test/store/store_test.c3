@@ -78,6 +78,18 @@ fn void settings_roundtrip_and_fallbacks() @test
 	assert(u.fps_cap == 2000, "clamped");
 	assert(u.ramp_min == 90 && u.ramp_max == 90, "max never below min");
 	assert(u.colors.accent.pack() == store::default_colors().accent.pack(), "bad colour keeps default");
+	// D390: a saved colour still at its old default takes the new (osu!) one; a picked one stays.
+	f = file::open(store::settings_path(tmem, dir), "wb")!!;
+	f.write("[theme]\njudge_perfect = #338cedff\njudge_meh = #9887ef\nbad = #ff5a5aff\njudge_good = #010203ff\n")!!;
+	f.close()!!;
+	Settings m;
+	m.load(dir);
+	defer m.free_strings();
+	ThemeColors d = store::default_colors();
+	assert(m.colors.judge_perfect.pack() == d.judge_perfect.pack() && d.judge_perfect.pack() == gfx::rgba(153, 238, 255).pack());
+	assert(m.colors.judge_meh.pack() == d.judge_meh.pack(), "#rrggbb without alpha counts too");
+	assert(m.colors.bad.pack() == gfx::rgba(237, 17, 33).pack());
+	assert(m.colors.judge_good.pack() == gfx::rgba(1, 2, 3).pack(), "a colour the user picked stays");
 }
 
 fn void csv_quoting_and_partial_lines() @test

@@ -32,8 +32,7 @@ const double SIGHT_POP_S = 1.3;      // a hit's time stays up this long
 const double SIGHT_WRONG_S = 0.35;   // a wrong key tints the note this long
 const int SIGHT_TRAIL = 10;          // hits shown under the staff
 const int SIGHT_WORST = 5;           // slowest prompts on the results
-const double SIGHT_FAST_MS = 800;    // PV: green below, yellow below SIGHT_SLOW_MS, red above
-const double SIGHT_SLOW_MS = 1600;
+const double[4] SIGHT_STEP_MS = { 400, 600, 800, 1600 }; // D391: Perfect, Great, Good, Meh below these, then Miss
 const double SIGHT_GLIDE_S = 0.15;   // D374: the row's glide to the next note
 const float SIGHT_NOTE_GAP = 1.0f;   // D379: the least room between a note's symbols and the next one's, staff spaces
 const float SIGHT_GHOST_GAP = 1.6f;  // D306: a wrong key's ghost this far right of the note (room for its accidental)
@@ -548,11 +547,18 @@ fn bool hit_worse(sight::Hit* a, sight::Hit* b)
 	return a.ms > b.ms;
 }
 
+<* D391: an answer's speed in the judgement colours; more than one try is a Miss. *>
 fn Color App.sight_ms_color(&self, double ms, int attempts)
 {
-	Theme* t = &self.ui.theme;
-	if (attempts > 1 || ms >= SIGHT_SLOW_MS) return t.bad;
-	return ms < SIGHT_FAST_MS ? t.good : t.judge_good;
+	Judgement[4] steps = { PERFECT, GREAT, GOOD, MEH };
+	if (attempts <= 1)
+	{
+		foreach (i, limit : SIGHT_STEP_MS)
+		{
+			if (ms < limit) return self.judge_colour(steps[i]);
+		}
+	}
+	return self.judge_colour(MISS);
 }
 
 // ---------------------------------------------------------------------------------------------

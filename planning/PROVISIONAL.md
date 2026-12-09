@@ -919,10 +919,10 @@ parts of PV177-PV179 no longer apply.)
   step 2).
 - `--play-start play` (right hand Play, left Listen) and `--play-bot` (presses the notes with made-up errors) for the
   self-test shot `play-judged`.
-- **PV199 Judgement colours** (replacing PV195's first ones): Perfect blue `#338ced`, Great aqua `#00a888`, Good amber
-  `#d28e05`, Meh violet `#9887ef`, Miss the theme's red; picked so that neighbouring judgements stay apart for
-  colour-blind players too (checked with a palette validator against the dark background; the labels carry the
-  rest). Still editable in Settings.
+- **PV199 Judgement colours** (replacing PV195's first ones; **replaced by D390: osu!'s colours**): Perfect blue
+  `#338ced`, Great aqua `#00a888`, Good amber `#d28e05`, Meh violet `#9887ef`, Miss the theme's red; picked so that
+  neighbouring judgements stay apart for colour-blind players too (checked with a palette validator against the dark
+  background; the labels carry the rest). Still editable in Settings.
 
 ## Milestone 3 step 2: the results screen (D79, D232, D254-D257; 2026-11-26)
 
@@ -1135,7 +1135,7 @@ parts of PV177-PV179 no longer apply.)
 - **PV242 The round screen:** "Get ready…" 1.2 s; the prompt engraved by the real engraver (a bar of whole notes, no
   time signature) up to 26 px per staff space; the hit pop-up (ms, "first try" / "N tries") in its own band above,
   rising and fading over 1.3 s; colours: green under 800 ms, yellow under 1600 ms, red from 1600 ms or after a wrong
-  key; a wrong key tints the prompt red for 0.35 s and puts "try N" under it; the trail: the last 10 hits (notes,
+  key (**replaced by D391:** the judgement colours in five steps); a wrong key tints the prompt red for 0.35 s and puts "try N" under it; the trail: the last 10 hits (notes,
   ms, ×attempts) with a colour bar. UI sounds: click on a hit, the combo-break blip on a wrong key.
 - **PV243 Ghosts (D306):** each wrong key of the prompt as a red notehead (with ledger lines and an accidental when
   the key needs one) 3.8 staff spaces right of the prompt, up to three side by side, fading over 1.2 s (as D131);
@@ -1588,3 +1588,10 @@ fork's master, which is 172 commits further) and mtrain's side of it.
   ("Hungarian_Rhapsody_No2_in_C-shar….musicxml"); when not even "…" and the extension fit, nothing is shown.
 - **PV368 The name:** the library entry's `original_name` (the name it was imported with; the library copy has the same
   name).
+
+## osu!'s judgement colours (D390; 2026-12-09)
+
+- **PV369 Replacing the old defaults:** after the theme is read (settings.ini, then the profile's), Bad, Perfect, Great,
+  Good and Meh are each replaced by the new default when they equal the old one exactly (`ThemeColors.replace_old_defaults`,
+  alpha included; a `#rrggbb` without alpha counts as opaque). The file is rewritten with the new colours on the next
+  save. Not shown anywhere; Settings' Default buttons give the new colours too.
