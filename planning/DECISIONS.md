@@ -39,7 +39,7 @@ It was written for future AI agents (and humans) starting without any chat histo
    and axis D269 (built); what a Wait run times and how it plays is D272–D274 (built);
    playtime and attempts are D275–D280 (built); the German translation is
    D281–D285 (built). The Android port (D323–D338): desktop moved from GLFW to SDL3 behind mtrain's own layer (built); the Android build (scripts/android/build.sh) and its choices are PV272–PV289; it runs on the owner's phone (round 78, D339). 32-bit ARM (armeabi-v7a) is D367–D372 (round 86): every build uses the c3c fork with the android-arm target (git@github.com:Teero888/c3c.git, branch android-arm), see PV342–PV347. Sight-reading as a scrolling row of notes is D373–D379 (round 87, built; PV349–PV358); its Listen mode D380–D386
-   and the Size slider D387 (round 88, built; PV359–PV365).
+   and the Size slider D387, the note heard let go at a key D388 (round 88, built; PV359–PV365).
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -424,8 +424,9 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D383 | A wrong key while listening | **Red ghost + higher/lower:** the key played as a fading red notehead at the point (D306), and "higher" or "lower" beside "try N" saying which way the note is (nothing for a key inside a chord's span) |
 | D384 | How a listening round starts | **A reference first:** the key's tonic (C without a key signature), from middle C up on the treble and grand staff, from C3 up on the bass staff, played and written on the staff (named "reference"); not timed or counted |
 | D385 | A listening note's time | **From when it is heard:** from being played plus the calibrated audio offset (D72) to the hit |
-| D386 | How a note heard sounds | **Like a struck key:** played and let ring 1.5 s, then let go, on a channel of its own so the player's keys don't cut it off |
+| D386 | How a note heard sounds (changed by D388) | **Like a struck key:** played and let ring 1.5 s, then let go, on a channel of its own so the player's keys don't cut it off |
 | D387 | The sheet's size while playing (owner: "i think the scale of the sheet should also be able to be controlled while playing, not just in the settings") | **A Size slider in sight-reading's top bar,** beside Spacing (40–300 %), applied at once; it is D138's size, shared with Settings and the play screen (and the zoom keys) |
+| D388 | The note heard and the keys played (owner: "the sound of me playing and mixes the with the played sound. how to solve this correctly"; changes D386) | **Cut when you play:** the note heard rings up to 1.5 s but is let go (its release, as a key let go) the moment any key is pressed, so you listen, then answer; your keys always sound |
 
 ---
 
@@ -1234,6 +1235,8 @@ Owner, during the round: "i think the scale of the sheet should also be able to 
 the settings" (Ctrl+= / Ctrl+- already zoomed everywhere, with nothing on screen) → D387.
 - **D387 Where:** **Sight-reading's top bar (rec)** · Also the play screen's control bar.
 - **D387 Shared:** **One size everywhere (rec)** · Sight-reading's own.
+Owner, trying Listen: "the sound of me playing and mixes the with the played sound. how to solve this correctly" → D388.
+- **D388:** **Cut it when you play (rec)** · Mute keys while it rings · Shorter note · Different instrument.
 
 ## 4. Pending proposals
 

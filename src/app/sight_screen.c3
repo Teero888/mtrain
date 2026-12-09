@@ -41,9 +41,9 @@ const float SIGHT_GHOST_W = 1.6f;    // the ghost's notehead with its ledger lin
 const float SIGHT_SPACING_MIN = 3;   // D379: the spacing slider's range, staff spaces from note to note
 const float SIGHT_SPACING_MAX = 9;
 const float SIGHT_SPACING_DEFAULT = 4.5f;
-const char SIGHT_CHANNEL = play::CHANNEL_RIGHT; // D386: the notes heard, on a channel of their own (the keys can't cut them)
+const char SIGHT_CHANNEL = play::CHANNEL_RIGHT; // D386: the notes heard, on a channel of their own
 const char SIGHT_VELOCITY = 90;
-const double SIGHT_RING_S = 1.5;     // D386: a note heard rings this long, then is let go
+const double SIGHT_RING_S = 1.5;     // D386: a note heard rings this long, then is let go (D388: or at the next key)
 const double SIGHT_REF_S = 1.6;      // D384: from the reference to the first note
 const double SIGHT_NEXT_S = 0.5;     // from a note found to the next one heard
 
@@ -460,7 +460,7 @@ fn void App.sight_release(&self)
 	}
 }
 
-<* Every note heard let go at once (a round left or restarted). *>
+<* Every note heard let go at once (a round left or restarted; D388: a key pressed). *>
 fn void App.sight_silence(&self)
 {
 	if (self.audio) self.audio.channel_notes_off(SIGHT_CHANNEL);
@@ -479,6 +479,7 @@ fn void App.sight_midi(&self, MidiEvent* ev)
 		return;
 	}
 	if (!ev.is_note_on()) return;
+	if (ss.tone_count) self.sight_silence();
 	if (ss.phase != RUN)
 	{
 		ss.round.key_up(ev.data1); // nothing counts outside the round (and nothing stays held)
