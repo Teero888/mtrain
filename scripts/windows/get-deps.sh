@@ -26,6 +26,14 @@ fetch() { # url file sha256
 	[[ -f $work/$2 ]] || curl -fsSL -o "$work/$2" "$1"
 	echo "$3  $work/$2" | sha256sum -c --quiet -
 }
+# Git Bash doesn't always come with unzip (GitHub's Windows runners lost it); Windows' own tar.exe reads zips too.
+extract() { # zip folder
+	if command -v unzip > /dev/null; then
+		unzip -q "$1" -d "$2"
+	else
+		"$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/System32/tar.exe" -xf "$1" -C "$2"
+	fi
+}
 
 fetch "https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL3-devel-$SDL_VERSION-VC.zip" \
 	"SDL3-devel-$SDL_VERSION-VC.zip" $SDL_SHA256
@@ -34,8 +42,8 @@ fetch "https://github.com/FluidSynth/fluidsynth/releases/download/v$FS_VERSION/$
 
 rm -rf "$prefix" "$work/x"
 mkdir -p "$prefix/include" "$prefix/lib" "$prefix/bin" "$work/x"
-unzip -q "$work/SDL3-devel-$SDL_VERSION-VC.zip" -d "$work/x"
-unzip -q "$work/$fs_name.zip" -d "$work/x"
+extract "$work/SDL3-devel-$SDL_VERSION-VC.zip" "$work/x"
+extract "$work/$fs_name.zip" "$work/x"
 sdl=$work/x/SDL3-$SDL_VERSION
 cp -r "$sdl/include/SDL3" "$prefix/include/"
 cp "$sdl/lib/$arch/SDL3.lib" "$prefix/lib/"

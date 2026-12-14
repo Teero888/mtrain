@@ -1630,3 +1630,5 @@ fork's master, which is 172 commits further) and mtrain's side of it.
 - **PV378 Space (D402):** fixed, like Delete and Ctrl+D there, not in Bindings. Only while the search field has the
   keyboard; held down it counts once. A preview that has played to its end starts again (the button too; before, it
   took two presses).
+- **PV379 Windows' dependencies:** `get-deps.sh` unpacks with Windows' own tar.exe where Git Bash has no unzip (GitHub's
+  runners).
