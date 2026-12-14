@@ -179,7 +179,10 @@ fn double Timeline.sec_at(&self, long tick)
 }
 
 <* Play tick at song seconds (fractional ticks are rounded). *>
-fn long Timeline.tick_at(&self, double sec)
+fn long Timeline.tick_at(&self, double sec) => (long)math::round(self.tick_pos_at(sec));
+
+<* Where song seconds are in play ticks, between two ticks too: for what moves with the music (the sheet). *>
+fn double Timeline.tick_pos_at(&self, double sec)
 {
 	sz n = self.knots.len();
 	if (n == 0) return 0;
@@ -198,10 +201,10 @@ fn long Timeline.tick_at(&self, double sec)
 		}
 	}
 	Knot a = self.knots[lo];
-	if (lo + 1 >= n || sec <= a.sec) return a.tick + (long)math::round((sec - a.sec) / self.last_rate());
+	if (lo + 1 >= n || sec <= a.sec) return (double)a.tick + (sec - a.sec) / self.last_rate();
 	Knot b = self.knots[lo + 1];
-	if (b.sec == a.sec) return a.tick;
-	return a.tick + (long)math::round((double)(b.tick - a.tick) * (sec - a.sec) / (b.sec - a.sec));
+	if (b.sec == a.sec) return (double)a.tick;
+	return (double)a.tick + (double)(b.tick - a.tick) * (sec - a.sec) / (b.sec - a.sec);
 }
 
 fn double Timeline.last_rate(&self)

@@ -843,3 +843,6 @@ fn WaitChord* Session.current_chord(&self) => self.waiting() && self.has_chord()
 
 <* Play tick at the playhead. *>
 fn long Session.tick(&self) => self.tl.tick_at(math::max(self.pos, 0.0));
+
+<* The same between two ticks: for drawing where the music is. *>
+fn double Session.tick_pos(&self) => self.tl.tick_pos_at(math::max(self.pos, 0.0));

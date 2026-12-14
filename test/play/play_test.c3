@@ -1387,3 +1387,29 @@ fn void backing_parts_play_along() @test
 	}
 	assert(prog_strings == 49 && prog_drums == 0 && kit && bent, "%d %d", prog_strings, prog_drums);
 }
+
+<*
+ A MusicXML file may have as few as 1 or 2 ticks a quarter: the sheet still glides between them (it used to jump from
+ tick to tick, twice a beat).
+*>
+fn void coarse_ticks_glide() @test
+{
+	Score s;
+	defer s.free();
+	s.init(MUSICXML, 2);
+	s.tempos.push({ 0, 60e6 / 60 });
+	s.measures.push({ .tick = 0, .length = 8, .time = { 4, 4 }, .number = "1".copy(mem), .ending = "".copy(mem) });
+	s.notes.push({ .tick = 0, .duration = 8, .perf_duration = 8, .midi = 60, .velocity = 70, .hand = RIGHT, .staff = 1, .voice = 1 });
+	finish(&s);
+	Timeline tl;
+	tl.build(&s, false);
+	defer tl.free();
+	assert(tl.tick_at(0.6) == 1 && math::abs(tl.tick_pos_at(0.6) - 1.2) < 1e-9, "%f", tl.tick_pos_at(0.6));
+	double last = tl.tick_pos_at(0);
+	for (int frame = 1; frame < 120; frame++)
+	{
+		double pos = tl.tick_pos_at(frame / 60.0);
+		assert(math::abs(pos - last - 2 / 60.0) < 1e-9, "the same way on every frame: frame %d moved %f", frame, pos - last);
+		last = pos;
+	}
+}

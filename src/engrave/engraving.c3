@@ -268,23 +268,26 @@ fn sz Engraving.first_visible(&self, float x)
 }
 
 <* x of a playback tick, interpolated between columns. *>
-fn float Engraving.x_at(&self, long play_tick)
+fn float Engraving.x_at(&self, long play_tick) => self.x_at_pos((double)play_tick);
+
+<* The same between two ticks: what moves has to use this, as a file may have as few as 1 or 2 ticks a quarter. *>
+fn float Engraving.x_at_pos(&self, double play_tick)
 {
 	sz n = self.columns.len();
 	if (n == 0) return 0;
-	if (play_tick <= self.columns[0].play_tick) return self.columns[0].x;
-	if (play_tick >= self.columns[n - 1].play_tick) return self.columns[n - 1].x;
+	if (play_tick <= (double)self.columns[0].play_tick) return self.columns[0].x;
+	if (play_tick >= (double)self.columns[n - 1].play_tick) return self.columns[n - 1].x;
 	sz lo = 0;
 	sz hi = n - 1;
 	while (hi - lo > 1)
 	{
 		sz mid = (lo + hi) / 2;
-		if (self.columns[mid].play_tick <= play_tick) { lo = mid; } else { hi = mid; }
+		if ((double)self.columns[mid].play_tick <= play_tick) { lo = mid; } else { hi = mid; }
 	}
 	Column a = self.columns[lo];
 	Column b = self.columns[hi];
 	if (b.play_tick == a.play_tick) return a.x;
-	return a.x + (b.x - a.x) * (float)(play_tick - a.play_tick) / (float)(b.play_tick - a.play_tick);
+	return a.x + (b.x - a.x) * (float)((play_tick - (double)a.play_tick) / (double)(b.play_tick - a.play_tick));
 }
 
 <*
@@ -293,8 +296,8 @@ fn float Engraving.x_at(&self, long play_tick)
 *>
 fn float head_middle() => Sym.NOTEHEAD_BLACK.width() / 2;
 
-<* D392: where the playhead is at a playback tick. *>
-fn float Engraving.playhead_x(&self, long play_tick) => self.x_at(play_tick) + head_middle();
+<* D392: where the playhead is at a playback tick (fractional, so it glides). *>
+fn float Engraving.playhead_x(&self, double play_tick) => self.x_at_pos(play_tick) + head_middle();
 
 <* Playback tick at engraving x (the inverse of x_at), interpolated between columns. *>
 fn long Engraving.tick_at_x(&self, float x)

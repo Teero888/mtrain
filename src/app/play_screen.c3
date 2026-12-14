@@ -851,7 +851,7 @@ fn void App.draw_play_sheet(&self, gfx::Rect area)
 	float sp = h / 3 / nominal_h * self.settings.sheet_zoom;
 	float playhead = area.x + area.w / 3;
 	float oy = area.y + area.h / 2 - staff_h / 2 * sp;
-	long tick = p.tl.tick_at(math::max(self.play_view_pos(), 0.0)); // D72: the visual offset
+	double tick = p.tl.tick_pos_at(math::max(self.play_view_pos(), 0.0)); // D72: the visual offset
 	// D183: with the symbol info open the view (playhead included) may be moved left.
 	p.info_shift += (p.info_shift_target - p.info_shift) * (1 - math::exp(-12 * u.dt));
 	if (math::abs(p.info_shift_target - p.info_shift) < 0.3f) p.info_shift = p.info_shift_target;
@@ -860,7 +860,7 @@ fn void App.draw_play_sheet(&self, gfx::Rect area)
 	bool over_info = p.info_anim > 0 && u.mouse_over(info_rect);
 	// D243: while paused (and after the run) a click on a symbol (without dragging) explains it (D178).
 	bool on_sheet = p.panel != NONE && !over_info && u.mouse_over(area) && !u.mouse_over(self.play_panel_rect());
-	float ox_view = playhead - e.playhead_x(math::max(tick, 0L)) * sp; // D392; without the glide
+	float ox_view = playhead - e.playhead_x(math::max(tick, 0.0)) * sp; // D392; without the glide
 	if (p.info_open && p.info_place)
 	{
 		p.info_shift_target = self.info_shift_for(area, ox_view, sp);

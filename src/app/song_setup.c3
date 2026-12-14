@@ -614,7 +614,7 @@ fn void App.draw_sheet_preview(&self, gfx::Rect r)
 	SongSelect* ss = &self.songs;
 	if (!p.preview_manual && !p.marking && p.edge_drag == 0 && ss.has_session && ss.ses.state == RUNNING)
 	{
-		float line = e.playhead_x(math::max(ss.ses.tick(), 0L));
+		float line = e.playhead_x(math::max(ss.ses.tick_pos(), 0.0));
 		if (line < p.preview_x + p.preview_w * 0.1f || line > p.preview_x + p.preview_w * 0.9f || p.preview_follow)
 		{
 			p.preview_follow = true;
@@ -670,7 +670,7 @@ fn void App.draw_sheet_preview(&self, gfx::Rect r)
 	// Where the preview plays.
 	if (ss.has_session && ss.ses.state == RUNNING)
 	{
-		float px = ox + e.playhead_x(math::max(ss.ses.tick(), 0L)) * sp;
+		float px = ox + e.playhead_x(math::max(ss.ses.tick_pos(), 0.0)) * sp;
 		self.r.rect({ px - 1, oy + (e.top - 0.5f) * sp, 2, (e.bottom - e.top + 1) * sp }, u.theme.accent.with_alpha(0.6f));
 	}
 	self.r.pop_clip();

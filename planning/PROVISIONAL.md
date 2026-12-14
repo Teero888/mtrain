@@ -1619,3 +1619,11 @@ fork's master, which is 172 commits further) and mtrain's side of it.
   meanwhile.
 - **PV376 Storage:** `hidden = 0-4` in the profile's [sight]; sight.csv got a 16th column `hidden` (0 in Listen
   rounds); rows without it (all rounds so far) have none hidden, so the charts so far stay as they are.
+
+## A choppy sheet, Space for the preview, unzip on Windows (D402; 2026-12-14)
+
+- **PV377 Gliding between ticks:** the sheet's place was rounded to whole ticks. A MusicXML file may have 1 or 2 ticks a
+  quarter (its `divisions`), so the sheet jumped once or twice a beat; MIDI files have hundreds. What moves is now placed
+  between ticks (`Timeline.tick_pos_at`, `Engraving.x_at_pos`): the play screen and song select's preview line. Still on
+  whole ticks: where a wrong key's ghost is drawn in a run in tempo and where a click on the preview starts it (at most
+  a quarter beat off with 2 ticks a quarter). Alternative: more ticks for such files on import.
