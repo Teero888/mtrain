@@ -5,7 +5,8 @@
  played left to right; each must be played on its exact keys (D298); the time to it (from the previous note played,
  the first from the row appearing, D376) and the attempts it took are measured (D299: a wrong key is one more attempt,
  the note stays). In the Listen mode (D380) each note is played to be heard instead, timed from when it sounds
- (D385), after a reference note (D384). Notes the player is slow on or misses come up more often (D300), remembered
+ (D385), after a reference note (D384). Reading, the next notes to play can be hidden (D397), to be played from
+ memory. Notes the player is slow on or misses come up more often (D300), remembered
  across rounds in sight_notes.csv; every round is kept in sight.csv (D304).
  This module has no UI: the screen is src/app/sight_screen.c3.
 *>
@@ -36,6 +37,7 @@ enum Mode : char (String key)
 }
 
 const int MAX_CHORD = 4;
+const int MAX_HIDDEN = 4; // D397
 
 struct Setup
 {
@@ -46,7 +48,11 @@ struct Setup
 	int chord;            // notes per prompt: 1 = single notes, 2-4 chords (D297)
 	int span;             // a chord's widest interval in semitones (7 = a fifth ... 16 = a tenth)
 	int length;           // prompts per round (the row's length, D373)
+	int hidden;           // D397: reading, this many prompts from the one to play on are invisible (0 = none)
 }
+
+<* D397: how many prompts are hidden: only in the Read mode (listening, none is shown before it is found anyway). *>
+fn int Setup.hidden_notes(&self) => self.mode == READ ? self.hidden : 0;
 
 const Setup DEFAULT_SETUP = { .mode = READ, .clef = TREBLE, .lo = 60, .hi = 84, .acc = NATURALS, .chord = 1, .span = 12, .length = 30 };
 
@@ -539,9 +545,9 @@ fn double median(double[] v)
 // ---------------------------------------------------------------------------------------------
 // D304: finished rounds
 
-const String[15] ROUND_HEADER = {
+const String[16] ROUND_HEADER = {
 	"time", "clef", "lo", "hi", "accidentals", "chord", "span", "length", "fifths",
-	"avg_ms", "median_ms", "first_try", "total_s", "notes", "mode",
+	"avg_ms", "median_ms", "first_try", "total_s", "notes", "mode", "hidden",
 };
 
 struct RoundRecord
@@ -574,13 +580,13 @@ fn RoundRecord Round.record(&self, long time)
 }
 
 <*
- Rounds with the same setup are compared (the history chart, D304), the mode included (D380); the key of a
- key-signature round is not part of it.
+ Rounds with the same setup are compared (the history chart, D304), the mode (D380) and the hidden notes (D401)
+ included; the key of a key-signature round is not part of it.
 *>
 fn bool Setup.same(&self, Setup* o)
 {
 	return self.mode == o.mode && self.clef == o.clef && self.lo == o.lo && self.hi == o.hi && self.acc == o.acc && self.chord == o.chord &&
-	       (self.chord == 1 || self.span == o.span) && self.length == o.length;
+	       (self.chord == 1 || self.span == o.span) && self.length == o.length && self.hidden_notes() == o.hidden_notes();
 }
 
 fn void? append_round(String data_dir, RoundRecord* r)
@@ -588,12 +594,12 @@ fn void? append_round(String data_dir, RoundRecord* r)
 	@pool()
 	{
 		Setup* s = &r.setup;
-		String[15] f = {
+		String[16] f = {
 			string::tformat("%d", r.time), s.clef.key[11..], string::tformat("%d", s.lo), string::tformat("%d", s.hi),
 			s.acc.key[10..], string::tformat("%d", s.chord), string::tformat("%d", s.span), string::tformat("%d", s.length),
 			string::tformat("%d", r.fifths), string::tformat("%.1f", r.avg_ms), string::tformat("%.1f", r.median_ms),
 			string::tformat("%d", r.first_try), string::tformat("%.2f", r.total_s), string::tformat("%d", r.notes),
-			s.mode.key[11..],
+			s.mode.key[11..], string::tformat("%d", s.hidden_notes()),
 		};
 		store::csv_append(paths::join(tmem, data_dir, "sight.csv"), &ROUND_HEADER, &f)!;
 	};
@@ -623,6 +629,8 @@ fn RoundRecord? parse_round(String[] row) @private
 	r.notes = row[13].to_int()!;
 	// D380: rounds from before the Listen mode have no mode: read.
 	if (row.len > 14) foreach (m : Mode::values) if (m.key[11..] == row[14]) r.setup.mode = m;
+	// D397: rounds from before the hidden notes have none.
+	if (row.len > 15) r.setup.hidden = row[15].to_int()!;
 	return r;
 }
 

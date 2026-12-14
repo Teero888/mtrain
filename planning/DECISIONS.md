@@ -43,6 +43,7 @@ It was written for future AI agents (and humans) starting without any chat histo
    The file name on song select's piece cards is D389 (round 89, built; PV366–PV368).
    osu!'s judgement colours are D390 and sight-reading's speed in them D391 (round 90, built; PV369).
    The playhead through the middle of the noteheads is D392, silent keys in the calibration wizard D393 (round 91, built; PV370–PV372).
+   Hidden notes in sight-reading are D397–D401 (round 92, built; PV373–PV376).
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -435,6 +436,11 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D391 | Sight-reading's speed as grades (owner: "why do i not get S speed in the sightreading" … "we already have grading, they are literally colored"; replaces PV242's three colours) | **The five judgement colours:** a first-try answer under 400 ms is Perfect, under 600 Great, under 800 Good, under 1600 Meh; from 1600 ms or after a wrong key Miss's red. Colour only, no word (the pop-up, the trail, the slowest notes and the results' average) |
 | D392 | Where the playhead meets a note (owner: "i hit the notes dead center and get a meh or other, and it's inconsistent"; makes D129, D253 precise) | **The middle of the notehead:** when a note is due the line goes through the middle of its notehead (before, it touched the left edge, so a press on the middle came late by as much as the sheet took to move half a notehead: 17–186 ms in the first bars of the Hungarian Rhapsody No. 2). On the play screen and in song select's preview; the judging itself is unchanged |
 | D393 | The player's keys during the calibration wizard (D72, D262) | **Silent while a part runs:** heard late (a Bluetooth output), one's own taps would pull the tapping off the click or the flash |
+| D397 | Vanishing notes in sight-reading (owner: "add a configuration where you can choose how many notes are invisible"; to train reading ahead and remembering) | **A setup row, Hidden notes: Off / 1 / 2 / 3 / 4** (reading only): the note to play and the next ones up to that count are invisible, the ones after them shown; at each note played the next one vanishes |
+| D398 | The start of a round with hidden notes (owner: "it gives you a 3s grace where all notes are visible, and then the first X notes go invisible") | **Look only, then go:** the whole row for 3 s with a 3-2-1 countdown in place of "Get ready"; keys don't count yet; then the first notes vanish and the first note's time starts |
+| D399 | A wrong key on a hidden note (no hints, D305) | **Shown until played:** the note comes back (tinted as now), still a miss; the other hidden notes stay hidden |
+| D400 | Hidden notes once played | **Stay invisible:** nothing left of the notes still to come (without hidden notes they are dimmed as before, D374) |
+| D401 | Rounds with hidden notes in the statistics | **Chart apart, notes shared:** rounds are compared only with the same number of hidden notes; each note's time and misses feed the one list that picks the weak notes (D300) |
 
 ---
 
@@ -1274,6 +1280,16 @@ due. No offset can make up for that, as the sheet moves at a different speed at 
 - **D393 Wizard:** **The player's keys silent** while it measures.
 Open: a run that starts right on a note has it due the moment the sheet starts to move (D242's silent lead-in), and a press
 a little early, still in the lead-in, isn't taken.
+
+### Round 92 (2026-12-14): vanishing notes in sight-reading
+Owner asked what trains sight-reading better than the trainer ("all options are open, even crazy sounding things"); of the
+ideas picked vanishing notes: "in the sight reading trainer, add a configuration where you can choose how many notes are
+invisible, then when you start the sight reading trainer it gives you a 3s grace where all notes are visible, and then the
+first X notes go invisible." (D394-D396 are skipped: those numbers were used for work that isn't in this repository.)
+- **D399 Wrong key:** **Show it until played (rec)** · Flash it briefly · Stay hidden.
+- **D398 Grace:** **Look only, then go (rec)** · Can start early · After "Get ready".
+- **D400 Played notes:** Comes back dimmed (rec) · **Stays invisible**.
+- **D401 Statistics:** **Chart apart, notes shared (rec)** · Both apart · All together.
 
 ## 4. Pending proposals
 

@@ -211,3 +211,29 @@ fn void rounds_keep_the_mode() @test
 	assert(all[0].setup.mode == READ && all[1].setup.mode == LISTEN);
 	assert(!all[0].setup.same(&all[1].setup), "a mode is compared only with itself");
 }
+
+<*
+ D397, D401: the hidden notes are kept with a round (rounds from before have none) and only rounds with as many are
+ compared; listening, nothing is hidden; a note read from memory feeds the same statistics as one seen.
+*>
+fn void rounds_keep_the_hidden_notes() @test
+{
+	String dir = fresh_dir("sight-hidden");
+	String path = string::tformat("%s/sight.csv", dir);
+	file::save(path, "time,clef,lo,hi,accidentals,chord,span,length,fifths,avg_ms,median_ms,first_try,total_s,notes,mode\n"
+	                 "5,treble,60,84,naturals,1,12,30,0,900.0,850.0,20,40.00,30,read\n")!!;
+	RoundRecord r = { .time = 99, .setup = sight::DEFAULT_SETUP, .avg_ms = 700, .notes = 30 };
+	r.setup.hidden = 2;
+	sight::append_round(dir, &r)!!;
+	RoundRecord[] all = sight::load_rounds_temp(dir);
+	assert(all.len == 2, "%d", all.len);
+	assert(all[0].setup.hidden == 0 && all[1].setup.hidden == 2);
+	assert(!all[0].setup.same(&all[1].setup), "rounds with hidden notes are compared apart");
+	assert(all[1].setup.same(&r.setup));
+	Setup plain = sight::DEFAULT_SETUP;
+	assert(sight::stat_key(&&sight::make_pitch(0, 0, 4, 1), &r.setup) == sight::stat_key(&&sight::make_pitch(0, 0, 4, 1), &plain), "one list of notes");
+	Setup listen = r.setup;
+	listen.mode = LISTEN;
+	plain.mode = LISTEN;
+	assert(listen.hidden_notes() == 0 && listen.same(&plain), "listening ignores them");
+}

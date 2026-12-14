@@ -173,6 +173,25 @@ for shot in sight-run sight-results; do
 		fail=1
 	fi
 done
+# Hidden notes (D397): the look at the whole row (D398), then the next two notes vanished and a wrong key.
+for shot in sight-look sight-hidden; do
+	log="build/shots/$shot.log"
+	frames=60
+	[[ $shot == sight-hidden ]] && frames=560 # (about 140 a second: past the 3 s look)
+	# Fresh folders each time: the first start moves [sight] into the profile (D310).
+	rm -rf "$xdg/config-hidden" "$xdg/data-hidden"
+	mkdir -p "$xdg/config-hidden/mtrain"
+	printf '[sight]\nclef = treble\nlowest = C4\nhighest = C6\naccidentals = written\nchord = 1\nlength = 10\nhidden = 2\n' \
+		> "$xdg/config-hidden/mtrain/settings.ini"
+	if XDG_CONFIG_HOME="$PWD/$xdg/config-hidden" XDG_DATA_HOME="$PWD/$xdg/data-hidden" XDG_CACHE_HOME="$PWD/$xdg/cache" \
+	   xvfb-run -a -s "-screen 0 1280x720x24" "$bin" --selftest sight --sight-start --sight-bot --frames "$frames" \
+	   --screenshot "build/shots/$shot.png" >"$log" 2>&1 && ! grep -q '^layout:' "$log"; then
+		echo "ok    $shot"
+	else
+		echo "FAIL  $shot (see $log)"
+		fail=1
+	fi
+done
 # The run's bar opened with Enter (D212, D229): it stays open with the keyboard focus on its first control.
 log=build/shots/play-bar.log
 if XDG_CONFIG_HOME="$PWD/$xdg/config" XDG_DATA_HOME="$PWD/$xdg/data" XDG_CACHE_HOME="$PWD/$xdg/cache" \

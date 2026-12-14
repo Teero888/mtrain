@@ -7,7 +7,8 @@
  third in, gliding on to the next when it is played on its exact keys (D298); a wrong key is one more attempt (D299).
  The Spacing slider in the top bar sets how far apart the notes are (D379). Each note is timed from the previous one
  played (D376). In the Listen mode (D380) the notes are played to be heard, each once (D382), after a reference note
- (D384), and written on the staff once found (D381); a wrong key also says higher or lower (D383). A hit's time and attempts pop up above the staff with a trail of the last ones below (D303); the end
+ (D384), and written on the staff once found (D381); a wrong key also says higher or lower (D383). With hidden notes
+ (D397) the whole row is shown for 3 s, then the next notes to play vanish and are played from memory. A hit's time and attempts pop up above the staff with a trail of the last ones below (D303); the end
  of the round shows its numbers, the slowest notes and the history of rounds with the same setup (D304). The round
  logic is mtrain::sight.
 
@@ -22,12 +23,14 @@ import std::io, std::math, std::time, std::time::clock, std::collections::list;
 enum SightPhase : char
 {
 	SETUP,
-	READY,   // a moment before the first prompt
+	READY,   // a moment before the first prompt (D398: with hidden notes, the row shown to look at)
 	RUN,
 	RESULTS,
 }
 
 const double SIGHT_READY_S = 1.2;    // "Get ready" before the first prompt
+const double SIGHT_LOOK_S = 3;       // D398: instead, with hidden notes: the whole row to look at
+const double SIGHT_VANISH_S = 0.15;  // D397: a note vanishing fades out this long
 const double SIGHT_POP_S = 1.3;      // a hit's time stays up this long
 const double SIGHT_WRONG_S = 0.35;   // a wrong key tints the note this long
 const int SIGHT_TRAIL = 10;          // hits shown under the staff
@@ -240,6 +243,7 @@ struct SightScreen
 	Round round;
 	bool has_round;
 	double ready_until;    // UI time the first prompt appears
+	double run_at;         // UI time the round began (D397: the first notes vanish)
 	SightView view;        // D373: the round's row
 	float scroll_from;     // D374: the glide of the row (which note is at the point, a fraction while gliding) from, to,
 	float scroll_to;       // started at (UI time)
@@ -295,6 +299,7 @@ fn Setup App.sight_setup(&self)
 	s.chord = math::clamp(st.sight_chord, 1, sight::MAX_CHORD);
 	s.span = st.sight_span;
 	s.length = st.sight_length;
+	s.hidden = math::clamp(st.sight_hidden, 0, sight::MAX_HIDDEN);
 	return s;
 }
 
@@ -312,6 +317,7 @@ fn void App.sight_store(&self, Setup s)
 	st.sight_chord = s.chord;
 	st.sight_span = s.span;
 	st.sight_length = s.length;
+	st.sight_hidden = s.hidden;
 }
 
 fn void App.sight_fields(&self)
@@ -400,7 +406,7 @@ fn void App.sight_start(&self)
 	ss.wrong_at = -10;
 	ss.hit_at = -10;
 	ss.phase = READY;
-	ss.ready_until = gfx::time() + SIGHT_READY_S;
+	ss.ready_until = gfx::time() + (s.hidden_notes() ? SIGHT_LOOK_S : SIGHT_READY_S);
 	ss.ghosts.clear();
 	if (self.settings.ui_sounds && self.audio) self.audio.ui_sound(CONFIRM);
 }
@@ -611,7 +617,7 @@ fn void App.draw_sight_setup(&self)
 	Setup before = s;
 	u.begin_panel(left, i18n::tr("sight.setup"));
 	u.space(8);
-	String[*] row_keys = { "sight.mode", "sight.clef", "sight.range", "sight.accidentals", "sight.notes_at_once", "sight.span", "sight.length" };
+	String[*] row_keys = { "sight.mode", "sight.clef", "sight.range", "sight.accidentals", "sight.notes_at_once", "sight.span", "sight.hidden", "sight.length" };
 	float label_w = 0;
 	foreach (k : row_keys) label_w = math::max(label_w, u.font.measure(i18n::tr(k), u.theme.text_size));
 	label_w += 20;
@@ -694,6 +700,17 @@ fn void App.draw_sight_setup(&self)
 			if (s.span == semis) span = (int)i;
 		}
 		if (self.switch_row("##sight-span", &span_labels, &span)) s.span = spans[span];
+		u.end_row();
+	}
+	// D397: how many notes are hidden, from the one to play on (reading only).
+	if (s.mode == READ)
+	{
+		u.begin_row(row);
+		self.sight_row_label(i18n::tr("sight.hidden"), label_w);
+		String[sight::MAX_HIDDEN + 1] counts;
+		foreach (i, &c : counts) *c = i ? string::tformat("%d", i) : i18n::tr("sight.hidden_off");
+		int hidden = s.hidden;
+		if (self.switch_row("##sight-hidden", &counts, &hidden)) s.hidden = hidden;
 		u.end_row();
 	}
 	int[*] lengths = { 10, 20, 30, 50 };
@@ -918,9 +935,22 @@ fn void App.draw_sight_round(&self)
 	gfx::Rect staff = { 40, pop_y + 96, w - 80, math::max(120.0f, h - 150 - (pop_y + 96) - 40) };
 	if (ss.phase == READY)
 	{
-		u.text_in(&self.fonts.bold, i18n::tr("sight.get_ready"), staff, 40, t.text_dim, 0.5f);
-		if (now < ss.ready_until) return;
+		if (now < ss.ready_until)
+		{
+			if (!rd.setup.hidden_notes())
+			{
+				u.text_in(&self.fonts.bold, i18n::tr("sight.get_ready"), staff, 40, t.text_dim, 0.5f);
+				return;
+			}
+			// D398: the whole row to look at, the seconds left counted down where the pop-up comes.
+			self.sight_draw_row(staff, t.text);
+			String left = string::tformat("%d", (int)math::ceil(ss.ready_until - now));
+			u.text_in(&self.fonts.bold, left, { 0, pop_y + 20, w, 50 }, 44, t.text, 0.5f);
+			u.text_in(&self.fonts.semibold, i18n::tr("sight.get_ready"), { 0, pop_y + 68, w, 24 }, 17, t.text_dim, 0.5f);
+			return;
+		}
 		ss.phase = RUN;
+		ss.run_at = now;
 	}
 	if (self.opt.sight_bot) self.sight_bot_step();
 	if (ss.phase != RUN) return; // (the bot finished the round)
@@ -1007,6 +1037,24 @@ fn float SightScreen.scroll(&self, float target, double now)
 	return self.scroll_from + (self.scroll_to - self.scroll_from) * k;
 }
 
+<*
+ D397: with hidden notes, how much of the round's prompt k is seen, 0-1: the one to play and the next ones up to the
+ setup's count are invisible, each fading out as its turn comes (the first ones when the round begins); the one to
+ play comes back after a wrong key until it is played (D399); the ones played stay invisible (D400).
+*>
+fn float SightScreen.hidden_alpha(&self, int k, double now)
+{
+	Round* rd = &self.round;
+	int count = rd.setup.hidden_notes();
+	if (k >= rd.at + count) return 1;
+	if (k == rd.at && rd.attempts > 1) return 1;
+	bool begun = rd.hits.len() > 0;
+	// Vanishing now: the first ones at the start, then the newest hidden one at each hit (and one shown after a miss).
+	bool vanishing = begun ? k == rd.at + count - 1 || (k == rd.at - 1 && rd.hits[^1].attempts > 1) : true;
+	if (!vanishing) return 0;
+	return (float)math::clamp(1 - (now - (begun ? self.hit_at : self.run_at)) / SIGHT_VANISH_S, 0.0, 1.0);
+}
+
 <* The bar (prompt) of the engraved row that x lies in. *>
 fn int sight_bar_at(Engraving* e, float x)
 {
@@ -1048,7 +1096,8 @@ fn float[] SightView.note_xs(&self, float spacing, int room_at, float room)
  lines need it), the clef and key kept at the left, the notes scrolling past, spaced by the Spacing slider: the note
  to play at the point a third in (on a soft band, in `cur_ink`), gliding on when it is played; the ones played
  dimmed, the ones to come in the ink. No bar lines but the row's end. Listening (D381): the reference and the notes
- found, in the ink; the note to find and the ones after it not drawn; the band glows while a note sounds.
+ found, in the ink; the note to find and the ones after it not drawn; the band glows while a note sounds. With hidden
+ notes (D397) see SightScreen.hidden_alpha.
 *>
 fn void App.sight_draw_row(&self, gfx::Rect r, Color cur_ink)
 {
@@ -1065,6 +1114,7 @@ fn void App.sight_draw_row(&self, gfx::Rect r, Color cur_ink)
 	float notes_x = r.x + (v.has_head ? v.head.width : e.measures[0].x) * sp;
 	float point = math::max(r.x + r.w / 3, notes_x + 4 * sp);
 	bool listen = rd.setup.mode == LISTEN;
+	bool hidden = ss.phase == RUN && rd.setup.hidden_notes() > 0;
 	int at = math::clamp(rd.at + ss.row_off, 0, n - 1);
 	// Wrong keys open room after the note for their ghosts; it closes again once the note is played (listening, the
 	// ghosts are at the point: the next notes aren't drawn yet).
@@ -1114,6 +1164,12 @@ fn void App.sight_draw_row(&self, gfx::Rect r, Color cur_ink)
 		if (it.max_x + shift < x0 || it.min_x + shift > x1) continue;
 		if (listen && k >= at) continue; // D381: not heard yet, or not found
 		Color c = listen ? ink : (k < at ? dim : (k == at ? cur_ink : ink));
+		if (hidden && it.what != BARLINE)
+		{
+			float shown = ss.hidden_alpha(k, now);
+			if (shown <= 0) continue;
+			c = (k < at ? ink : c).fade(shown);
+		}
 		draw_item(&self.r, &self.fonts, e, it, ox + shift * sp, oy, sp, c);
 	}
 	if (listen && ss.row_off > 0)

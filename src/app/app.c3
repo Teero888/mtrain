@@ -306,7 +306,7 @@ fn void? App.init(&self)
 		if (self.opt.sight_start)
 		{
 			self.sight_start();
-			self.sight.ready_until = 0; // the first prompt at once
+			if (!self.sight.round.setup.hidden_notes()) self.sight.ready_until = 0; // the first prompt at once (D398: but the look at the row)
 		}
 	}
 	if (self.opt.pick_color.len)

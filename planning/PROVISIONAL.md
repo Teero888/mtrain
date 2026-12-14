@@ -1606,3 +1606,16 @@ fork's master, which is 172 commits further) and mtrain's side of it.
 - **PV372 Silent keys:** only new presses are kept from the synth (`Midi.keys_muted`, all MIDI backends); releases and the
   pedal still reach it, so nothing held from before goes on sounding. Only while a part runs, not on the wizard's first
   and last page. The first page says so ("Your keys make no sound meanwhile.").
+
+## Hidden notes in sight-reading (D397-D401; 2026-12-14)
+
+- **PV373 The choice:** a switch Off / 1 / 2 / 3 / 4 under the chord width, default Off, only shown in the Read mode
+  (Listen draws no note before it is found anyway; the setting is kept). With chords a hidden "note" is a whole chord.
+  Strings: Hidden notes / Off (German: Versteckte Noten / Aus).
+- **PV374 Vanishing:** a note fades out over 0.15 s, as long as the row's glide, with its accidental and ledger lines;
+  nothing marks its place. The band still shows where the note to play is, and the final bar line stays. A note shown
+  after a wrong key comes back at once and fades the same way when it is played.
+- **PV375 The countdown:** 3, 2, 1 where the hit pop-up comes, "Get ready…" small under it. Spacing and Size work
+  meanwhile.
+- **PV376 Storage:** `hidden = 0-4` in the profile's [sight]; sight.csv got a 16th column `hidden` (0 in Listen
+  rounds); rows without it (all rounds so far) have none hidden, so the charts so far stay as they are.
