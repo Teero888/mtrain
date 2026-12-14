@@ -667,10 +667,12 @@ fn void App.draw_sheet_preview(&self, gfx::Rect r)
 	self.draw_marked_bars(ox, oy, sp);
 	Color[5] inks = { ink, ink, ink, ink, ink };
 	draw_engraving_inks(&self.r, &self.fonts, e, ox, oy, sp, (r.x - ox) / sp, (r.right() - ox) / sp, inks);
-	// Where the preview plays.
-	if (ss.has_session && ss.ses.state == RUNNING)
+	// Where the preview plays; paused, where it goes on from.
+	bool playing = ss.has_session && ss.ses.state == RUNNING;
+	if (playing || ss.preview_paused)
 	{
-		float px = ox + e.playhead_x(math::max(ss.ses.tick_pos(), 0.0)) * sp;
+		double sec = playing ? ss.ses.pos : self.songs_preview_from(ss.paused_pos);
+		float px = ox + e.playhead_x(math::max(p.tl.tick_pos_at(math::max(sec, 0.0)), 0.0)) * sp;
 		self.r.rect({ px - 1, oy + (e.top - 0.5f) * sp, 2, (e.bottom - e.top + 1) * sp }, u.theme.accent.with_alpha(0.6f));
 	}
 	self.r.pop_clip();

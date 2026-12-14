@@ -1632,3 +1632,6 @@ fork's master, which is 172 commits further) and mtrain's side of it.
   took two presses).
 - **PV379 Windows' dependencies:** `get-deps.sh` unpacks with Windows' own tar.exe where Git Bash has no unzip (GitHub's
   runners).
+- **PV380 The line of a paused preview** (owner: "why does pausing the preview hide the play line"): it stays where the
+  preview goes on from: where it was paused, where the sheet was clicked since, or the start of the piece or the marked
+  bars. Before, it was only drawn while playing.

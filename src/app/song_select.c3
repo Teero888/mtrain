@@ -788,6 +788,9 @@ fn void App.songs_preview(&self)
 	self.songs_flush();
 }
 
+<* Where the preview plays from when asked for song second `at`: there, if that is in what it plays, or its start. *>
+fn double App.songs_preview_from(&self, double at) => at >= self.run_from() && at < self.run_to() ? at : self.run_from();
+
 <* D247: the preview plays the marked bars once (or the piece from its start); from `at` (song seconds) when given. *>
 fn void App.songs_restart_preview(&self, double at = -1)
 {
@@ -800,7 +803,7 @@ fn void App.songs_restart_preview(&self, double at = -1)
 	ss.has_session = true;
 	ss.ses.set_end(self.run_to());
 	double now = self.play_now();
-	ss.ses.start(now, at >= self.run_from() && at < self.run_to() ? at : self.run_from());
+	ss.ses.start(now, self.songs_preview_from(at));
 	p.preview_manual = false; // D317: the sheet follows it again
 	self.songs_flush();
 }
