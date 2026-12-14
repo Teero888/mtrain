@@ -13,8 +13,8 @@
  up / down (and Ctrl+P / Ctrl+N) move over the cards, groups' and pieces' (D293), Page Up / Page Down jump a group;
  nav right (Right, Ctrl+F) opens or closes the cursor's group (from one of its pieces: closes it), so does Enter on a
  group's card; nav left (Left, Ctrl+B) goes to the panel, where the menu directions navigate as on other screens;
- on a piece Enter plays; Ctrl+D marks a favourite, Delete (with an empty search) removes, Esc clears the search or goes back
- to the main menu.
+ on a piece Enter plays; Ctrl+D marks a favourite, Delete (with an empty search) removes, Space (with an empty search)
+ pauses and plays the preview (D402), Esc clears the search or goes back to the main menu.
 *>
 module mtrain::app;
 import mtrain::gfx, mtrain::ui, mtrain::library, mtrain::score, mtrain::i18n, mtrain::play, mtrain::audio, mtrain::store, mtrain::store::paths, mtrain::stats;
@@ -89,6 +89,7 @@ struct SongSelect
 	float seg_menu_x, seg_menu_y;
 	bool seg_renaming;     // the selected segment's chip is a name field
 	bool preview_paused;   // D318: the preview doesn't play (until unpaused; kept from piece to piece)
+	bool space_held;       // D402: the last Space was one held down (repeating)
 	double paused_pos;     // where it was paused (song seconds; -1 = from the start)
 	gfx::Rect[2] on_sheet; // the pause button and the bars' label, as last drawn (a press there isn't the sheet's)
 	DString edit_title;
@@ -804,10 +805,16 @@ fn void App.songs_restart_preview(&self, double at = -1)
 	self.songs_flush();
 }
 
-<* D318: the preview's pause button: pausing stops it where it is; playing goes on from there. *>
+<* D318: the preview's pause button, and Space (D402): pausing stops it where it is; playing goes on from there. Played
+   to its end, it plays again. *>
 fn void App.songs_toggle_preview(&self)
 {
 	SongSelect* ss = &self.songs;
+	if (!ss.preview_paused && ss.has_session && ss.ses.state == FINISHED)
+	{
+		self.songs_restart_preview();
+		return;
+	}
 	if (ss.preview_paused)
 	{
 		ss.preview_paused = false;
@@ -986,6 +993,32 @@ fn void App.songs_back(&self)
 	}
 }
 
+<*
+ D402 (owner: "add "space" as a keybind to pause/play the preview, right now space starts searching in the search
+ bar"): with an empty search Space pauses and plays the preview; the character doesn't reach the field. After other
+ letters it is typed as usual ("ode to joy"). Held down it counts once.
+*>
+fn void App.songs_space(&self)
+{
+	SongSelect* ss = &self.songs;
+	UiInput* in = &self.ui.in;
+	bool empty = ss.search.len() == 0;
+	int kept = 0;
+	for (int i = 0; i < in.key_count; i++)
+	{
+		ui::UiKey k = in.keys[i];
+		if (k.key == gfx::KEY_SPACE) ss.space_held = k.repeat;
+		if (k.key == 0 && k.codepoint == ' ' && empty)
+		{
+			if (!ss.space_held) self.songs_toggle_preview();
+			continue;
+		}
+		if (k.key == 0) empty = false;
+		in.keys[kept++] = k;
+	}
+	in.key_count = kept;
+}
+
 <* Keys of the screen (bindings are off while the search field has the letters, as in the file browser; only
    Pause/back gets through, handle_global_keys). *>
 fn void App.songs_keys(&self, ulong list_id)
@@ -999,6 +1032,7 @@ fn void App.songs_keys(&self, ulong list_id)
 		return;
 	}
 	if (ss.editing) return; // the title and composer fields have the keys
+	if (u.focus == u.id(SONGS_SEARCH)) self.songs_space();
 	foreach (k : u.in.keys[:u.in.key_count])
 	{
 		// The menu directions as bound (bindings are off while the search field has the keys), except keys that type

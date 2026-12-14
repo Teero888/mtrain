@@ -44,6 +44,7 @@ It was written for future AI agents (and humans) starting without any chat histo
    osu!'s judgement colours are D390 and sight-reading's speed in them D391 (round 90, built; PV369).
    The playhead through the middle of the noteheads is D392, silent keys in the calibration wizard D393 (round 91, built; PV370–PV372).
    Hidden notes in sight-reading are D397–D401 (round 92, built; PV373–PV376).
+   Space for song select's preview is D402 (round 93, built; PV377–PV379).
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -441,6 +442,7 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D399 | A wrong key on a hidden note (no hints, D305) | **Shown until played:** the note comes back (tinted as now), still a miss; the other hidden notes stay hidden |
 | D400 | Hidden notes once played | **Stay invisible:** nothing left of the notes still to come (without hidden notes they are dimmed as before, D374) |
 | D401 | Rounds with hidden notes in the statistics | **Chart apart, notes shared:** rounds are compared only with the same number of hidden notes; each note's time and misses feed the one list that picks the weak notes (D300) |
+| D402 | Space in song select (owner: "add \"space\" as a keybind to pause/play the preview, right now space starts searching in the search bar") | **Pauses and plays the preview** (as D318's button) while the search is empty; after other letters it is typed as usual |
 
 ---
 
@@ -1290,6 +1292,10 @@ first X notes go invisible." (D394-D396 are skipped: those numbers were used for
 - **D398 Grace:** **Look only, then go (rec)** · Can start early · After "Get ready".
 - **D400 Played notes:** Comes back dimmed (rec) · **Stays invisible**.
 - **D401 Statistics:** **Chart apart, notes shared (rec)** · Both apart · All together.
+
+### Round 93 (2026-12-14): a choppy sheet, Space for the preview
+Owner, playing a MusicXML piece: "it is very choppy, i mean the sheet doesn't move smoothly" → a bug (PV377). Then:
+- **D402 Space:** **pauses and plays the preview.**
 
 ## 4. Pending proposals
 

@@ -78,6 +78,7 @@ struct UiKey
 	int key;        // GLFW key code; 0 = a typed character
 	int mods;       // MOD_SHIFT | MOD_CONTROL | MOD_ALT | MOD_SUPER
 	uint codepoint; // the typed character when key == 0
+	bool repeat;    // the key is held down (not set for characters)
 }
 
 const int MOD_MASK = gfx::MOD_SHIFT | gfx::MOD_CONTROL | gfx::MOD_ALT | gfx::MOD_SUPER;
@@ -332,7 +333,7 @@ fn void Ui.feed_events(&self, InputEvent[] events, float scale, float mouse_x_px
 			case KEY:
 				self.track_mods(ev.key, ev.action, ev.mods);
 				if (ev.action != (int)gfx::PRESS && ev.action != (int)gfx::REPEAT) break;
-				if (in.key_count < in.keys.len) in.keys[in.key_count++] = { .key = ev.key, .mods = ev.mods & MOD_MASK };
+				if (in.key_count < in.keys.len) in.keys[in.key_count++] = { .key = ev.key, .mods = ev.mods & MOD_MASK, .repeat = ev.action == (int)gfx::REPEAT };
 			default:
 				break;
 		}

@@ -1627,3 +1627,6 @@ fork's master, which is 172 commits further) and mtrain's side of it.
   between ticks (`Timeline.tick_pos_at`, `Engraving.x_at_pos`): the play screen and song select's preview line. Still on
   whole ticks: where a wrong key's ghost is drawn in a run in tempo and where a click on the preview starts it (at most
   a quarter beat off with 2 ticks a quarter). Alternative: more ticks for such files on import.
+- **PV378 Space (D402):** fixed, like Delete and Ctrl+D there, not in Bindings. Only while the search field has the
+  keyboard; held down it counts once. A preview that has played to its end starts again (the button too; before, it
+  took two presses).
