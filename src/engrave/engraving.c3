@@ -287,6 +287,15 @@ fn float Engraving.x_at(&self, long play_tick)
 	return a.x + (b.x - a.x) * (float)(play_tick - a.play_tick) / (float)(b.play_tick - a.play_tick);
 }
 
+<*
+ D392: how far right of its column's x (its noteheads' left edge) a note's middle is. The playhead goes through the
+ middle of the noteheads, so a note played when the line is on it is on time, however fast the sheet moves there.
+*>
+fn float head_middle() => Sym.NOTEHEAD_BLACK.width() / 2;
+
+<* D392: where the playhead is at a playback tick. *>
+fn float Engraving.playhead_x(&self, long play_tick) => self.x_at(play_tick) + head_middle();
+
 <* Playback tick at engraving x (the inverse of x_at), interpolated between columns. *>
 fn long Engraving.tick_at_x(&self, float x)
 {

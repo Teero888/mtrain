@@ -151,6 +151,7 @@ struct Midi
 	EventQueue* to_audio;    // optional second consumer (live playing through the synth); set once at startup
 	Atomic{bool} audio_enabled; // whether events are also forwarded to to_audio
 	Atomic{ulong}[32] blocked_notes; // bit ch*128+note: bound to an action, never sent to the synth (D16)
+	Atomic{bool} keys_muted; // keys pressed don't reach the synth (the calibration wizard, D393); releases still do
 	List{MidiPort} sources;  // main thread only
 	bool auto_connect;
 	SourceFilter filter;     // optional: return false to keep a new source disconnected

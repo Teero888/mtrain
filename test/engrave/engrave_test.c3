@@ -115,6 +115,27 @@ fn void computed_notation() @test
 	check_snapshot(&e, "computed");
 }
 
+<* D392: at a note's time the playhead goes through the middle of its notehead (a chord's: of the heads on the stem's usual side). *>
+fn void playhead_through_noteheads() @test
+{
+	foreach (path : (String[*]){ "test/data/engrave/computed.musicxml", "test/data/engrave/notation.musicxml", "test/data/features.musicxml" })
+	{
+		Engraving e = engraved(path);
+		defer e.free();
+		int checked = 0;
+		foreach (&hd : e.heads)
+		{
+			if (hd.scale != 1 || (hd.sym != NOTEHEAD_BLACK && hd.sym != NOTEHEAD_HALF)) continue;
+			if (math::abs(hd.x - e.x_at(hd.play_tick)) > 0.01f) continue; // beside the stem, or a second voice moved aside
+			float middle = hd.x + hd.sym.width() / 2;
+			assert(math::abs(e.playhead_x(hd.play_tick) - middle) < 0.01f, "%s: tick %d: playhead %s, notehead %s", path,
+			       hd.play_tick, e.playhead_x(hd.play_tick), middle);
+			checked++;
+		}
+		assert(checked * 2 > (int)e.heads.len(), "%s: only %d of %d noteheads on their column", path, checked, e.heads.len());
+	}
+}
+
 fn void file_hints_and_repeats() @test
 {
 	Engraving e = engraved("test/data/features.musicxml");

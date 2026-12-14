@@ -860,7 +860,7 @@ fn void App.draw_play_sheet(&self, gfx::Rect area)
 	bool over_info = p.info_anim > 0 && u.mouse_over(info_rect);
 	// D243: while paused (and after the run) a click on a symbol (without dragging) explains it (D178).
 	bool on_sheet = p.panel != NONE && !over_info && u.mouse_over(area) && !u.mouse_over(self.play_panel_rect());
-	float ox_view = playhead - e.x_at(math::max(tick, 0L)) * sp; // without the glide
+	float ox_view = playhead - e.playhead_x(math::max(tick, 0L)) * sp; // D392; without the glide
 	if (p.info_open && p.info_place)
 	{
 		p.info_shift_target = self.info_shift_for(area, ox_view, sp);

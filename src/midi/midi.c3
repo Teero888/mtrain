@@ -3,7 +3,7 @@
 <*
  Platform-neutral MIDI types (D07). Each backend defines the Midi struct with the same API: alsa.c3 on the ALSA
  sequencer (Linux), android.c3 on MidiManager + AMidi (D325). The methods below work on the fields all backends
- share (sources, to_main, blocked_notes).
+ share (sources, to_main, blocked_notes, keys_muted).
 *>
 module mtrain::midi;
 import std::atomic, std::io, std::math;
@@ -153,8 +153,10 @@ faultdef SEQ_OPEN_FAILED, SEQ_PORT_FAILED, SEQ_CONNECT_FAILED, THREAD_FAILED;
 <* Returns false to keep a newly found source disconnected. *>
 alias SourceFilter = fn bool(void* user, MidiPort* port);
 
+<* A note that must not reach the synth: bound to an action (D16), or pressed while the keys are muted (D393). *>
 fn bool Midi.note_blocked(&self, MidiEvent* ev)
 {
+	if (ev.is_note_on() && self.keys_muted.load(RELAXED)) return true;
 	if (ev.kind != NOTE_ON && ev.kind != NOTE_OFF) return false;
 	int bit = ev.channel * 128 + ev.data1;
 	return (self.blocked_notes[bit / 64].load(RELAXED) >> (bit % 64)) & 1 != 0;

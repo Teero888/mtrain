@@ -127,6 +127,40 @@ fn void receives_events_with_timestamps() @test
 	assert(m.received.load() >= 4);
 }
 
+<* D393: muted, a key pressed reaches the main thread (it is a tap) but not the synth; releases and the pedal do. *>
+fn void muted_keys_stay_silent() @test
+{
+	if (no_sequencer()) return;
+	Midi* m = mem::new(Midi);
+	m.init("mtrain-test", auto_connect: false)!!;
+	EventQueue* synth = mem::new(EventQueue);
+	defer { m.destroy(); free(m); free(synth); }
+	m.to_audio = synth;
+	m.audio_enabled.store(true);
+	TestClient kb = open_client("mtrain-test-mute", true);
+	defer kb.close();
+	m.connect_port(kb.client, kb.port)!!;
+	MidiEvent ev;
+	kb.send(midi::EV_NOTEON, { 0, 60, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+	assert(wait_event_from(m, &kb, &ev) && ev.is_note_on());
+	m.keys_muted.store(true);
+	kb.send(midi::EV_NOTEOFF, { 0, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+	kb.send(midi::EV_NOTEON, { 0, 62, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+	kb.send(midi::EV_CONTROLLER, { 0, 0, 0, 0, 64, 0, 0, 0, 0, 0, 0, 0 });
+	assert(wait_event_from(m, &kb, &ev) && ev.is_note_off());
+	assert(wait_event_from(m, &kb, &ev) && ev.is_note_on() && ev.data1 == 62, "the tap arrives");
+	assert(wait_event_from(m, &kb, &ev) && ev.kind == CONTROL);
+	m.keys_muted.store(false);
+	kb.send(midi::EV_NOTEON, { 0, 64, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+	assert(wait_event_from(m, &kb, &ev) && ev.is_note_on());
+	thread::sleep_ms(5); // the synth's queue is filled just after the main thread's
+	assert(synth.pop(&ev) && ev.is_note_on() && ev.data1 == 60);
+	assert(synth.pop(&ev) && ev.is_note_off() && ev.data1 == 60, "a key held from before lets go");
+	assert(synth.pop(&ev) && ev.kind == CONTROL, "no sound from the muted key");
+	assert(synth.pop(&ev) && ev.is_note_on() && ev.data1 == 64, "sounds again");
+	assert(!synth.pop(&ev));
+}
+
 fn void hotplug_and_manual_disconnect() @test
 {
 	if (no_sequencer()) return;

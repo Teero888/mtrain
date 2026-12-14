@@ -42,6 +42,7 @@ It was written for future AI agents (and humans) starting without any chat histo
    and the Size slider D387, the note heard let go at a key D388 (round 88, built; PV359–PV365).
    The file name on song select's piece cards is D389 (round 89, built; PV366–PV368).
    osu!'s judgement colours are D390 and sight-reading's speed in them D391 (round 90, built; PV369).
+   The playhead through the middle of the noteheads is D392, silent keys in the calibration wizard D393 (round 91, built; PV370–PV372).
    Choices made without asking are logged in `planning/PROVISIONAL.md`; they are **not** decisions until the
    owner confirms them. PV01–PV69 were reviewed in round 27 (confirmed ones count as decisions, their details
    stay in PROVISIONAL.md; changed ones became D114–D119).
@@ -432,6 +433,8 @@ PianoBooster, Midiano, Sightread and similar trainers and rejected them all, hen
 | D389 | The file a piece came from (owner: "the filename must be present on the piece in the play menu small, so you can see which file this was") | **On song select's piece cards only, small and dim at the right end of the second line** ("MusicXML · 0:08 … notation.musicxml"); the file name alone (as imported, not its path); the cards keep their height; a long name is cut with "…"; not in the panel |
 | D390 | Judgement colours (owner: "the perfect/good/ etc. colors are incorrect. they should be the same as osus"; replaces PV199) | **osu!'s** (osu!lazer's colours for the same names): Perfect #99eeff, Great #66ccff, Good #b3d944, Meh #ffcc22 (osu!'s Ok, between Good and Meh, has no counterpart); Miss #ed1121 by making the theme's "Bad" osu!'s red everywhere (was #ff5a5a). A saved theme still holding the old defaults takes the new ones; colours picked by hand stay. Sight-reading's slow answers take Meh's yellow (were Good's colour; **all five steps since D391**); grades keep following the judgements (PV202) |
 | D391 | Sight-reading's speed as grades (owner: "why do i not get S speed in the sightreading" … "we already have grading, they are literally colored"; replaces PV242's three colours) | **The five judgement colours:** a first-try answer under 400 ms is Perfect, under 600 Great, under 800 Good, under 1600 Meh; from 1600 ms or after a wrong key Miss's red. Colour only, no word (the pop-up, the trail, the slowest notes and the results' average) |
+| D392 | Where the playhead meets a note (owner: "i hit the notes dead center and get a meh or other, and it's inconsistent"; makes D129, D253 precise) | **The middle of the notehead:** when a note is due the line goes through the middle of its notehead (before, it touched the left edge, so a press on the middle came late by as much as the sheet took to move half a notehead: 17–186 ms in the first bars of the Hungarian Rhapsody No. 2). On the play screen and in song select's preview; the judging itself is unchanged |
+| D393 | The player's keys during the calibration wizard (D72, D262) | **Silent while a part runs:** heard late (a Bluetooth output), one's own taps would pull the tapping off the click or the flash |
 
 ---
 
@@ -1261,6 +1264,16 @@ Owner: "why do i not get S speed in the sightreading"; told there were no grades
 they are literally colored" (the speed had three colours: green, Meh's yellow, red; none of them Perfect's) → D391.
 - **D391 Steps:** **Perfect < 400, Great < 600, Good < 800, Meh < 1600 ms (rec)** · 300/500/800/1600 · 500/800/1200/2000.
 - **D391 Labels:** **Colour only (rec)** · The word in the pop-up.
+
+### Round 91 (2026-12-14): the timing of scored runs
+Owner: "investigate the play scoring system. right now the timing feels completely, off, i hit the notes dead center and
+get a meh or other, and it's inconsistent. even doing the calibration wizard does not help." Measured: the MIDI timestamps
+(within 0.1 ms) and the audio clock (within 3 ms) are fine; the playhead stood at the noteheads' left edge when they were
+due. No offset can make up for that, as the sheet moves at a different speed at every note. Proposed, and "yes fix it":
+- **D392 Playhead:** **The middle of the notehead** on the play screen and in song select's preview, judging unchanged.
+- **D393 Wizard:** **The player's keys silent** while it measures.
+Open: a run that starts right on a note has it due the moment the sheet starts to move (D242's silent lead-in), and a press
+a little early, still in the lead-in, isn't taken.
 
 ## 4. Pending proposals
 

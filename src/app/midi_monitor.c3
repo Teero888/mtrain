@@ -44,6 +44,7 @@ fn void App.update_midi(&self)
 {
 	if (!self.midi) return;
 	if (self.midi.ports_changed.load()) self.midi.rescan();
+	self.midi.keys_muted.store(self.cal_measuring()); // D393
 	long now = (long)clock::now();
 	MidiEvent ev;
 	while (self.midi.poll_event(&ev))

@@ -1595,3 +1595,14 @@ fork's master, which is 172 commits further) and mtrain's side of it.
   Good and Meh are each replaced by the new default when they equal the old one exactly (`ThemeColors.replace_old_defaults`,
   alpha included; a `#rrggbb` without alpha counts as opaque). The file is rewritten with the new colours on the next
   save. Not shown anywhere; Settings' Default buttons give the new colours too.
+
+## The playhead on the noteheads, silent keys while calibrating (D392, D393; 2026-12-14)
+
+- **PV370 The middle:** a fixed 0.65 staff spaces right of the column (half a black or half notehead,
+  `Engraving.playhead_x`), also between notes and over rests, so the line moves as evenly as before. Not exact for whole
+  notes (their middle is 0.1 spaces further right) and for heads on the stem's other side in a second, which stand a
+  notehead's width beside the line.
+- **PV371 Song select:** a click on the sheet (D319) plays from where the line will be drawn, so it starts under the mouse.
+- **PV372 Silent keys:** only new presses are kept from the synth (`Midi.keys_muted`, all MIDI backends); releases and the
+  pedal still reach it, so nothing held from before goes on sounding. Only while a part runs, not on the wizard's first
+  and last page. The first page says so ("Your keys make no sound meanwhile.").

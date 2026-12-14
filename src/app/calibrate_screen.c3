@@ -5,7 +5,8 @@
  row, each about 30 s at 100 bpm after four beats to settle in, either can be skipped:
    1. tap any piano key along with clicks: the median error is the audio/input offset (judging takes it off, D19);
    2. tap along with a flashing circle, no sound: the median error is the visual offset.
- The results at the end, Save or Cancel. Taps are piano keys (their MIDI timestamps on the audio clock).
+ The results at the end, Save or Cancel. Taps are piano keys (their MIDI timestamps on the audio clock); they make no
+ sound during a part (D393): heard late, they would pull the taps off the click or the flash.
  The play screen draws the sheet ahead by the visual offset less the audio offset (play_view_pos).
 *>
 module mtrain::app;
@@ -60,6 +61,9 @@ fn void App.cal_begin(&self, CalStep step)
 	c.scheduled = 0;
 	c.start = self.play_now() + 1.0; // the first beat a second from now
 }
+
+<* A part is running: taps are measured, the keys are silent (D393). *>
+fn bool App.cal_measuring(&self) => self.screen == CALIBRATE && (self.calib.step == AUDIO || self.calib.step == VISUAL);
 
 fn double App.cal_end(&self) => self.calib.start + (double)(play::CAL_LEAD_BEATS + self.calib.beats) * play::CAL_BEAT;
 
